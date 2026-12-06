@@ -9,6 +9,17 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.3] — 2026-12-06
+
+### Fixed
+- **Waypoints Animation Smoothness** ([waypoints-card.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/productivity/waypoints-card.tsx), [agents.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/productivity/agents.tsx)):
+  - Eliminated redundant `wp.settings` redraws on every render/poll so active WAAPI, SVG trail, and progress animations are never interrupted.
+  - Replaced synchronous `finishStep()` + `step()` double-redraw with single-pass retiring branch capture inside `step()`.
+  - Restored active step trail drawing (`if (dots.length)`) and staggered batched logs cleanly after step transitions.
+  - Deduplicated 3-second poll snapshots in `AgentsWidget` so unchanged state never triggers re-renders.
+
+---
+
 ## [1.5.2] — 2026-12-06
 
 ### Added & Improved

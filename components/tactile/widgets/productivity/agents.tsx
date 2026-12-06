@@ -61,7 +61,17 @@ export function AgentsWidget() {
   useEffect(() => {
     let closed = false
     let es: EventSource | null = null
+    let lastHash = ''
     const base = getApiBase()
+
+    const applyList = (list: AgentState[]) => {
+      const hash = JSON.stringify(list)
+      if (hash === lastHash) return
+      lastHash = hash
+      const map: Record<string, AgentState> = {}
+      for (const a of list) map[a.id] = a
+      setAgents(map)
+    }
 
     const loadInitial = async () => {
       for (const candidate of getApiCandidates()) {
@@ -70,9 +80,7 @@ export function AgentsWidget() {
           if (!res.ok) continue
           const data = await res.json()
           if (!closed && Array.isArray(data?.agents)) {
-            const map: Record<string, AgentState> = {}
-            for (const a of data.agents as AgentState[]) map[a.id] = a
-            setAgents(map)
+            applyList(data.agents as AgentState[])
           }
           return
         } catch {}
@@ -86,9 +94,7 @@ export function AgentsWidget() {
       try {
         const data = JSON.parse(ev.data)
         if (!closed && Array.isArray(data?.agents)) {
-          const map: Record<string, AgentState> = {}
-          for (const a of data.agents as AgentState[]) map[a.id] = a
-          setAgents(map)
+          applyList(data.agents as AgentState[])
         }
       } catch {}
     }

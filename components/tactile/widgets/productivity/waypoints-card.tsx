@@ -265,14 +265,28 @@ function registerWaypointsElement() {
       const found = typeof index === 'string' ? this.#data.findIndex((row) => row.id === index) : index
       if (!Number.isInteger(found) || !this.#data[found]) return this
       const prior = this.#current
+      let capturedRetiring: { index: number; dots: Array<{ x: number; y: number }>; at?: number } | null = null
       if (found > prior) {
+        const list = this.shadowRoot?.querySelector('.list')
+        const priorRow = list?.querySelectorAll('li')?.[prior]
+        const nodeEl = priorRow?.querySelector('.node')
+        if (list && priorRow && nodeEl && animate) {
+          const rect = list.getBoundingClientRect()
+          const center = (el: Element) => {
+            const p = el.getBoundingClientRect()
+            return { x: p.left + p.width / 2 - rect.left, y: p.top + p.height / 2 - rect.top }
+          }
+          const anchor = center(nodeEl)
+          const dots = [...priorRow.querySelectorAll('.logs > * > i')].map(center).map((p) => ({ x: p.x - anchor.x, y: p.y - anchor.y }))
+          if (dots.length) capturedRetiring = { index: prior, dots, at: performance.now() }
+        }
         const old = this.#data[prior]
         if (old) old.end = Date.now()
         this.#collapsed.add(prior)
       }
       if (found !== prior) {
         const prepared = this.#handoff?.preparing && this.#handoff.from === prior && found === prior + 1
-        this.#retiring = prepared ? (this.#handoff?.retiring ?? null) : null
+        this.#retiring = prepared ? (this.#handoff?.retiring ?? null) : capturedRetiring
         if (this.#retiring) this.#retiring.at = performance.now()
         this.#handoff = found === prior + 1 && !prepared ? { from: prior, at: performance.now(), origin: this.#trailTip } : null
         this.#fill = 0
@@ -953,11 +967,11 @@ function registerWaypointsElement() {
         }
         if (!accents || i !== this.#current || transfer) continue
         tip = end
-        if (dots.length && growth) {
+        if (dots.length) {
           const ink = line(d, 'var(--wp-accent)', 'active')
           const length = ink.getTotalLength()
-          const start = extending ? limits(growth.from, 0, length) : length
-          const launch = extending ? Math.max(growth.at, growth.openUntil ?? 0) : now
+          const start = extending && growth ? limits(growth.from, 0, length) : length
+          const launch = extending && growth ? Math.max(growth.at, growth.openUntil ?? 0) : now
           const travelTime = limits(250 + (length - start) * 2.1, 270, 465)
           const t = extending ? ease((now - launch) / travelTime) : 1
           if (!reduced && extending && now < launch) list.setAttribute('data-opening', '')
@@ -1179,8 +1193,14 @@ export function WaypointsCard({
   const hostRef = useRef<HTMLDivElement | null>(null)
   const wpRef = useRef<WaypointsElementHandle | null>(null)
   const syncRef = useRef<SyncSnapshot | null>(null)
+  const logTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
+
+  const clearLogTimers = () => {
+    for (const t of logTimersRef.current) clearTimeout(t)
+    logTimersRef.current = []
+  }
 
   useEffect(() => {
     registerWaypointsElement()
@@ -1207,6 +1227,7 @@ export function WaypointsCard({
     wp.addEventListener('restart', handleRestart)
 
     return () => {
+      clearLogTimers()
       wp.removeEventListener('answer', handleAnswer)
       wp.removeEventListener('stop', handleStop)
       wp.removeEventListener('resume', handleResume)
@@ -1222,7 +1243,10 @@ export function WaypointsCard({
     const wp = wpRef.current
     if (!wp) return
 
-    wp.settings = { accent: agent.color || '#42aaff' }
+    const nextAccent = agent.color || '#42aaff'
+    if (wp.settings.accent !== nextAccent) {
+      wp.settings = { accent: nextAccent }
+    }
 
     const runKey = `${agent.id}:${agent.runId || agent.title}:${agent.startedAt}`
     const stepCount = agent.steps.length
@@ -1261,6 +1285,7 @@ export function WaypointsCard({
     }
 
     if (!prev || prev.runKey !== runKey || prev.stepsCount !== stepCount) {
+      clearLogTimers()
       wp.begin({
         title: agent.title || 'Agent Run',
         run: agent.runId || '1',
@@ -1279,20 +1304,37 @@ export function WaypointsCard({
       applyQueryOrTerminal()
     } else {
       if (agent.currentStep > prev.stepIndex) {
+        clearLogTimers()
         for (let i = prev.stepIndex + 1; i <= agent.currentStep; i++) {
-          wp.finishStep()
-          wp.step(i, agent.steps[i]?.statusText || '', true)
+          const animateStep = i === agent.currentStep
+          wp.step(i, agent.steps[i]?.statusText || '', animateStep)
           const logs = agent.steps[i]?.logs || []
-          for (const l of logs) {
-            wp.log(l.message, l.path || '')
-          }
+          logs.forEach((l, idx) => {
+            if (animateStep) {
+              const t = setTimeout(() => {
+                wp.log(l.message, l.path || '')
+              }, 220 + idx * 140)
+              logTimersRef.current.push(t)
+            } else {
+              wp.log(l.message, l.path || '')
+            }
+          })
         }
       } else {
         const curLogs = agent.steps[agent.currentStep]?.logs || []
         const prevCount = prev.logCounts[agent.currentStep] ?? 0
         if (curLogs.length > prevCount) {
           for (let j = prevCount; j < curLogs.length; j++) {
-            wp.log(curLogs[j].message, curLogs[j].path || '')
+            const logItem = curLogs[j]
+            const offset = j - prevCount
+            if (offset === 0) {
+              wp.log(logItem.message, logItem.path || '')
+            } else {
+              const t = setTimeout(() => {
+                wp.log(logItem.message, logItem.path || '')
+              }, offset * 140)
+              logTimersRef.current.push(t)
+            }
           }
         }
       }
