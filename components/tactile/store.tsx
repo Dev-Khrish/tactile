@@ -31,6 +31,8 @@ export type WidgetId =
   | 'endtask'
   | 'focus'
   | 'hackernews'
+  | 'sysmon'
+  | 'storage'
 
 export const LAYOUTS = [
   { id: 'full', cols: [1] },

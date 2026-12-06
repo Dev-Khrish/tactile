@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.0] — 2026-12-06
+
+### Added
+- **System Monitor Widget** (`sysmon`, [system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx), [windows.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/windows.mjs)):
+  - Live CPU %, RAM usage, SVG sparkline history, optional NVIDIA GPU utilization/temperature/VRAM, and fixed drive capacity bars (`C:`, `D:`, etc.) via `/api/system`.
+- **Storage Widget — 3 Switchable UIs** (`storage`, [storage.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage.tsx), [storage-engines.ts](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage-engines.ts)):
+  - Ported all 3 storage panels from `storage-components.html` (**Tiles**, **Columns**, and **Ring**) behind a single 3-way switcher, backed by real fixed-drive capacity.
+
+---
+
 ## [1.5.5] — 2026-12-06
 
 ### Fixed & Improved

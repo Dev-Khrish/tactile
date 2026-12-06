@@ -11,6 +11,7 @@ const WIN_WORKER = path.resolve('server/bridges/win-worker.ps1')
 let mediaCache = { ts: 0, data: null }
 let mixerCache = { ts: 0, data: null }
 let systemCache = { ts: 0, data: null }
+let gpuCache = { ts: 0, data: null }
 let appsCache = { ts: 0, data: null }
 let gamesCache = { ts: 0, data: null }
 
@@ -459,35 +460,102 @@ function sampleCpuPct() {
   return Math.max(0, Math.min(100, Math.round(((dTotal - dIdle) / dTotal) * 100)))
 }
 
+async function sampleGpuStats() {
+  const now = Date.now()
+  if (now - gpuCache.ts < 4500) return gpuCache.data
+  try {
+    const { stdout } = await execFileAsync(
+      'nvidia-smi',
+      ['--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'],
+      { timeout: 1200, windowsHide: true },
+    )
+    const line = String(stdout || '').trim().split(/\r?\n/)[0]
+    if (!line) {
+      gpuCache = { ts: now, data: null }
+      return null
+    }
+    const [name, util, temp, memUsed, memTotal] = line.split(',').map((s) => s.trim())
+    const data = {
+      name: name || 'GPU',
+      pct: Math.max(0, Math.min(100, Math.round(Number(util) || 0))),
+      tempC: Math.round(Number(temp) || 0),
+      memUsedMb: Math.round(Number(memUsed) || 0),
+      memTotalMb: Math.round(Number(memTotal) || 0),
+    }
+    gpuCache = { ts: now, data }
+    return data
+  } catch {
+    gpuCache = { ts: now, data: null }
+    return null
+  }
+}
+
+function listFixedDisks() {
+  if (process.platform !== 'win32') {
+    try {
+      const st = fs.statfsSync('/')
+      const totalGb = Math.round(((st.blocks * st.bsize) / 1024 ** 3) * 10) / 10
+      const freeGb = Math.round(((st.bavail * st.bsize) / 1024 ** 3) * 10) / 10
+      const usedGb = Math.round(Math.max(0, totalGb - freeGb) * 10) / 10
+      return [{ drive: '/', totalGb, usedGb, freeGb, pct: totalGb > 0 ? Math.round((usedGb / totalGb) * 100) : 0 }]
+    } catch {
+      return []
+    }
+  }
+  const disks = []
+  for (let code = 67; code <= 90; code++) {
+    const letter = String.fromCharCode(code)
+    const root = `${letter}:\\`
+    try {
+      const st = fs.statfsSync(root)
+      if (!st || !st.blocks) continue
+      const totalGb = Math.round(((st.blocks * st.bsize) / 1024 ** 3) * 10) / 10
+      const freeGb = Math.round(((st.bavail * st.bsize) / 1024 ** 3) * 10) / 10
+      const usedGb = Math.round(Math.max(0, totalGb - freeGb) * 10) / 10
+      if (totalGb < 1) continue
+      disks.push({
+        drive: `${letter}:`,
+        totalGb,
+        usedGb,
+        freeGb,
+        pct: totalGb > 0 ? Math.round((usedGb / totalGb) * 100) : 0,
+      })
+    } catch {}
+  }
+  return disks
+}
+
 export async function getSystemStats() {
   const now = Date.now()
-  if (systemCache.data && now - systemCache.ts < 2500) return systemCache.data
+  if (systemCache.data && now - systemCache.ts < 2000) return systemCache.data
   try {
+    const cpus = os.cpus() || []
     const totalGb = Math.round((os.totalmem() / 1024 ** 3) * 10) / 10
     const freeGb = Math.round((os.freemem() / 1024 ** 3) * 10) / 10
     const usedGb = Math.round((totalGb - freeGb) * 10) / 10
     const ramPct = totalGb > 0 ? Math.round((usedGb / totalGb) * 100) : 0
 
-    let diskPct = 0
-    let diskFreeGb = 0
-    try {
-      const rootDrive = process.platform === 'win32' ? `${(process.env.SystemDrive || 'C:').slice(0, 2)}\\` : '/'
-      const st = fs.statfsSync(rootDrive)
-      const dTotal = Math.round((st.blocks * st.bsize) / 1024 ** 3)
-      diskFreeGb = Math.round((st.bavail * st.bsize) / 1024 ** 3)
-      diskPct = dTotal > 0 ? Math.round(((dTotal - diskFreeGb) / dTotal) * 100) : 0
-    } catch {}
+    const disks = listFixedDisks()
+    const primary = disks[0] || { drive: 'C:', totalGb: 0, usedGb: 0, freeGb: 0, pct: 0 }
+    const gpu = await sampleGpuStats()
 
     const parsed = {
       ok: true,
       hostname: os.hostname(),
       cpuPct: sampleCpuPct(),
+      cpuCores: cpus.length,
+      cpuModel: (cpus[0]?.model || 'CPU').replace(/\s+/g, ' ').trim(),
       ramUsedGb: usedGb,
       ramTotalGb: totalGb,
       ramPct,
-      diskPct,
-      diskFreeGb,
+      diskPct: primary.pct,
+      diskFreeGb: Math.round(primary.freeGb),
+      diskTotalGb: primary.totalGb,
+      diskUsedGb: primary.usedGb,
+      disks,
+      gpu,
       uptimeHours: Math.floor(os.uptime() / 3600),
+      uptimeSec: Math.floor(os.uptime()),
     }
     systemCache = { ts: now, data: parsed }
     return parsed
