@@ -1,0 +1,424 @@
+package com.tactile.kiosk
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.net.HttpURLConnection
+import java.net.URL
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private lateinit var statusOverlay: LinearLayout
+    private lateinit var statusText: TextView
+    private lateinit var prefs: SharedPreferences
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var cornerTapCount = 0
+    private var lastTapTime = 0L
+    private var connecting = false
+    private var retryRunnable: Runnable? = null
+
+    companion object {
+        private const val PREFS_NAME = "tactile_kiosk_prefs"
+        private const val KEY_PIN = "admin_pin"
+        private const val KEY_CUSTOM_URL = "custom_url"
+        private const val DEFAULT_PIN = "000000"
+        private const val USB_HOST_URL = "http://127.0.0.1:3000"
+        private const val WIFI_HOST_URL = "http://192.168.1.100:3000"
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveMode()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // Intentionally blocked in kiosk mode
+            }
+        })
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#05060A"))
+        }
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#05060A"))
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                useWideViewPort = true
+                loadWithOverviewMode = false
+                setSupportZoom(false)
+                builtInZoomControls = false
+                displayZoomControls = false
+                cacheMode = WebSettings.LOAD_NO_CACHE
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            }
+
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (url != null && url != "about:blank") {
+                        statusOverlay.visibility = View.GONE
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        showWaitingAndRetry()
+                    }
+                }
+            }
+        }
+
+        root.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        statusOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#05060A"))
+        }
+        val title = TextView(this).apply {
+            text = "TACTILE"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        statusText = TextView(this).apply {
+            text = "Connecting to PC host..."
+            textSize = 14f
+            setTextColor(Color.parseColor("#46D4BB"))
+            gravity = Gravity.CENTER
+            setPadding(0, 20, 0, 0)
+        }
+        statusOverlay.addView(title)
+        statusOverlay.addView(statusText)
+        root.addView(
+            statusOverlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        // Hidden bottom-right hotspot: tap 7 times within 3 seconds to trigger complex exit
+        val density = resources.displayMetrics.density
+        val hotspotSize = (56 * density).toInt()
+        val exitHotspot = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener {
+                val now = System.currentTimeMillis()
+                if (now - lastTapTime > 3000L) {
+                    cornerTapCount = 0
+                }
+                lastTapTime = now
+                cornerTapCount++
+                if (cornerTapCount >= 7) {
+                    cornerTapCount = 0
+                    showUnlockChallengeDialog()
+                }
+            }
+        }
+        root.addView(
+            exitHotspot,
+            FrameLayout.LayoutParams(hotspotSize, hotspotSize, Gravity.BOTTOM or Gravity.END)
+        )
+
+        setContentView(root)
+        connectToPcHost()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveMode()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveMode()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        retryRunnable?.let { handler.removeCallbacks(it) }
+    }
+
+    private fun applyImmersiveMode() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    private fun getHostCandidates(): List<String> {
+        val custom = prefs.getString(KEY_CUSTOM_URL, "")?.trim().orEmpty()
+        return if (custom.isNotEmpty()) {
+            listOf(custom.trimEnd('/'))
+        } else {
+            listOf(USB_HOST_URL, WIFI_HOST_URL)
+        }
+    }
+
+    private fun connectToPcHost() {
+        if (connecting) return
+        connecting = true
+        statusOverlay.visibility = View.VISIBLE
+        statusText.text = "Connecting to PC host..."
+
+        Thread {
+            val candidates = getHostCandidates()
+            var reachableUrl: String? = null
+            for (url in candidates) {
+                try {
+                    val conn = URL("$url/api/state?profile=default").openConnection() as HttpURLConnection
+                    conn.connectTimeout = 1500
+                    conn.readTimeout = 1500
+                    conn.requestMethod = "GET"
+                    if (conn.responseCode in 200..399) {
+                        reachableUrl = url
+                        conn.disconnect()
+                        break
+                    }
+                    conn.disconnect()
+                } catch (_: Exception) {
+                }
+            }
+
+            handler.post {
+                connecting = false
+                if (reachableUrl != null) {
+                    webView.clearCache(true)
+                    webView.loadUrl(reachableUrl)
+                } else {
+                    showWaitingAndRetry()
+                }
+            }
+        }.start()
+    }
+
+    private fun showWaitingAndRetry() {
+        statusOverlay.visibility = View.VISIBLE
+        val hosts = getHostCandidates().joinToString(" or ")
+        statusText.text = "Waiting for PC host ($hosts)... Retrying"
+        retryRunnable?.let { handler.removeCallbacks(it) }
+        val r = Runnable { connectToPcHost() }
+        retryRunnable = r
+        handler.postDelayed(r, 2000L)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showUnlockChallengeDialog() {
+        val currentPin = prefs.getString(KEY_PIN, DEFAULT_PIN) ?: DEFAULT_PIN
+        val density = resources.displayMetrics.density
+        val pad = (20 * density).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor("#121317"))
+        }
+
+        val title = TextView(this).apply {
+            text = "Kiosk Security Check"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+        }
+        val subtitle = TextView(this).apply {
+            text = "Enter PIN and hold Unlock for 3 seconds to access exit controls."
+            textSize = 13f
+            setTextColor(Color.parseColor("#9AA0A8"))
+            setPadding(0, (6 * density).toInt(), 0, (14 * density).toInt())
+        }
+
+        val pinInput = EditText(this).apply {
+            hint = "6-digit PIN"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#666B73"))
+        }
+
+        val holdButton = Button(this).apply {
+            text = "HOLD 3s TO UNLOCK"
+            setTextColor(Color.parseColor("#071C18"))
+            setBackgroundColor(Color.parseColor("#46D4BB"))
+        }
+
+        container.addView(title)
+        container.addView(subtitle)
+        container.addView(pinInput)
+        container.addView(holdButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = (14 * density).toInt()
+        })
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .create()
+
+        var holding = false
+        var holdStart = 0L
+        val tickRunnable = object : Runnable {
+            override fun run() {
+                if (!holding) return
+                val elapsed = System.currentTimeMillis() - holdStart
+                val remainingMs = 3000L - elapsed
+                if (remainingMs <= 0L) {
+                    holding = false
+                    if (pinInput.text.toString() == currentPin) {
+                        dialog.dismiss()
+                        showAdminMenuDialog()
+                    } else {
+                        holdButton.text = "HOLD 3s TO UNLOCK"
+                        Toast.makeText(this@MainActivity, "Incorrect PIN", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    val secs = ((remainingMs + 999) / 1000).toInt()
+                    holdButton.text = "KEEP HOLDING (${secs}s)..."
+                    handler.postDelayed(this, 100L)
+                }
+            }
+        }
+
+        holdButton.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    holding = true
+                    holdStart = System.currentTimeMillis()
+                    handler.post(tickRunnable)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    holding = false
+                    handler.removeCallbacks(tickRunnable)
+                    holdButton.text = "HOLD 3s TO UNLOCK"
+                    true
+                }
+                else -> false
+            }
+        }
+
+        dialog.show()
+    }
+
+    private fun showAdminMenuDialog() {
+        val options = arrayOf(
+            "Exit Kiosk (Change Default Home App)",
+            "Reconnect to PC Host",
+            "Set Custom PC Host URL",
+            "Reset to Auto-Detect (USB / Wi-Fi)",
+            "Change Admin PIN"
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("TACTILE Kiosk Admin")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                        } catch (_: Exception) {
+                            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_HOME)
+                            }
+                            startActivity(Intent.createChooser(homeIntent, "Select Home App"))
+                        }
+                    }
+                    1 -> connectToPcHost()
+                    2 -> showCustomUrlDialog()
+                    3 -> {
+                        prefs.edit().remove(KEY_CUSTOM_URL).apply()
+                        connectToPcHost()
+                    }
+                    4 -> showChangePinDialog()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showCustomUrlDialog() {
+        val input = EditText(this).apply {
+            hint = "http://192.168.1.100:3000"
+            setText(prefs.getString(KEY_CUSTOM_URL, ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("PC Host URL")
+            .setMessage("Enter your PC LAN URL (e.g. http://192.168.1.100:3000) or leave blank for USB (127.0.0.1:3000).")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit().putString(KEY_CUSTOM_URL, input.text.toString().trim()).apply()
+                connectToPcHost()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showChangePinDialog() {
+        val input = EditText(this).apply {
+            hint = "New PIN (min 4 digits)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Change Admin PIN")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val nextPin = input.text.toString().trim()
+                if (nextPin.length >= 4) {
+                    prefs.edit().putString(KEY_PIN, nextPin).apply()
+                    Toast.makeText(this, "PIN updated", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "PIN must be at least 4 digits", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+}
