@@ -31,6 +31,7 @@ import {
   typeTextOnWindows,
 } from './lib/windows.mjs'
 import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
+import { getAgentsState, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
 import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
 import {
@@ -140,6 +141,29 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (urlPath === '/api/todos/stream' && req.method === 'GET') return subscribeTodos(req, res)
+
+  // AI Agents Bridge (Antigravity, Claude Code, Codex)
+  if (urlPath === '/api/agents' && req.method === 'GET') return sendJson(res, 200, getAgentsState())
+  if (urlPath === '/api/agents/stream' && req.method === 'GET') return subscribeAgents(req, res)
+  if (urlPath === '/api/agents' && req.method === 'POST') {
+    try {
+      return sendJson(res, 200, updateAgentFromBridge(await readBody(req)))
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/agents/reply' && req.method === 'POST') {
+    try {
+      return sendJson(res, 200, replyToAgent(await readBody(req)))
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/agents/reply' && req.method === 'GET') {
+    const agent = parsedUrl.searchParams.get('agent') || 'antigravity'
+    const peek = parsedUrl.searchParams.get('peek') === '1'
+    return sendJson(res, 200, pollAgentReply(agent, peek))
+  }
 
   // Feeds: Crypto, Weather, News
   if (urlPath === '/api/crypto/search' && req.method === 'GET') {

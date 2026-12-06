@@ -9,6 +9,19 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.0] — 2026-12-06
+
+### Added
+- **Unified AI Agents Widget + Waypoints Progress UI** (`components/tactile/widgets/productivity/agents.tsx`, `server/lib/agents.mjs`, `server/index.mjs`):
+  - Switch between **Antigravity**, **Claude Code**, and **Codex** sessions with live SSE sync (`/api/agents`, `/api/agents/stream`).
+  - Integrated **Waypoints** progress-run UI: live elapsed timer, progress bar, collapsible step logs, inline approval/choice prompts (`Other…` custom reply), and Stop / Resume / Retry controls (`/api/agents/reply`).
+  - Added **Connect AI** panel with a ready-to-copy prompt for connecting any AI agent directly to TACTILE's bridge API + Demo Run mode.
+
+### Removed
+- Removed unused mock widgets: **Free & Deals** (`deals`), **Aim Trainer** (`aim`), **Dev Toolbox** (`devtools`), **Friends** (`friends.tsx`), and standalone **Claude Code** (`claude.tsx`).
+
+---
+
 ## [1.4.1] — 2026-12-06
 
 ### Removed

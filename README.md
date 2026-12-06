@@ -69,10 +69,10 @@ Double-click **`Tactile.exe`** to manage the server, copy your LAN URL, or launc
 │       ├── deck/                     # Customizable 6x3 Deck & PicoDeckStudio mirror
 │       ├── media/                    # Spotify, Windows Mixer
 │       ├── stream/                   # OBS, Twitch Chat, Clips, Soundboard, Twitch Auth
-│       ├── productivity/             # To-Do, Claude, Agents
+│       ├── productivity/             # To-Do, Agents (Antigravity / Claude Code / Codex)
 │       ├── time/                     # Clock, Calendar, Countdown
-│       ├── info/                     # Crypto, Friends, Decision
-│       └── catalog/                  # News, End Task, Clipboard, Focus, Catalog
+│       ├── info/                     # Crypto, Decision
+│       └── catalog/                  # News, End Task, Clipboard, Focus, Air Quality
 ├── lib/                              # Shared utilities (cn, API host resolution)
 ├── server/
 │   ├── index.mjs                     # Zero-dependency Node HTTP + SSE server

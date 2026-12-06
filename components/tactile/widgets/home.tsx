@@ -93,7 +93,6 @@ export function HomeWidget() {
     { name: 'Mixer', icon: LayoutGrid, color: '#f2b53a', widget: 'mixer' as const },
     { name: 'Calendar', icon: CalendarDays, color: '#8e9cff', widget: 'calendar' as const },
     { name: 'To-do', icon: ListChecks, color: '#46d4bb', widget: 'todo' as const },
-    { name: 'Friends', icon: Users, color: '#4d8bff', widget: 'friends' as const },
     { name: 'Clock', icon: Clock, color: '#b9bcc4', widget: 'clock' as const },
     { name: 'News', icon: AlignLeft, color: '#ff884d', widget: 'hackernews' as const },
   ]
