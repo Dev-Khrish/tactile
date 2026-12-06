@@ -1,0 +1,11 @@
+<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="180" height="180" rx="40" fill="#0B0D14" />
+  <rect x="3" y="3" width="174" height="174" rx="37" stroke="white" stroke-opacity="0.1" stroke-width="2" />
+  <!-- 2x2 Tactile Keycap Matrix -->
+  <rect x="36" y="36" width="48" height="48" rx="14" fill="white" fill-opacity="0.92" />
+  <rect x="96" y="36" width="48" height="48" rx="14" fill="#46D4BB" />
+  <rect x="36" y="96" width="48" height="48" rx="14" fill="white" fill-opacity="0.2" />
+  <rect x="96" y="96" width="48" height="48" rx="14" fill="white" fill-opacity="0.92" />
+  <!-- Tactile active keycap inner indicator -->
+  <circle cx="120" cy="60" r="8" fill="#071C18" />
+</svg>

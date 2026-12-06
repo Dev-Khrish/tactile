@@ -1,0 +1,37 @@
+# Dependencies
+/node_modules
+
+# Next.js build output
+/.next/
+/out/
+/build
+
+# Runtime user data & clip caches (kept private)
+/server/data/*.json
+/server/data/clips_thumbs/
+/server/data/clips_previews/
+
+# Windows launcher binary (built via `pnpm build:launcher`)
+/Tactile*.exe
+
+# Android Gradle build artifacts
+/android-kiosk/.gradle/
+/android-kiosk/.kotlin/
+/android-kiosk/app/build/
+/android-kiosk/local.properties
+
+# Logs & OS files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Env & deploy
+.env*
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
