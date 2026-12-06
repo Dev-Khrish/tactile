@@ -33,7 +33,6 @@ export type WidgetId =
   | 'airquality'
   | 'cards'
   | 'clipboard'
-  | 'colours'
   | 'deals'
   | 'devtools'
   | 'endtask'

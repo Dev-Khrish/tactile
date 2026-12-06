@@ -220,6 +220,18 @@ body {
   }
 }
 
+@keyframes tc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tc-spin-rev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
 @keyframes tc-msg-in {
   from {
     opacity: 0;

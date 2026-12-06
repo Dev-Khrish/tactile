@@ -7,7 +7,6 @@ import {
   Focus,
   Gift,
   Newspaper,
-  Palette,
   ShieldCheck,
   Sparkles,
   Timer,
@@ -15,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Widget, WidgetHeader } from '../../ui'
+import { AirQualityWidget } from './air-quality'
 import { ClipboardWidget } from './clipboard'
 import { EndTaskWidget } from './end-task'
 import { FocusTimer } from './focus'
@@ -25,7 +25,6 @@ export type CatalogWidgetId =
   | 'airquality'
   | 'cards'
   | 'clipboard'
-  | 'colours'
   | 'deals'
   | 'devtools'
   | 'endtask'
@@ -37,7 +36,6 @@ const CATALOG: Record<CatalogWidgetId, { title: string; label: string; icon: Luc
   airquality: { title: 'Air quality', label: 'ENVIRONMENT', icon: Wind, detail: 'Indoor · Updated just now' },
   cards: { title: 'Cards', label: 'QUICK ACCESS', icon: Sparkles, detail: 'Your shortcuts, one tap away' },
   clipboard: { title: 'Clipboard', label: 'PC ↔ PHONE', icon: Clipboard, detail: 'Tap any item to paste on Windows' },
-  colours: { title: 'Colours', label: 'PICKER', icon: Palette, detail: 'Saved palette' },
   deals: { title: 'Free & Deals', label: 'DISCOVER', icon: Gift, detail: 'Hand-picked for your library' },
   devtools: { title: 'Dev Toolbox', label: 'DEVELOPER', icon: Code2, detail: 'Quick utilities' },
   endtask: { title: 'End Task', label: 'WINDOWS SYSTEM', icon: ShieldCheck, detail: 'Open applications' },
@@ -46,6 +44,7 @@ const CATALOG: Record<CatalogWidgetId, { title: string; label: string; icon: Luc
 }
 
 export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
+  if (id === 'airquality') return <AirQualityWidget />
   if (id === 'focus') return <FocusTimer />
   if (id === 'endtask') return <EndTaskWidget />
   if (id === 'clipboard') return <ClipboardWidget />
@@ -94,33 +93,6 @@ export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
             <div className="text-[14px] text-white/35">{item.detail}</div>
           </>
         )}
-        {id === 'airquality' && (
-          <>
-            <div className="flex flex-1 items-center gap-[24px] rounded-[20px] bg-[#1b1c22] px-[24px]">
-              <div className="grid size-[118px] place-items-center rounded-full border-[8px] border-[#37cfa5]/70 text-[36px] font-bold">
-                18
-              </div>
-              <div>
-                <div className="text-[18px] text-white/45">AQI · Excellent</div>
-                <div className="mt-[8px] text-[34px] font-bold">Fresh air</div>
-                <div className="mt-[5px] text-[15px] text-white/40">CO₂ 612 ppm</div>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-[10px]">
-              {[
-                ['PM2.5', '4 μg'],
-                ['Humidity', '42%'],
-                ['Temp', '21°'],
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-[16px] bg-white/[0.04] p-[14px]">
-                  <div className="text-[14px] text-white/40">{k}</div>
-                  <div className="mt-[6px] text-[20px] font-bold">{v}</div>
-                </div>
-              ))}
-            </div>
-            <div className="text-[14px] text-white/35">{item.detail}</div>
-          </>
-        )}
         {id === 'cards' && (
           <div className="grid flex-1 grid-cols-3 gap-[12px]">
             {[
@@ -153,30 +125,6 @@ export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
               </button>
             ))}
           </div>
-        )}
-        {id === 'colours' && (
-          <>
-            <div className="grid flex-1 grid-cols-4 gap-[12px]">
-              {['#46D4BB', '#5B72FF', '#F2B53A', '#F0504F', '#9146FF', '#1ED760', '#E8E9EC', '#121317'].map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={`Copy ${color}`}
-                  onClick={() => copyText(color)}
-                  className="group relative rounded-[18px] transition-transform hover:scale-[1.04]"
-                  style={{ background: color }}
-                >
-                  <span className="absolute inset-x-0 bottom-0 rounded-b-[18px] bg-black/30 py-[7px] text-[13px] font-semibold opacity-0 transition-opacity group-hover:opacity-100">
-                    {color}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center justify-between text-[14px] text-white/40">
-              <span>{copied ? 'Copied colour' : item.detail}</span>
-              <span>HEX · RGB · HSL</span>
-            </div>
-          </>
         )}
         {id === 'deals' && (
           <>

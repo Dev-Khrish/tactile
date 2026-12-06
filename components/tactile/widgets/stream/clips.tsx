@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Film, FolderOpen, History, X } from 'lucide-react'
-import { Pressable, Widget } from '../../ui'
+import { Pressable, TideLoader, Widget } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
@@ -64,6 +64,7 @@ export function ClipsWidget() {
   const [statusMsg, setStatusMsg] = useState('')
   const [cachedUrls, setCachedUrls] = useState<Record<string, string>>({})
   const [streamStatus, setStreamStatus] = useState('')
+  const [videoReady, setVideoReady] = useState(false)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const blobCacheRef = useRef<Map<string, string>>(new Map())
@@ -124,6 +125,7 @@ export function ClipsWidget() {
     }
     setNameDraft(selectedClip.name)
     setCopiedFile(false)
+    setVideoReady(false)
     reportActivity(selectedClip.id, 'play')
 
     const videoEl = videoRef.current
@@ -376,8 +378,27 @@ export function ClipsWidget() {
             muted
             playsInline
             preload="auto"
+            onLoadedData={() => setVideoReady(true)}
+            onCanPlay={() => setVideoReady(true)}
+            onPlaying={() => setVideoReady(true)}
             className="size-full object-contain"
           />
+          {!videoReady && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-[10px] bg-[#0c0e14]/90 backdrop-blur-sm">
+              {selectedClip.thumbUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`${base}${selectedClip.thumbUrl}`}
+                  alt=""
+                  className="pointer-events-none absolute inset-0 size-full object-cover opacity-20 blur-md"
+                />
+              )}
+              <TideLoader size={68} />
+              <span className="relative text-[11px] font-semibold text-white/70">
+                {streamStatus || 'Loading clip…'}
+              </span>
+            </div>
+          )}
           {streamStatus && (
             <div className="pointer-events-none absolute left-[10px] top-[10px] rounded-full bg-black/75 px-[9px] py-[3px] text-[10px] font-semibold text-[#3fd07a] backdrop-blur-sm">
               {streamStatus}

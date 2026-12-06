@@ -261,6 +261,65 @@ export async function getWeatherState(place = 'New Delhi') {
   }
 }
 
+const airQualityCache = new Map()
+
+function aqiLabel(aqi) {
+  if (aqi <= 50) return { label: 'Good', color: '#3fd07a' }
+  if (aqi <= 100) return { label: 'Moderate', color: '#f2b53a' }
+  if (aqi <= 150) return { label: 'Sensitive', color: '#f58a3c' }
+  if (aqi <= 200) return { label: 'Unhealthy', color: '#f0504f' }
+  if (aqi <= 300) return { label: 'Very Unhealthy', color: '#be82f5' }
+  return { label: 'Hazardous', color: '#e0509a' }
+}
+
+export async function getAirQualityState(place = 'New Delhi', force = false) {
+  const q = String(place || 'New Delhi').trim() || 'New Delhi'
+  const key = q.toLowerCase()
+  const now = Date.now()
+  const cached = airQualityCache.get(key)
+  if (!force && cached && now - cached.ts < 300000) return cached.data
+
+  try {
+    const geoRes = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=en&format=json`,
+      { signal: AbortSignal.timeout(4000) },
+    )
+    if (!geoRes.ok) throw new Error('geo failed')
+    const geo = await geoRes.json()
+    const hit = geo?.results?.[0]
+    if (!hit) return cached?.data || { ok: false, place: q }
+
+    const aqRes = await fetch(
+      `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${hit.latitude}&longitude=${hit.longitude}&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone&timezone=auto`,
+      { signal: AbortSignal.timeout(4500) },
+    )
+    if (!aqRes.ok) throw new Error('air quality failed')
+    const aq = await aqRes.json()
+    const cur = aq?.current || {}
+    const usAqi = Math.round(Number(cur.us_aqi ?? 0))
+    const meta = aqiLabel(usAqi)
+
+    const payload = {
+      ok: true,
+      place: hit.name,
+      country: hit.country || '',
+      usAqi,
+      euAqi: Math.round(Number(cur.european_aqi ?? 0)),
+      status: meta.label,
+      color: meta.color,
+      pm25: Number(Number(cur.pm2_5 ?? 0).toFixed(1)),
+      pm10: Number(Number(cur.pm10 ?? 0).toFixed(1)),
+      o3: Math.round(Number(cur.ozone ?? 0)),
+      no2: Math.round(Number(cur.nitrogen_dioxide ?? 0)),
+      updatedAt: now,
+    }
+    airQualityCache.set(key, { ts: now, data: payload })
+    return payload
+  } catch {
+    return cached?.data || { ok: false, place: q }
+  }
+}
+
 const GCAL_SLUGS = {
   IN: 'indian',
   US: 'usa',

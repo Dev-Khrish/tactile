@@ -219,3 +219,58 @@ export function formatTime(total: number) {
   const s = Math.floor(total % 60)
   return `${m}:${s.toString().padStart(2, '0')}`
 }
+
+/**
+ * Tide loader adapted from MetalForge (https://metalforge.xyz).
+ */
+export function TideLoader({
+  size = 64,
+  color = '#46d4bb',
+  className,
+}: {
+  size?: number
+  color?: string
+  className?: string
+}) {
+  const scale = size / 56
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      className={cn('relative inline-flex shrink-0 items-center justify-center', className)}
+      style={{ width: size, height: size }}
+    >
+      <div
+        className="relative overflow-hidden rounded-full border border-white/25"
+        style={{ width: 34 * scale, height: 34 * scale }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            left: -30 * scale,
+            top: 16.359 * scale,
+            width: 94 * scale,
+            height: 94 * scale,
+            borderRadius: '42%',
+            background: color,
+            opacity: 0.3,
+            animation: 'tc-spin-rev 3.07s linear infinite',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            left: -30 * scale,
+            top: 17.625 * scale,
+            width: 94 * scale,
+            height: 94 * scale,
+            borderRadius: '38%',
+            background: color,
+            opacity: 0.85,
+            animation: 'tc-spin 4s linear infinite',
+          }}
+        />
+      </div>
+    </div>
+  )
+}

@@ -1,8 +1,9 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { getProfileRecord, getTodosData, saveProfileState, saveTodosData, subscribeProfile, subscribeTodos } from './lib/store.mjs'
-import { getCryptoState, getHolidaysState, getNewsState, getTwitchChannelInfo, getWeatherState, renderNewsEmbedHtml, searchCrypto } from './lib/feeds.mjs'
+import { getAirQualityState, getCryptoState, getHolidaysState, getNewsState, getTwitchChannelInfo, getWeatherState, renderNewsEmbedHtml, searchCrypto } from './lib/feeds.mjs'
 import {
   controlSoundOnWindows,
   controlSpotify,
@@ -156,6 +157,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (urlPath === '/api/weather' && req.method === 'GET') {
     return sendJson(res, 200, await getWeatherState(parsedUrl.searchParams.get('place') || 'New Delhi'))
+  }
+  if (urlPath === '/api/airquality' && req.method === 'GET') {
+    const place = parsedUrl.searchParams.get('place') || 'New Delhi'
+    const force = parsedUrl.searchParams.get('refresh') === '1'
+    return sendJson(res, 200, await getAirQualityState(place, force))
   }
   if (urlPath === '/api/holidays' && req.method === 'GET') {
     const place = parsedUrl.searchParams.get('place') || 'New Delhi'
@@ -575,6 +581,25 @@ const server = http.createServer(async (req, res) => {
     } catch {
       return sendJson(res, 200, { version: APP_VERSION, buildId: '0' })
     }
+  }
+  if (urlPath === '/api/server/restart' && req.method === 'POST') {
+    sendJson(res, 200, { ok: true, restarting: true })
+    setTimeout(() => {
+      try {
+        server.closeAllConnections?.()
+        server.close()
+      } catch {}
+      const child = spawn(process.execPath, [path.resolve('server/index.mjs')], {
+        cwd: process.cwd(),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env: process.env,
+      })
+      child.unref()
+      setTimeout(() => process.exit(0), 150)
+    }, 120)
+    return
   }
   if (urlPath === '/api/mixer' && req.method === 'GET') return sendJson(res, 200, await getMixerState())
   if (urlPath === '/api/mixer/set' && req.method === 'POST') {

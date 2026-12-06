@@ -9,6 +9,24 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.2.0] — 2026-12-06
+
+### Added
+- **Live Air Quality Widget** (`components/tactile/widgets/catalog/air-quality.tsx`, `server/lib/feeds.mjs`):
+  - Auto-fetches US AQI, EU AQI, PM2.5, PM10, Ozone, and NO₂ from Open-Meteo synced to your Settings city (`GET /api/airquality`).
+- **Server Restart Controls** (`server/index.mjs`, `components/tactile/control-centre.tsx`, `launcher/TactileApp.cs`):
+  - Added `POST /api/server/restart` and a **Server → Restart** button in Control Centre Settings.
+  - Added **Restart Server** to the `Tactile.exe` system tray menu and launcher window.
+- **Tide Loader in Clips** (`components/tactile/ui.tsx`, `components/tactile/widgets/stream/clips.tsx`):
+  - Added `<TideLoader />` overlay while clip previews cache their initial segment.
+- **Video Player Widget** (`components/tactile/widgets/media/video.tsx`):
+  - Replaced static slideshow with a real HTML5 `<video>` player supporting local file selection and direct video URLs.
+
+### Removed
+- Removed the unused **Colours** widget from `catalog.tsx`, `registry.tsx`, and `store.tsx`.
+
+---
+
 ## [1.1.0] — 2026-12-06
 
 ### Added

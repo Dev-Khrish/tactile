@@ -18,6 +18,7 @@ import {
   Play,
   Plus,
   Radio,
+  RotateCcw,
   SkipBack,
   SkipForward,
   Timer,
@@ -92,6 +93,27 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
   const d = useDevice()
   const music = useMusic()
   const [filter, setFilter] = useState<'All' | Category>('All')
+  const [restartingServer, setRestartingServer] = useState(false)
+
+  const handleRestartServer = async () => {
+    if (restartingServer) return
+    setRestartingServer(true)
+    const base = getApiBase()
+    try {
+      await fetch(`${base}/api/server/restart`, { method: 'POST', signal: AbortSignal.timeout(3000) })
+    } catch {}
+    for (let i = 0; i < 16; i++) {
+      await new Promise((r) => setTimeout(r, 450))
+      try {
+        const res = await fetch(`${base}/api/version`, { cache: 'no-store', signal: AbortSignal.timeout(1500) })
+        if (res.ok) {
+          window.location.reload()
+          return
+        }
+      } catch {}
+    }
+    setRestartingServer(false)
+  }
   const [draggingWidget, setDraggingWidget] = useState<WidgetId | null>(null)
   const [dropTarget, setDropTarget] = useState<number | null>(null)
   const [dragOverlay, setDragOverlay] = useState<{ widgetId: WidgetId; x: number; y: number } | null>(null)
@@ -1044,6 +1066,21 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 className="size-[16px] accent-[#3fd07a]"
               />
             </label>
+            <div className="mt-[10px] flex items-center justify-between gap-[12px] rounded-[12px] border border-white/10 bg-white/[0.03] px-[12px] py-[9px]">
+              <div>
+                <div className="text-[13px] font-semibold text-white">Server</div>
+                <div className="text-[11px] text-white/45">Restart the TACTILE backend and reload</div>
+              </div>
+              <button
+                type="button"
+                disabled={restartingServer}
+                onClick={() => void handleRestartServer()}
+                className="flex h-[34px] shrink-0 items-center gap-[6px] rounded-[10px] bg-white/[0.08] px-[12px] text-[12px] font-bold text-white transition-colors hover:bg-[#46d4bb] hover:text-[#071c18] disabled:opacity-60"
+              >
+                <RotateCcw className={cn('size-[13px]', restartingServer && 'animate-spin')} />
+                {restartingServer ? 'Restarting…' : 'Restart'}
+              </button>
+            </div>
           </div>
         </section>
       )}

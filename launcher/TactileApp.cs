@@ -297,7 +297,7 @@ namespace TactileLauncher
                 BackColor = Color.FromArgb(34, 36, 44),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Size = new Size(192, 36),
+                Size = new Size(124, 36),
                 Location = new Point(24, 350),
                 Cursor = Cursors.Hand
             };
@@ -308,15 +308,29 @@ namespace TactileLauncher
                 else StartServer();
             };
 
-            openBrowserBtn = new Button
+            var restartBtn = new Button
             {
-                Text = "Open in Browser",
+                Text = "Restart",
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(34, 36, 44),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Size = new Size(192, 36),
-                Location = new Point(228, 350),
+                Size = new Size(124, 36),
+                Location = new Point(156, 350),
+                Cursor = Cursors.Hand
+            };
+            restartBtn.FlatAppearance.BorderSize = 0;
+            restartBtn.Click += (s, e) => RestartServer();
+
+            openBrowserBtn = new Button
+            {
+                Text = "Open Browser",
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(34, 36, 44),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Size = new Size(132, 36),
+                Location = new Point(288, 350),
                 Cursor = Cursors.Hand
             };
             openBrowserBtn.FlatAppearance.BorderSize = 0;
@@ -353,6 +367,7 @@ namespace TactileLauncher
             Controls.Add(kioskChk);
             Controls.Add(panelBtn);
             Controls.Add(startStopBtn);
+            Controls.Add(restartBtn);
             Controls.Add(openBrowserBtn);
             Controls.Add(startupChk);
             Controls.Add(autoPanelChk);
@@ -390,6 +405,7 @@ namespace TactileLauncher
             menu.Items.Add("Close Panel", null, (s, e) => ClosePanel());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Start Server", null, (s, e) => StartServer());
+            menu.Items.Add("Restart Server", null, (s, e) => RestartServer());
             menu.Items.Add("Stop Server", null, (s, e) => StopServer());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, (s, e) =>
@@ -528,6 +544,13 @@ namespace TactileLauncher
             catch { }
             serverProc = null;
             RefreshStatus();
+        }
+
+        private void RestartServer()
+        {
+            StopServer();
+            Thread.Sleep(250);
+            StartServer();
         }
 
         private void LaunchPanel()
