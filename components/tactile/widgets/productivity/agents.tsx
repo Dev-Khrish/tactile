@@ -58,6 +58,7 @@ export function AgentsWidget() {
     paths: {},
   })
   const [installingRule, setInstallingRule] = useState(false)
+  const [ruleError, setRuleError] = useState('')
 
   const serverOrigin =
     typeof window !== 'undefined' && window.location.origin.startsWith('http')
@@ -167,9 +168,12 @@ export function AgentsWidget() {
 
   const installPermanentRule = async () => {
     setInstallingRule(true)
-    const res = await postAgent('/api/agents/setup', { agent: selectedId, serverUrl: serverOrigin })
+    setRuleError('')
+    const res = await postAgent('/api/agents/setup', { agent: 'all', serverUrl: serverOrigin })
     if (res?.ok) {
       setRuleStatus({ installed: res.installed || {}, paths: res.paths || {} })
+    } else {
+      setRuleError('Could not reach /api/agents/setup — restart TACTILE server.')
     }
     setInstallingRule(false)
   }
@@ -356,7 +360,7 @@ export function AgentsWidget() {
             <div className="flex items-center justify-between gap-[8px]">
               <div className="min-w-0">
                 <div className="flex items-center gap-[6px] text-[12px] font-bold text-white">
-                  <span>Permanent Setup (No Prompt Needed)</span>
+                  <span>Permanent Auto-Setup</span>
                   {ruleStatus.installed[selectedId] && (
                     <span className="rounded-full bg-[#3fd07a]/20 px-[7px] py-[1px] text-[10px] font-semibold text-[#3fd07a]">
                       Installed ✓
@@ -364,7 +368,7 @@ export function AgentsWidget() {
                   )}
                 </div>
                 <div className="mt-[2px] text-[11px] text-white/50">
-                  Adds this rule once to{' '}
+                  Configures Antigravity, Claude Code &amp; Codex globally (
                   <code className="font-mono text-white/75">
                     {ruleStatus.paths[selectedId] ||
                       (selectedId === 'claude'
@@ -372,21 +376,22 @@ export function AgentsWidget() {
                         : selectedId === 'codex'
                           ? '~/.codex/AGENTS.md'
                           : '~/.gemini/GEMINI.md')}
-                  </code>{' '}
-                  so every new chat auto-connects.
+                  </code>
+                  ) so every new chat auto-connects.
                 </div>
+                {ruleError && <div className="mt-[4px] text-[11px] font-medium text-[#ff827b]">{ruleError}</div>}
               </div>
               <button
                 type="button"
                 disabled={installingRule}
                 onClick={() => void installPermanentRule()}
-                className="shrink-0 rounded-[9px] bg-white/[0.1] px-[10px] py-[6px] text-[11px] font-bold text-white hover:bg-white/[0.18] disabled:opacity-50"
+                className="shrink-0 rounded-[9px] bg-white/[0.12] px-[10px] py-[6px] text-[11px] font-bold text-white hover:bg-white/[0.2] disabled:opacity-50"
               >
                 {installingRule
-                  ? 'Saving…'
+                  ? 'Setting up…'
                   : ruleStatus.installed[selectedId]
-                    ? 'Update Rule'
-                    : 'Install Rule'}
+                    ? 'Update All'
+                    : 'Install All'}
               </button>
             </div>
           </div>

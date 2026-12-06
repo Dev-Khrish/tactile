@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.5] — 2026-12-06
+
+### Fixed & Improved
+- **1-Click Install All for Permanent Auto-Setup** ([server/lib/agents.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/agents.mjs), [agents.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/productivity/agents.tsx)):
+  - Clicking **Install All** / **Update All** in **Connect AI** now configures Antigravity (`~/.gemini/GEMINI.md`), Claude Code (`~/.claude/CLAUDE.md`), and Codex (`~/.codex/AGENTS.md`) globally in one click, and surfaces clear error feedback if the server route is unreachable.
+
+---
+
 ## [1.5.4] — 2026-12-06
 
 ### Added

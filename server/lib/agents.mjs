@@ -279,11 +279,15 @@ export function getAgentsRuleStatus() {
 }
 
 export function installAgentRule(body = {}) {
-  const id = normalizeAgentId(body.agent || body.id)
-  const meta = AGENT_META[id] || { id, name: id }
+  const rawAgent = String(body.agent || body.id || '').trim().toLowerCase()
+  const targets = rawAgent === 'all' ? Object.keys(AGENT_META) : [normalizeAgentId(rawAgent)]
   const base = String(body.serverUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '')
-  const targetPath = getRuleFilePath(id)
-  const block = `${RULE_START}
+  const written = []
+
+  for (const id of targets) {
+    const meta = AGENT_META[id] || { id, name: id }
+    const targetPath = getRuleFilePath(id)
+    const block = `${RULE_START}
 ## TACTILE Agents Control Panel (${meta.name})
 For every multi-step task or user request, automatically stream live progress to ${base}/api/agents (HTTP POST, Content-Type: application/json) without waiting to be asked:
 - Start: {"agent":"${id}","action":"begin","title":"<short task title>","steps":["Inspect","Implement","Verify"]}
@@ -294,22 +298,25 @@ For every multi-step task or user request, automatically stream live progress to
 - Finish: {"agent":"${id}","action":"done","message":"<summary>"} (or "fail" on error)
 ${RULE_END}`
 
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true })
-  let existing = ''
-  if (fs.existsSync(targetPath)) {
-    existing = fs.readFileSync(targetPath, 'utf8')
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true })
+    let existing = ''
+    if (fs.existsSync(targetPath)) {
+      existing = fs.readFileSync(targetPath, 'utf8')
+    }
+    const startIdx = existing.indexOf(RULE_START)
+    const endIdx = existing.indexOf(RULE_END)
+    let nextContent = ''
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+      nextContent =
+        existing.slice(0, startIdx) +
+        block +
+        existing.slice(endIdx + RULE_END.length)
+    } else {
+      nextContent = existing.trimEnd() ? `${existing.trimEnd()}\n\n${block}\n` : `${block}\n`
+    }
+    fs.writeFileSync(targetPath, nextContent, 'utf8')
+    written.push(targetPath)
   }
-  const startIdx = existing.indexOf(RULE_START)
-  const endIdx = existing.indexOf(RULE_END)
-  let nextContent = ''
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    nextContent =
-      existing.slice(0, startIdx) +
-      block +
-      existing.slice(endIdx + RULE_END.length)
-  } else {
-    nextContent = existing.trimEnd() ? `${existing.trimEnd()}\n\n${block}\n` : `${block}\n`
-  }
-  fs.writeFileSync(targetPath, nextContent, 'utf8')
-  return { ok: true, agent: id, path: targetPath, ...getAgentsRuleStatus() }
+
+  return { ok: true, agent: rawAgent || targets[0], pathsWritten: written, ...getAgentsRuleStatus() }
 }
