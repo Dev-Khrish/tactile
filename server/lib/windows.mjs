@@ -1,0 +1,542 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fetchTrackMetadata } from './feeds.mjs'
+
+const execFileAsync = promisify(execFile)
+const WIN_WORKER = path.resolve('server/bridges/win-worker.ps1')
+
+let mediaCache = { ts: 0, data: null }
+let mixerCache = { ts: 0, data: null }
+let systemCache = { ts: 0, data: null }
+let appsCache = { ts: 0, data: null }
+let gamesCache = { ts: 0, data: null }
+
+const inFlight = {
+  mixer: null,
+  spotify: null,
+  processes: new Map(),
+}
+
+// Persistent single PowerShell worker for Windows (avoids spawning powershell.exe per poll)
+let workerProc = null
+let workerReady = false
+let workerStdoutBuf = ''
+let workerReqId = 0
+let workerQueue = Promise.resolve()
+const pendingReqs = new Map()
+let prevCpuSample = null
+
+function cleanupWorker(reason = 'Worker closed') {
+  if (workerProc) {
+    try { workerProc.kill() } catch {}
+    workerProc = null
+  }
+  workerReady = false
+  workerStdoutBuf = ''
+  for (const [, pending] of pendingReqs) {
+    clearTimeout(pending.timer)
+    pending.reject(new Error(reason))
+  }
+  pendingReqs.clear()
+}
+
+function ensureWorker() {
+  if (workerProc && !workerProc.killed && workerProc.exitCode === null) {
+    return workerProc
+  }
+  workerStdoutBuf = ''
+  const proc = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WIN_WORKER],
+    { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+  )
+
+  proc.stdout.setEncoding('utf8')
+  proc.stdout.on('data', (chunk) => {
+    workerStdoutBuf += chunk
+    let idx
+    while ((idx = workerStdoutBuf.indexOf('\n')) !== -1) {
+      const line = workerStdoutBuf.slice(0, idx).trim()
+      workerStdoutBuf = workerStdoutBuf.slice(idx + 1)
+      if (!line) continue
+      try {
+        const msg = JSON.parse(line)
+        const pending = pendingReqs.get(msg.id)
+        if (!pending) continue
+        pendingReqs.delete(msg.id)
+        clearTimeout(pending.timer)
+        workerReady = true
+        if (msg.ok) pending.resolve(msg.data)
+        else pending.reject(new Error(msg.error || 'Worker error'))
+      } catch {}
+    }
+  })
+
+  proc.on('exit', () => {
+    if (workerProc === proc) cleanupWorker('Worker exited')
+  })
+  proc.on('error', (err) => {
+    if (workerProc === proc) cleanupWorker(err?.message || 'Worker error')
+  })
+
+  workerProc = proc
+  return proc
+}
+
+for (const sig of ['exit', 'SIGINT', 'SIGTERM']) {
+  process.once(sig, () => cleanupWorker('Process exiting'))
+}
+
+function callWorker(op, payload = {}, timeoutMs = 6000) {
+  if (process.platform !== 'win32') {
+    return Promise.reject(new Error('Windows worker only supported on win32'))
+  }
+  const task = workerQueue.then(
+    () =>
+      new Promise((resolve, reject) => {
+        const proc = ensureWorker()
+        const id = ++workerReqId
+        const effectiveTimeout = workerReady ? timeoutMs : Math.max(timeoutMs, 15000)
+        const timer = setTimeout(() => {
+          pendingReqs.delete(id)
+          cleanupWorker(`Worker timeout on ${op}`)
+          reject(new Error(`Worker timeout on ${op}`))
+        }, effectiveTimeout)
+
+        pendingReqs.set(id, { resolve, reject, timer })
+        try {
+          proc.stdin.write(JSON.stringify({ id, op, ...payload }) + '\n')
+        } catch (err) {
+          pendingReqs.delete(id)
+          clearTimeout(timer)
+          cleanupWorker(err?.message || 'Worker write failed')
+          reject(err)
+        }
+      }),
+  )
+  workerQueue = task.catch(() => {})
+  return task
+}
+
+export async function getMixerState() {
+  const now = Date.now()
+  if (mixerCache.data && now - mixerCache.ts < 900) return mixerCache.data
+  if (inFlight.mixer) return inFlight.mixer
+  inFlight.mixer = (async () => {
+    try {
+      const raw = await callWorker('audio_status', {}, 8000)
+      const payload = { live: true, ...(raw || {}) }
+      mixerCache = { ts: Date.now(), data: payload }
+      return payload
+    } catch {
+      return mixerCache.data || { live: false, sessions: [] }
+    } finally {
+      inFlight.mixer = null
+    }
+  })()
+  return inFlight.mixer
+}
+
+export async function setMixer(body) {
+  const payload = {
+    target: String(body.target || 'master'),
+    volume: typeof body.volume === 'number' ? Math.round(body.volume) : null,
+    mute: typeof body.muted === 'boolean' ? (body.muted ? 'true' : 'false') : null,
+  }
+  const result = await callWorker('audio_set', payload, 6000)
+  mixerCache.ts = 0
+  return result
+}
+
+export async function getSpotifyState() {
+  const now = Date.now()
+  if (mediaCache.data && now - mediaCache.ts < 1100) return mediaCache.data
+  if (inFlight.spotify) return inFlight.spotify
+  inFlight.spotify = (async () => {
+    let raw
+    try {
+      raw = await callWorker('media_status', {}, 8000)
+    } catch {
+      inFlight.spotify = null
+      return mediaCache.data || { active: false }
+    }
+
+    if (!raw?.active || !raw.title) {
+      const empty = { active: false }
+      mediaCache = { ts: Date.now(), data: empty }
+      inFlight.spotify = null
+      return empty
+    }
+
+    try {
+      const meta = await fetchTrackMetadata(raw.artist || '', raw.title || '', raw.album || '', raw.duration || 0)
+      const payload = {
+        active: true,
+        app: raw.app || 'Spotify',
+        title: raw.title,
+        artist: raw.artist || 'Unknown Artist',
+        album: raw.album || '',
+        playing: Boolean(raw.playing),
+        shuffle: Boolean(raw.shuffle),
+        repeat: Boolean(raw.repeat),
+        position: Number(raw.position || 0),
+        duration: Number(raw.duration || 0),
+        coverUrl: raw.thumbnail || meta.coverUrl || '/dk/aurora.jpg',
+        syncedLyrics: meta.syncedLyrics,
+        lyrics: meta.lyrics.length > 0 ? meta.lyrics : ['♪ Instrumental / Lyrics unavailable'],
+      }
+      mediaCache = { ts: Date.now(), data: payload }
+      return payload
+    } finally {
+      inFlight.spotify = null
+    }
+  })()
+  return inFlight.spotify
+}
+
+export async function controlSpotify(parsed) {
+  const action = parsed.action
+  const arg =
+    action === 'seek'
+      ? `seek:${Number(parsed.position || 0)}`
+      : action === 'shuffle'
+        ? `shuffle:${Boolean(parsed.value)}`
+        : action === 'repeat'
+          ? `repeat:${Boolean(parsed.value)}`
+          : String(action || 'toggle')
+  const result = await callWorker('media_control', { arg }, 6000)
+  mediaCache.ts = 0
+  return result
+}
+
+export async function getProcesses(mode = 'apps') {
+  const key = mode === 'advanced' ? 'advanced' : 'apps'
+  if (inFlight.processes.has(key)) return inFlight.processes.get(key)
+  const p = (async () => {
+    try {
+      const parsed = await callWorker('processes', { mode: key }, 6000)
+      return Array.isArray(parsed) ? parsed : parsed ? [parsed] : []
+    } finally {
+      inFlight.processes.delete(key)
+    }
+  })()
+  inFlight.processes.set(key, p)
+  return p
+}
+
+export async function killProcessByName(name) {
+  await callWorker('kill_process', { name: String(name || '') }, 5000)
+}
+
+export async function getWindowsClipboard() {
+  const res = await callWorker('clipboard_get', {}, 3000)
+  return String(res?.text || '').replace(/\r?\n$/, '')
+}
+
+export async function setWindowsClipboard(text) {
+  await callWorker('clipboard_set', { text: String(text ?? '') }, 3000)
+}
+
+export async function pasteToWindows(text) {
+  await callWorker('clipboard_paste', { text: String(text ?? '') }, 4000)
+}
+
+export async function openUrlOnWindows(url) {
+  if (process.platform === 'darwin') {
+    await execFileAsync('open', [url], { timeout: 5000 })
+    return
+  }
+  if (process.platform !== 'win32') {
+    await execFileAsync('xdg-open', [url], { timeout: 5000 })
+    return
+  }
+  try {
+    await callWorker('open_url', { url }, 5000)
+  } catch {
+    const child = spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true })
+    child.unref()
+  }
+}
+
+export async function launchAppOnWindows(target) {
+  if (process.platform === 'darwin') {
+    await execFileAsync('open', ['-a', target], { timeout: 5000 })
+    return
+  }
+  if (process.platform !== 'win32') {
+    await execFileAsync('xdg-open', [target], { timeout: 5000 })
+    return
+  }
+  await callWorker('launch_app', { target }, 5000)
+}
+
+export async function listInstalledApps() {
+  if (process.platform !== 'win32') return []
+  const now = Date.now()
+  if (appsCache.data && now - appsCache.ts < 30000) return appsCache.data
+  try {
+    const raw = await callWorker('list_apps', {}, 8000)
+    const list = Array.isArray(raw) ? raw : raw ? [raw] : []
+    appsCache = { ts: Date.now(), data: list }
+    return list
+  } catch {
+    return appsCache.data || []
+  }
+}
+
+export async function sendHotkeyOnWindows(keys) {
+  if (process.platform !== 'win32') return
+  await callWorker('hotkey', { keys: String(keys || '') }, 4000)
+}
+
+export async function typeTextOnWindows(text) {
+  if (process.platform !== 'win32') return
+  await callWorker('type_text', { text: String(text || '') }, 4000)
+}
+
+export async function runScriptOnWindows(script) {
+  if (process.platform !== 'win32') return
+  await callWorker('run_script', { script: String(script || '') }, 5000)
+}
+
+export async function runPowerActionOnWindows(action) {
+  if (process.platform !== 'win32') return
+  await callWorker('power', { action: String(action || '') }, 5000)
+}
+
+export async function listAudioOutputsOnWindows() {
+  if (process.platform !== 'win32') return []
+  const raw = await callWorker('audio_outputs_list', {}, 5000)
+  return Array.isArray(raw) ? raw : raw ? [raw] : []
+}
+
+export async function switchAudioOutputOnWindows(targetId = 'next') {
+  if (process.platform !== 'win32') return { ok: false }
+  return await callWorker('audio_outputs_switch', { targetId: String(targetId || 'next') }, 5000)
+}
+
+export async function getActiveWindowProcess() {
+  if (process.platform !== 'win32') return { processName: '' }
+  try {
+    return await callWorker('active_window', {}, 2500)
+  } catch {
+    return { processName: '' }
+  }
+}
+
+export async function controlSoundOnWindows(action, soundPath = '') {
+  if (process.platform !== 'win32') return { ok: false }
+  return await callWorker('sound', { action: String(action || 'play'), path: String(soundPath || '') }, 5000)
+}
+
+export async function listInstalledGames() {
+  if (process.platform !== 'win32') return []
+  const now = Date.now()
+  if (gamesCache.data && now - gamesCache.ts < 30000) return gamesCache.data
+
+  const games = []
+  const seen = new Set()
+  const addGame = (g) => {
+    const key = `${g.source}:${g.name.toLowerCase()}`
+    if (seen.has(key)) return
+    seen.add(key)
+    games.push(g)
+  }
+
+  // 1. Steam games across all library folders
+  const steamRoots = [
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam'),
+  ]
+  const libDirs = new Set()
+  for (const root of steamRoots) {
+    const appsDir = path.join(root, 'steamapps')
+    if (fs.existsSync(appsDir)) libDirs.add(appsDir)
+    const vdfPath = path.join(appsDir, 'libraryfolders.vdf')
+    if (fs.existsSync(vdfPath)) {
+      try {
+        const vdf = fs.readFileSync(vdfPath, 'utf8')
+        for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) {
+          const libPath = path.join(m[1].replace(/\\\\/g, '\\'), 'steamapps')
+          if (fs.existsSync(libPath)) libDirs.add(libPath)
+        }
+      } catch {}
+    }
+  }
+  for (const appsDir of libDirs) {
+    try {
+      for (const file of fs.readdirSync(appsDir)) {
+        if (!/^appmanifest_(\d+)\.acf$/i.test(file)) continue
+        const acf = fs.readFileSync(path.join(appsDir, file), 'utf8')
+        const appid = acf.match(/"appid"\s+"(\d+)"/i)?.[1]
+        const name = acf.match(/"name"\s+"([^"]+)"/i)?.[1]
+        if (!appid || !name) continue
+        if (/steamworks common redistributables|proton|steam linux runtime/i.test(name)) continue
+        addGame({
+          id: `steam-${appid}`,
+          name,
+          source: 'Steam',
+          launchUri: `steam://rungameid/${appid}`,
+          coverUrl: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
+        })
+      }
+    } catch {}
+  }
+
+  // 2. Epic Games manifests
+  const epicDir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests')
+  if (fs.existsSync(epicDir)) {
+    try {
+      for (const file of fs.readdirSync(epicDir)) {
+        if (!file.endsWith('.item')) continue
+        const item = JSON.parse(fs.readFileSync(path.join(epicDir, file), 'utf8'))
+        const name = item?.DisplayName
+        const ns = item?.CatalogNamespace
+        const cid = item?.CatalogItemId
+        const appName = item?.AppName
+        if (!name || !appName || /ue_|unreal engine|directx|launcher/i.test(name)) continue
+        const launchUri =
+          ns && cid
+            ? `com.epicgames.launcher://apps/${encodeURIComponent(`${ns}:${cid}:${appName}`)}?action=launch&silent=true`
+            : `com.epicgames.launcher://apps/${encodeURIComponent(appName)}?action=launch&silent=true`
+        addGame({
+          id: `epic-${appName}`,
+          name,
+          source: 'Epic Games',
+          launchUri,
+          coverUrl: '',
+        })
+      }
+    } catch {}
+  }
+
+  // 3. Xbox / PC Game Pass folder (C:\XboxGames)
+  const xboxDir = path.join(process.env.SystemDrive ? `${process.env.SystemDrive}\\` : 'C:\\', 'XboxGames')
+  if (fs.existsSync(xboxDir)) {
+    try {
+      for (const entry of fs.readdirSync(xboxDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        const contentDir = path.join(xboxDir, entry.name, 'Content')
+        if (!fs.existsSync(contentDir)) continue
+        const exe = fs.readdirSync(contentDir).find((f) => f.toLowerCase().endsWith('.exe') && !/helper|crash|redist/i.test(f))
+        if (!exe) continue
+        addGame({
+          id: `xbox-${entry.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          name: entry.name,
+          source: 'Xbox',
+          launchUri: path.join(contentDir, exe),
+          coverUrl: '',
+        })
+      }
+    } catch {}
+  }
+
+  games.sort((a, b) => a.name.localeCompare(b.name))
+  gamesCache = { ts: Date.now(), data: games }
+  return games
+}
+
+function sampleCpuPct() {
+  const cpus = os.cpus()
+  let idle = 0
+  let total = 0
+  for (const cpu of cpus) {
+    const t = cpu.times
+    idle += t.idle
+    total += t.user + t.nice + t.sys + t.idle + t.irq
+  }
+  if (!prevCpuSample) {
+    prevCpuSample = { idle, total }
+    return 0
+  }
+  const dIdle = idle - prevCpuSample.idle
+  const dTotal = total - prevCpuSample.total
+  prevCpuSample = { idle, total }
+  if (dTotal <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round(((dTotal - dIdle) / dTotal) * 100)))
+}
+
+export async function getSystemStats() {
+  const now = Date.now()
+  if (systemCache.data && now - systemCache.ts < 2500) return systemCache.data
+  try {
+    const totalGb = Math.round((os.totalmem() / 1024 ** 3) * 10) / 10
+    const freeGb = Math.round((os.freemem() / 1024 ** 3) * 10) / 10
+    const usedGb = Math.round((totalGb - freeGb) * 10) / 10
+    const ramPct = totalGb > 0 ? Math.round((usedGb / totalGb) * 100) : 0
+
+    let diskPct = 0
+    let diskFreeGb = 0
+    try {
+      const rootDrive = process.platform === 'win32' ? `${(process.env.SystemDrive || 'C:').slice(0, 2)}\\` : '/'
+      const st = fs.statfsSync(rootDrive)
+      const dTotal = Math.round((st.blocks * st.bsize) / 1024 ** 3)
+      diskFreeGb = Math.round((st.bavail * st.bsize) / 1024 ** 3)
+      diskPct = dTotal > 0 ? Math.round(((dTotal - diskFreeGb) / dTotal) * 100) : 0
+    } catch {}
+
+    const parsed = {
+      ok: true,
+      hostname: os.hostname(),
+      cpuPct: sampleCpuPct(),
+      ramUsedGb: usedGb,
+      ramTotalGb: totalGb,
+      ramPct,
+      diskPct,
+      diskFreeGb,
+      uptimeHours: Math.floor(os.uptime() / 3600),
+    }
+    systemCache = { ts: now, data: parsed }
+    return parsed
+  } catch {
+    return systemCache.data || { ok: false }
+  }
+}
+
+export function getPicoDeckLayout() {
+  const localAppData = process.env.LOCALAPPDATA
+  if (!localAppData) return { available: false }
+  const refFile = path.join(localAppData, 'PicoDeckStudio', 'tablet-reference.json')
+  try {
+    const data = JSON.parse(fs.readFileSync(refFile, 'utf8'))
+    if (data?.version === 1 && Array.isArray(data.keys) && data.keys.length === 12) {
+      return { available: true, layout: data }
+    }
+  } catch {}
+  return { available: false }
+}
+
+export function streamPicoDeckPresses(req, res) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+  })
+  const localAppData = process.env.LOCALAPPDATA
+  const pressFile = localAppData ? path.join(localAppData, 'PicoDeckStudio', 'tablet-press.json') : null
+  let lastRaw = ''
+  const check = () => {
+    if (!pressFile) return
+    try {
+      const raw = fs.readFileSync(pressFile, 'utf8').trim()
+      if (raw && raw !== lastRaw) {
+        const skipFirst = lastRaw === ''
+        lastRaw = raw
+        if (!skipFirst) res.write(`data: ${raw}\n\n`)
+      }
+    } catch {}
+  }
+  check()
+  const timer = setInterval(check, 60)
+  const ping = setInterval(() => {
+    try { res.write(': ping\n\n') } catch {}
+  }, 15000)
+  req.on('close', () => {
+    clearInterval(timer)
+    clearInterval(ping)
+  })
+}

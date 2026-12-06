@@ -1,0 +1,576 @@
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { getProfileRecord, getTodosData, saveProfileState, saveTodosData, subscribeProfile, subscribeTodos } from './lib/store.mjs'
+import { getCryptoState, getHolidaysState, getNewsState, getTwitchChannelInfo, getWeatherState, renderNewsEmbedHtml, searchCrypto } from './lib/feeds.mjs'
+import {
+  controlSoundOnWindows,
+  controlSpotify,
+  getActiveWindowProcess,
+  getMixerState,
+  getPicoDeckLayout,
+  getProcesses,
+  getSpotifyState,
+  getSystemStats,
+  getWindowsClipboard,
+  killProcessByName,
+  launchAppOnWindows,
+  listAudioOutputsOnWindows,
+  listInstalledApps,
+  listInstalledGames,
+  openUrlOnWindows,
+  pasteToWindows,
+  runPowerActionOnWindows,
+  runScriptOnWindows,
+  sendHotkeyOnWindows,
+  setMixer,
+  setWindowsClipboard,
+  streamPicoDeckPresses,
+  switchAudioOutputOnWindows,
+  typeTextOnWindows,
+} from './lib/windows.mjs'
+import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
+import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
+import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
+import {
+  getChannelEmoteMap,
+  getTwitchAuthStatus,
+  getTwitchLiveStatus,
+  logoutTwitch,
+  pollTwitchDeviceToken,
+  saveTwitchConfig,
+  sendTwitchChatMessage,
+  startTwitchDeviceLogin,
+} from './lib/twitch.mjs'
+
+const ROOT = path.resolve('out')
+const PORT = Number(process.env.PORT || 3000)
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.apk': 'application/vnd.android.package-archive',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Cache-Control': 'no-store',
+  })
+  res.end(JSON.stringify(obj))
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(body || '{}'))
+      } catch (err) {
+        reject(err)
+      }
+    })
+  })
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    })
+    return res.end()
+  }
+
+  const parsedUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
+  const urlPath = decodeURIComponent(parsedUrl.pathname)
+  const profile = parsedUrl.searchParams.get('profile') || 'default'
+
+  // State & Todos sync
+  if (urlPath === '/api/state' && req.method === 'GET') return sendJson(res, 200, getProfileRecord(profile))
+  if (urlPath === '/api/state' && req.method === 'POST') {
+    try {
+      const parsed = await readBody(req)
+      return sendJson(res, 200, saveProfileState(profile, parsed.state || parsed))
+    } catch (err) {
+      return sendJson(res, 400, { error: String(err) })
+    }
+  }
+  if (urlPath === '/api/state/stream' && req.method === 'GET') return subscribeProfile(profile, req, res)
+
+  if (urlPath === '/api/todos' && req.method === 'GET') return sendJson(res, 200, getTodosData())
+  if (urlPath === '/api/todos' && req.method === 'POST') {
+    try {
+      return sendJson(res, 200, saveTodosData(await readBody(req)))
+    } catch (err) {
+      return sendJson(res, 400, { error: String(err) })
+    }
+  }
+  if (urlPath === '/api/todos/stream' && req.method === 'GET') return subscribeTodos(req, res)
+
+  // Feeds: Crypto, Weather, News
+  if (urlPath === '/api/crypto/search' && req.method === 'GET') {
+    return sendJson(res, 200, { results: await searchCrypto(parsedUrl.searchParams.get('q') || '') })
+  }
+  if (urlPath === '/api/crypto' && req.method === 'GET') {
+    try {
+      const force = parsedUrl.searchParams.get('refresh') === '1'
+      const ids = parsedUrl.searchParams.get('ids') || ''
+      const vs = parsedUrl.searchParams.get('vs') || 'usd'
+      return sendJson(res, 200, await getCryptoState(ids, vs, force))
+    } catch (err) {
+      return sendJson(res, 500, { live: false, coins: [], error: String(err) })
+    }
+  }
+  if (urlPath === '/api/weather' && req.method === 'GET') {
+    return sendJson(res, 200, await getWeatherState(parsedUrl.searchParams.get('place') || 'New Delhi'))
+  }
+  if (urlPath === '/api/holidays' && req.method === 'GET') {
+    const place = parsedUrl.searchParams.get('place') || 'New Delhi'
+    const year = Number(parsedUrl.searchParams.get('year') || new Date().getFullYear())
+    return sendJson(res, 200, await getHolidaysState(place, year))
+  }
+  if (urlPath === '/api/twitch' && req.method === 'GET') {
+    const channel = parsedUrl.searchParams.get('channel') || ''
+    return sendJson(res, 200, await getTwitchLiveStatus(channel))
+  }
+  if (urlPath === '/api/twitch/emotes' && req.method === 'GET') {
+    const channel = parsedUrl.searchParams.get('channel') || ''
+    return sendJson(res, 200, { emotes: await getChannelEmoteMap(channel) })
+  }
+  if (urlPath === '/api/twitch/auth' && req.method === 'GET') {
+    return sendJson(res, 200, getTwitchAuthStatus())
+  }
+  if (urlPath === '/api/twitch/auth/config' && req.method === 'POST') {
+    return sendJson(res, 200, saveTwitchConfig(await readBody(req)))
+  }
+  if (urlPath === '/api/twitch/auth/start' && req.method === 'POST') {
+    const body = await readBody(req)
+    return sendJson(res, 200, await startTwitchDeviceLogin(body?.clientId))
+  }
+  if (urlPath === '/api/twitch/auth/poll' && req.method === 'POST') {
+    const body = await readBody(req)
+    return sendJson(res, 200, await pollTwitchDeviceToken(body?.deviceCode))
+  }
+  if (urlPath === '/api/twitch/auth/logout' && req.method === 'POST') {
+    return sendJson(res, 200, await logoutTwitch())
+  }
+  if (urlPath === '/api/twitch/chat' && req.method === 'POST') {
+    const body = await readBody(req)
+    return sendJson(res, 200, await sendTwitchChatMessage(body))
+  }
+  if (urlPath === '/api/news' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, await getNewsState(parsedUrl.searchParams.get('refresh') === '1'))
+    } catch (err) {
+      return sendJson(res, 500, { stories: [], error: String(err) })
+    }
+  }
+  if (urlPath === '/api/news/embed' && req.method === 'GET') {
+    const targetUrl = parsedUrl.searchParams.get('url') || ''
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end('<html><body style="background:#14151a;color:#fff;font-family:sans-serif;padding:24px;">Invalid URL</body></html>')
+    }
+    try {
+      const html = await renderNewsEmbedHtml(targetUrl)
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+      return res.end(html)
+    } catch (err) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end(`<html><body style="background:#14151a;color:#fff;font-family:sans-serif;padding:24px;"><h3>Could not load article</h3><p style="opacity:0.7">${String(err)}</p></body></html>`)
+    }
+  }
+
+  // Windows Controls: Open URL, Processes, Clipboard, PicoDeck, Mixer, Spotify
+  if (urlPath === '/api/open-url' && req.method === 'POST') {
+    try {
+      const { url } = await readBody(req)
+      if (!url || !/^https?:\/\//i.test(url)) return sendJson(res, 400, { ok: false, error: 'Invalid URL' })
+      await openUrlOnWindows(url)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/launch' && req.method === 'POST') {
+    try {
+      const { target } = await readBody(req)
+      const clean = String(target || '').trim()
+      if (!clean || clean.length > 500 || /[;&|`$<>]/.test(clean)) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid launch target' })
+      }
+      await launchAppOnWindows(clean)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/apps' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, { apps: await listInstalledApps() })
+    } catch (err) {
+      return sendJson(res, 500, { apps: [], error: String(err) })
+    }
+  }
+  if (urlPath === '/api/games' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, { games: await listInstalledGames() })
+    } catch (err) {
+      return sendJson(res, 500, { games: [], error: String(err) })
+    }
+  }
+  if (urlPath === '/api/hotkey' && req.method === 'POST') {
+    try {
+      const { keys } = await readBody(req)
+      const clean = String(keys || '').trim()
+      if (!clean || clean.length > 80) return sendJson(res, 400, { ok: false, error: 'Invalid hotkey' })
+      await sendHotkeyOnWindows(clean)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/type' && req.method === 'POST') {
+    try {
+      const { text } = await readBody(req)
+      const clean = String(text ?? '')
+      if (!clean || clean.length > 2000) return sendJson(res, 400, { ok: false, error: 'Invalid text' })
+      await typeTextOnWindows(clean)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/script' && req.method === 'POST') {
+    try {
+      const { script } = await readBody(req)
+      const clean = String(script || '').trim()
+      if (!clean || clean.length > 8000) return sendJson(res, 400, { ok: false, error: 'Invalid script' })
+      await runScriptOnWindows(clean)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/power' && req.method === 'POST') {
+    try {
+      const { action } = await readBody(req)
+      const clean = String(action || '').trim().toLowerCase()
+      if (!['lock', 'hibernate', 'shutdown'].includes(clean)) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid power action' })
+      }
+      await runPowerActionOnWindows(clean)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/audio-outputs' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, { outputs: await listAudioOutputsOnWindows() })
+    } catch (err) {
+      return sendJson(res, 500, { outputs: [], error: String(err) })
+    }
+  }
+  if (urlPath === '/api/audio-outputs/switch' && req.method === 'POST') {
+    try {
+      const { targetId } = await readBody(req)
+      return sendJson(res, 200, await switchAudioOutputOnWindows(targetId || 'next'))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/active-window' && req.method === 'GET') {
+    return sendJson(res, 200, await getActiveWindowProcess())
+  }
+  if (urlPath === '/api/sound' && req.method === 'POST') {
+    try {
+      const { action, path: soundPath } = await readBody(req)
+      return sendJson(res, 200, await controlSoundOnWindows(action || 'play', soundPath || ''))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/obs/status' && req.method === 'GET') {
+    const port = Number(parsedUrl.searchParams.get('port') || 0)
+    const password = parsedUrl.searchParams.get('password') || ''
+    return sendJson(res, 200, await getObsStatus({ port, password }))
+  }
+  if (urlPath === '/api/obs/stream' && req.method === 'GET') {
+    const port = Number(parsedUrl.searchParams.get('port') || 0)
+    const password = parsedUrl.searchParams.get('password') || ''
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+    })
+    const unsub = subscribeObs(
+      (state) => {
+        try {
+          res.write(`data: ${JSON.stringify(state)}\n\n`)
+        } catch {}
+      },
+      { port, password },
+    )
+    const ping = setInterval(() => {
+      try { res.write(': ping\n\n') } catch {}
+    }, 15000)
+    req.on('close', () => {
+      clearInterval(ping)
+      unsub()
+    })
+    return
+  }
+  if (urlPath === '/api/stream/autoconfig' && req.method === 'GET') {
+    const cfg = readObsLocalConfig()
+    return sendJson(res, 200, {
+      wsEnabled: cfg.wsEnabled,
+      obsPort: cfg.port,
+      twitchChannel: cfg.twitchChannel,
+      savedScenes: cfg.savedScenes,
+    })
+  }
+  if (urlPath === '/api/soundboard' && req.method === 'GET') {
+    return sendJson(res, 200, { sounds: listSoundboardItems() })
+  }
+  if (urlPath === '/api/soundboard' && req.method === 'POST') {
+    try {
+      const { action, id, path: rawPath } = await readBody(req)
+      if (action === 'stop') {
+        return sendJson(res, 200, await controlSoundOnWindows('stop', ''))
+      }
+      const resolved = resolveSoundPath(id || rawPath)
+      if (!resolved) return sendJson(res, 404, { ok: false, error: 'Sound not found' })
+      return sendJson(res, 200, await controlSoundOnWindows('play', resolved))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips' && req.method === 'GET') {
+    return sendJson(res, 200, getClipsState())
+  }
+  if (urlPath === '/api/clips/buffer' && req.method === 'POST') {
+    try {
+      const { action } = await readBody(req)
+      if (action === 'shadowplay_toggle') return sendJson(res, 200, await toggleShadowPlayReplay())
+      if (action === 'stop') return sendJson(res, 200, stopClipBuffer())
+      if (action === 'start') return sendJson(res, 200, await startClipBuffer())
+      const st = getClipsState()
+      return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer())
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/save' && req.method === 'POST') {
+    try {
+      const { durationSec, mode } = await readBody(req)
+      return sendJson(res, 200, await saveClip({ durationSec: Number(durationSec) || 90, mode: mode || 'auto' }))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/rename' && req.method === 'POST') {
+    try {
+      const { id, name } = await readBody(req)
+      return sendJson(res, 200, renameClip(id, name))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/copy-file' && req.method === 'POST') {
+    try {
+      const { id } = await readBody(req)
+      return sendJson(res, 200, copyClipFileToClipboard(id))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/show-in-folder' && req.method === 'POST') {
+    try {
+      const { id } = await readBody(req)
+      return sendJson(res, 200, showClipInFolder(id))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/delete' && req.method === 'POST') {
+    try {
+      const { id } = await readBody(req)
+      return sendJson(res, 200, deleteClip(id))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/activity' && req.method === 'POST') {
+    try {
+      const { id, kind } = await readBody(req)
+      return sendJson(res, 200, recordClipActivity(id, kind))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath.startsWith('/api/clips/meta/') && req.method === 'GET') {
+    const fname = decodeURIComponent(urlPath.slice('/api/clips/meta/'.length))
+    return sendJson(res, 200, await getClipPreviewMeta(fname))
+  }
+  if ((urlPath.startsWith('/api/clips/file/') || urlPath.startsWith('/api/clips/preview/')) && req.method === 'GET') {
+    const isPreview = urlPath.startsWith('/api/clips/preview/')
+    const prefix = isPreview ? '/api/clips/preview/' : '/api/clips/file/'
+    const fname = decodeURIComponent(urlPath.slice(prefix.length))
+    const filePath = isPreview ? await getOrCreateClipPreview(fname) : getClipFilePath(fname)
+    if (!filePath) return sendJson(res, 404, { ok: false, error: 'Clip file not found' })
+    const ext = path.extname(filePath).toLowerCase()
+    const mime = ext === '.mp4' ? 'video/mp4' : 'image/jpeg'
+    const stat = fs.statSync(filePath)
+    const range = req.headers.range
+    if (range && ext === '.mp4') {
+      const m = range.match(/bytes=(\d+)-(\d*)/)
+      if (m) {
+        const start = Number(m[1])
+        const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1
+        res.writeHead(206, {
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': end - start + 1,
+          'Content-Type': mime,
+          'Cache-Control': 'public, max-age=3600',
+        })
+        fs.createReadStream(filePath, { start, end, highWaterMark: 1024 * 1024 }).pipe(res)
+        return
+      }
+    }
+    res.writeHead(200, {
+      'Content-Length': stat.size,
+      'Content-Type': mime,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=3600',
+    })
+    fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 }).pipe(res)
+    return
+  }
+  if (urlPath === '/api/obs' && req.method === 'POST') {
+    try {
+      const body = await readBody(req)
+      return sendJson(res, 200, await runObsAction(body))
+    } catch (err) {
+      return sendJson(res, 200, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/processes' && req.method === 'GET') {
+    try {
+      const mode = parsedUrl.searchParams.get('mode') === 'advanced' ? 'advanced' : 'apps'
+      return sendJson(res, 200, { processes: await getProcesses(mode), mode })
+    } catch (err) {
+      return sendJson(res, 500, { processes: [], error: String(err) })
+    }
+  }
+  if (urlPath === '/api/processes/kill' && req.method === 'POST') {
+    try {
+      const { name } = await readBody(req)
+      if (!name || !/^[a-zA-Z0-9._ -]+$/.test(name)) return sendJson(res, 400, { ok: false, error: 'Invalid process name' })
+      const protectedNames = new Set(['idle', 'system', 'csrss', 'wininit', 'services', 'lsass', 'svchost', 'dwm', 'explorer', 'node'])
+      if (protectedNames.has(name.toLowerCase())) return sendJson(res, 403, { ok: false, error: 'Protected process' })
+      await killProcessByName(name)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clipboard' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, { text: await getWindowsClipboard() })
+    } catch (err) {
+      return sendJson(res, 200, { text: '', error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clipboard' && req.method === 'POST') {
+    try {
+      const { text } = await readBody(req)
+      await setWindowsClipboard(text)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clipboard/paste' && req.method === 'POST') {
+    try {
+      const { text } = await readBody(req)
+      await pasteToWindows(text)
+      return sendJson(res, 200, { ok: true })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/system' && req.method === 'GET') return sendJson(res, 200, await getSystemStats())
+  if (urlPath === '/api/picodeck' && req.method === 'GET') return sendJson(res, 200, getPicoDeckLayout())
+  if (urlPath === '/api/picodeck/stream' && req.method === 'GET') return streamPicoDeckPresses(req, res)
+  if (urlPath === '/api/version' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, { buildId: String(fs.statSync(path.join(ROOT, 'index.html')).mtimeMs) })
+    } catch {
+      return sendJson(res, 200, { buildId: '0' })
+    }
+  }
+  if (urlPath === '/api/mixer' && req.method === 'GET') return sendJson(res, 200, await getMixerState())
+  if (urlPath === '/api/mixer/set' && req.method === 'POST') {
+    try {
+      return sendJson(res, 200, await setMixer(await readBody(req)))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/spotify' && req.method === 'GET') {
+    try {
+      return sendJson(res, 200, await getSpotifyState())
+    } catch (err) {
+      return sendJson(res, 500, { active: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/spotify/control' && req.method === 'POST') {
+    try {
+      return sendJson(res, 200, await controlSpotify(await readBody(req)))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+
+  // Static files from out/
+  let filePath = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath)
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+    filePath = fs.existsSync(filePath + '.html') ? filePath + '.html' : path.join(filePath, 'index.html')
+  } else if (!fs.existsSync(filePath) && fs.existsSync(filePath + '.html')) {
+    filePath += '.html'
+  }
+  if (!fs.existsSync(filePath)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' })
+    return res.end('Not found')
+  }
+  const ext = path.extname(filePath).toLowerCase()
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Access-Control-Allow-Origin': '*',
+    ...(ext === '.html' ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
+  })
+  fs.createReadStream(filePath).pipe(res)
+})
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`TACTILE server listening on http://0.0.0.0:${PORT}`)
+})
