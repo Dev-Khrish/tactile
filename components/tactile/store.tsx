@@ -30,7 +30,6 @@ export type WidgetId =
   | 'clips'
   | 'aim'
   | 'airquality'
-  | 'cards'
   | 'clipboard'
   | 'deals'
   | 'devtools'

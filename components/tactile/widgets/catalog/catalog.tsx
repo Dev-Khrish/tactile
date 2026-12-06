@@ -8,14 +8,12 @@ import {
   Gift,
   Newspaper,
   ShieldCheck,
-  Sparkles,
   Timer,
   Wind,
   type LucideIcon,
 } from 'lucide-react'
 import { Widget, WidgetHeader } from '../../ui'
 import { AirQualityWidget } from './air-quality'
-import { CardsWidget } from './cards'
 import { ClipboardWidget } from './clipboard'
 import { EndTaskWidget } from './end-task'
 import { FocusTimer } from './focus'
@@ -24,7 +22,6 @@ import { NewsWidget } from './news'
 export type CatalogWidgetId =
   | 'aim'
   | 'airquality'
-  | 'cards'
   | 'clipboard'
   | 'deals'
   | 'devtools'
@@ -35,7 +32,6 @@ export type CatalogWidgetId =
 const CATALOG: Record<CatalogWidgetId, { title: string; label: string; icon: LucideIcon; detail: string }> = {
   aim: { title: 'Aim Trainer', label: 'AIM', icon: Focus, detail: 'Warm-up · 60 seconds' },
   airquality: { title: 'Air quality', label: 'ENVIRONMENT', icon: Wind, detail: 'Indoor · Updated just now' },
-  cards: { title: 'Cards', label: 'QUICK ACCESS', icon: Sparkles, detail: 'Your shortcuts, one tap away' },
   clipboard: { title: 'Clipboard', label: 'PC ↔ PHONE', icon: Clipboard, detail: 'Tap any item to paste on Windows' },
   deals: { title: 'Free & Deals', label: 'DISCOVER', icon: Gift, detail: 'Hand-picked for your library' },
   devtools: { title: 'Dev Toolbox', label: 'DEVELOPER', icon: Code2, detail: 'Quick utilities' },
@@ -46,7 +42,6 @@ const CATALOG: Record<CatalogWidgetId, { title: string; label: string; icon: Luc
 
 export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
   if (id === 'airquality') return <AirQualityWidget />
-  if (id === 'cards') return <CardsWidget />
   if (id === 'focus') return <FocusTimer />
   if (id === 'endtask') return <EndTaskWidget />
   if (id === 'clipboard') return <ClipboardWidget />

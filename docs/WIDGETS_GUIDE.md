@@ -58,4 +58,4 @@ TACTILE is organized around customizable **Pages**, **Layouts**, a swipe-down **
 - **Crypto (`crypto`)**: Live prices & 24h changes with coin search and currency selection.
 - **News (`hackernews`)**: Live tech/news feed with an embedded reader view.
 - **Decision (`decision`)**: Animated picker for custom options, coin flips, dice rolls, and yes/no prompts.
-- **Focus (`focus`)**, **Claude (`claude`)**, **Agents (`agents`)**, **Air Quality (`airquality`)**, **Cards (`cards`)**, **Dev Toolbox (`devtools`)**, **Free & Deals (`deals`)**, **Aim (`aim`)**, **Friends (`friends`)**.
+- **Focus (`focus`)**, **Claude (`claude`)**, **Agents (`agents`)**, **Air Quality (`airquality`)**, **Dev Toolbox (`devtools`)**, **Free & Deals (`deals`)**, **Aim (`aim`)**, **Friends (`friends`)**.

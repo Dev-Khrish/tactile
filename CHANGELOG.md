@@ -9,6 +9,13 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.4.1] — 2026-12-06
+
+### Removed
+- Removed the **Cards** widget (`cards.tsx`) and its registry/store/doc references.
+
+---
+
 ## [1.4.0] — 2026-12-06
 
 ### Added
