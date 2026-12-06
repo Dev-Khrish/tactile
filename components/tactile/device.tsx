@@ -106,6 +106,10 @@ export function Device() {
 
   useEffect(() => {
     clearDragTransforms(compact ? compactIndex : activePageIndex)
+    const el = document.activeElement
+    if (el instanceof HTMLElement && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+      el.blur()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [device.controlCentre, compact, compactIndex, activePageIndex])
 

@@ -3,13 +3,55 @@ import path from 'node:path'
 import { getTwitchChannelInfo } from './feeds.mjs'
 
 const STORE_PATH = path.resolve('server/data/twitch.json')
-const SCOPES = 'user:write:chat chat:read chat:edit clips:edit channel:manage:broadcast moderator:manage:chat_settings'
+const SCOPES = [
+  'user:write:chat',
+  'chat:read',
+  'chat:edit',
+  'clips:edit',
+  'channel:manage:broadcast',
+  'channel:edit:commercial',
+  'moderator:manage:chat_settings',
+  'moderator:manage:chat_messages',
+  'moderator:read:followers',
+  'user:read:follows',
+].join(' ')
 const DEVICE_URL = 'https://id.twitch.tv/oauth2/device'
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 const REVOKE_URL = 'https://id.twitch.tv/oauth2/revoke'
 const HELIX = 'https://api.twitch.tv/helix'
 
 const emoteCache = new Map()
+const chatSseClients = new Set()
+const localChatHistory = new Map()
+
+export function subscribeTwitchChat(req, res) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+  })
+  res.write(': ok\n\n')
+  chatSseClients.add(res)
+  const ping = setInterval(() => {
+    try { res.write(': ping\n\n') } catch {}
+  }, 15000)
+  req.on('close', () => {
+    clearInterval(ping)
+    chatSseClients.delete(res)
+  })
+}
+
+function broadcastChatMessage(payload) {
+  const data = `data: ${JSON.stringify(payload)}\n\n`
+  for (const client of chatSseClients) {
+    try {
+      client.write(data)
+    } catch {
+      chatSseClients.delete(client)
+    }
+  }
+}
 
 function readStore() {
   try {
@@ -50,13 +92,9 @@ export function getTwitchAuthStatus() {
   }
 }
 
-export function saveTwitchConfig({ clientId, oauthToken }) {
+export function saveTwitchConfig({ clientId }) {
   const patch = {}
   if (typeof clientId === 'string') patch.clientId = clientId.trim()
-  if (typeof oauthToken === 'string') {
-    const clean = oauthToken.replace(/^oauth:/i, '').trim()
-    if (clean) patch.accessToken = clean
-  }
   writeStore(patch)
   return getTwitchAuthStatus()
 }
@@ -225,22 +263,27 @@ async function twitchHelix(method, apiPath, body) {
   return { ok: res.ok, status: res.status, data }
 }
 
+async function resolveBroadcasterId(channel) {
+  const s = readStore()
+  const clean = String(channel || s.login || '').replace(/^#/, '').trim().toLowerCase()
+  if (!clean) return { id: s.userId || '', login: s.login || '' }
+  if (clean === s.login && s.userId) return { id: String(s.userId), login: clean }
+  const u = await twitchHelix('GET', `/users?login=${encodeURIComponent(clean)}`)
+  const target = u.data?.data?.[0]
+  return target?.id ? { id: String(target.id), login: clean } : { id: '', login: clean }
+}
+
 export async function sendTwitchChatMessage({ channel, message }) {
   const s = readStore()
   const msg = String(message || '').trim().slice(0, 500)
   if (!msg) return { ok: false, error: 'Empty message' }
   if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
 
-  const cleanChannel = String(channel || s.login || '').replace(/^#/, '').trim().toLowerCase()
-  let broadcasterId = s.userId
-  if (cleanChannel && cleanChannel !== s.login) {
-    const u = await twitchHelix('GET', `/users?login=${encodeURIComponent(cleanChannel)}`)
-    const target = u.data?.data?.[0]
-    if (target?.id) broadcasterId = String(target.id)
-  }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
 
   const r = await twitchHelix('POST', '/chat/messages', {
-    broadcaster_id: broadcasterId,
+    broadcaster_id: target.id,
     sender_id: s.userId,
     message: msg,
   })
@@ -251,7 +294,149 @@ export async function sendTwitchChatMessage({ channel, message }) {
   if (sent && sent.is_sent === false) {
     return { ok: false, error: sent.drop_reason?.message || 'Message blocked by AutoMod/channel rules' }
   }
+  const entry = { channel: target.login, user: s.login, text: msg, ts: Date.now() }
+  const prev = localChatHistory.get(target.login) || []
+  localChatHistory.set(target.login, [...prev, entry].slice(-50))
+  broadcastChatMessage(entry)
   return { ok: true, login: s.login }
+}
+
+export async function clearTwitchChat({ channel }) {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
+  const r = await twitchHelix(
+    'DELETE',
+    `/moderation/chat?broadcaster_id=${encodeURIComponent(target.id)}&moderator_id=${encodeURIComponent(s.userId)}`,
+  )
+  return r.ok ? { ok: true } : { ok: false, error: r.data?.message || `Failed (${r.status})` }
+}
+
+export async function searchTwitchCategories(query = '') {
+  const q = String(query || '').trim()
+  if (!q) return { ok: true, categories: [] }
+  const r = await twitchHelix('GET', `/search/categories?query=${encodeURIComponent(q)}&first=8`)
+  if (!r.ok) return { ok: false, categories: [], error: r.data?.message || 'Search failed' }
+  const categories = (r.data?.data || []).map((c) => ({
+    id: String(c.id),
+    name: String(c.name),
+    boxArtUrl: String(c.box_art_url || '').replace('{width}', '52').replace('{height}', '72'),
+  }))
+  return { ok: true, categories }
+}
+
+export async function updateTwitchChannel({ channel, title, gameId }) {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
+  const body = {}
+  if (typeof title === 'string' && title.trim()) body.title = title.trim().slice(0, 140)
+  if (typeof gameId === 'string' && gameId.trim()) body.game_id = gameId.trim()
+  if (Object.keys(body).length === 0) return { ok: false, error: 'Nothing to update' }
+  const r = await twitchHelix('PATCH', `/channels?broadcaster_id=${encodeURIComponent(target.id)}`, body)
+  return r.ok ? { ok: true } : { ok: false, error: r.data?.message || `Update failed (${r.status})` }
+}
+
+export async function updateTwitchChatSettings({ channel, slowMode, slowModeWait, emoteMode, followerMode, subscriberMode }) {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
+  const body = {}
+  if (typeof slowMode === 'boolean') {
+    body.slow_mode = slowMode
+    if (slowMode && slowModeWait) body.slow_mode_wait_time = Math.max(3, Math.min(120, Number(slowModeWait)))
+  }
+  if (typeof emoteMode === 'boolean') body.emote_mode = emoteMode
+  if (typeof followerMode === 'boolean') body.follower_mode = followerMode
+  if (typeof subscriberMode === 'boolean') body.subscriber_mode = subscriberMode
+
+  const r = await twitchHelix(
+    'PATCH',
+    `/chat/settings?broadcaster_id=${encodeURIComponent(target.id)}&moderator_id=${encodeURIComponent(s.userId)}`,
+    body,
+  )
+  const settings = r.data?.data?.[0] || null
+  return r.ok
+    ? { ok: true, settings }
+    : { ok: false, error: r.data?.message || `Failed (${r.status})` }
+}
+
+export async function createTwitchMarker({ channel, description = '' }) {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
+  const r = await twitchHelix('POST', '/streams/markers', {
+    user_id: target.id,
+    description: String(description || 'TACTILE marker').slice(0, 140),
+  })
+  return r.ok ? { ok: true, marker: r.data?.data?.[0] || null } : { ok: false, error: r.data?.message || `Failed (${r.status})` }
+}
+
+export async function createTwitchClip({ channel }) {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
+  const r = await twitchHelix('POST', `/clips?broadcaster_id=${encodeURIComponent(target.id)}`)
+  const clip = r.data?.data?.[0]
+  return r.ok && clip
+    ? { ok: true, id: clip.id, editUrl: clip.edit_url }
+    : { ok: false, error: r.data?.message || `Clip failed (${r.status})` }
+}
+
+export async function runTwitchCommercial({ channel, length = 30 }) {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, error: 'not_connected' }
+  const target = await resolveBroadcasterId(channel)
+  if (!target.id) return { ok: false, error: 'Channel not found' }
+  const allowed = [30, 60, 90, 120, 150, 180]
+  const sec = allowed.includes(Number(length)) ? Number(length) : 30
+  const r = await twitchHelix('POST', '/channels/commercial', {
+    broadcaster_id: target.id,
+    length: sec,
+  })
+  return r.ok
+    ? { ok: true, length: sec, message: r.data?.data?.[0]?.message || `Running ${sec}s ad` }
+    : { ok: false, error: r.data?.message || `Ad failed (${r.status})` }
+}
+
+export async function getFollowedLiveStreams() {
+  const s = readStore()
+  if (!s.accessToken || !s.userId) return { ok: false, streams: [], error: 'not_connected' }
+  const r = await twitchHelix('GET', `/streams/followed?user_id=${encodeURIComponent(s.userId)}&first=25`)
+  if (!r.ok) {
+    return { ok: false, streams: [], error: r.data?.message || `Failed (${r.status})` }
+  }
+  const streams = (r.data?.data || []).map((st) => ({
+    login: String(st.user_login || '').toLowerCase(),
+    name: String(st.user_name || st.user_login || ''),
+    game: String(st.game_name || ''),
+    title: String(st.title || ''),
+    viewers: Number(st.viewer_count || 0),
+    uptime: formatUptime(st.started_at),
+  }))
+  return { ok: true, streams }
+}
+
+export async function getTwitchChatHistory(channel = '') {
+  const ch = String(channel || '').replace(/^#/, '').trim().toLowerCase()
+  const localMessages = ch ? localChatHistory.get(ch) || [] : []
+  if (!ch || !/^[a-z0-9_]{2,30}$/.test(ch)) return { ok: false, messages: [], localMessages: [] }
+  try {
+    const res = await fetch(`https://recent-messages.robotty.de/api/v2/recent-messages/${encodeURIComponent(ch)}?limit=50`, {
+      signal: AbortSignal.timeout(4500),
+    })
+    if (!res.ok) return { ok: true, messages: [], localMessages }
+    const data = await res.json().catch(() => null)
+    const lines = Array.isArray(data?.messages) ? data.messages.filter((l) => typeof l === 'string') : []
+    return { ok: true, messages: lines, localMessages }
+  } catch {
+    return { ok: true, messages: [], localMessages }
+  }
 }
 
 function formatUptime(startedAt) {
@@ -277,20 +462,33 @@ export async function getTwitchLiveStatus(channel = '') {
       const user = uRes.data?.data?.[0]
       const stream = stRes.data?.data?.[0]
       if (user?.id) {
-        const [chRes, flRes] = await Promise.all([
+        const [chRes, flRes, csRes] = await Promise.all([
           twitchHelix('GET', `/channels?broadcaster_id=${encodeURIComponent(user.id)}`),
           twitchHelix('GET', `/channels/followers?broadcaster_id=${encodeURIComponent(user.id)}&first=1`),
+          twitchHelix('GET', `/chat/settings?broadcaster_id=${encodeURIComponent(user.id)}`),
         ])
         const info = chRes.data?.data?.[0]
+        const chatSettings = csRes.data?.data?.[0]
         return {
           ok: true,
           channel: ch,
+          broadcasterId: String(user.id),
           live: Boolean(stream),
           viewers: Number(stream?.viewer_count || 0),
           followers: Number(flRes.data?.total || 0),
           uptime: stream?.started_at ? formatUptime(stream.started_at) : '',
           game: String(stream?.game_name || info?.game_name || ''),
+          gameId: String(stream?.game_id || info?.game_id || ''),
           title: String(stream?.title || info?.title || ''),
+          chatSettings: chatSettings
+            ? {
+                slowMode: Boolean(chatSettings.slow_mode),
+                slowModeWait: Number(chatSettings.slow_mode_wait_time || 5),
+                emoteMode: Boolean(chatSettings.emote_mode),
+                followerMode: Boolean(chatSettings.follower_mode),
+                subscriberMode: Boolean(chatSettings.subscriber_mode),
+              }
+            : null,
         }
       }
     } catch {}

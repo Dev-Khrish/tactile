@@ -1032,17 +1032,6 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
             </div>
             <TwitchAuthPanel />
-            <div className="mt-[10px]">
-              <label htmlFor="settings-twitch-token" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Twitch Chat Token (optional, to send)</label>
-              <input
-                id="settings-twitch-token"
-                type="password"
-                value={d.twitchToken ?? ''}
-                onChange={(e) => d.set({ twitchToken: e.target.value.trim() })}
-                placeholder="oauth:... (from twitchtokengenerator.com)"
-                className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#9146ff]"
-              />
-            </div>
             <label className="mt-[12px] flex cursor-pointer items-center justify-between gap-[12px] rounded-[12px] border border-white/10 bg-white/[0.03] px-[12px] py-[9px]">
               <div>
                 <div className="text-[13px] font-semibold text-white">Cache clips in tab</div>

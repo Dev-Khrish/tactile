@@ -33,18 +33,35 @@ import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
 import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
 import {
+  clearTwitchChat,
+  createTwitchClip,
+  createTwitchMarker,
   getChannelEmoteMap,
+  getFollowedLiveStreams,
   getTwitchAuthStatus,
+  getTwitchChatHistory,
   getTwitchLiveStatus,
   logoutTwitch,
   pollTwitchDeviceToken,
+  runTwitchCommercial,
   saveTwitchConfig,
+  searchTwitchCategories,
   sendTwitchChatMessage,
   startTwitchDeviceLogin,
+  subscribeTwitchChat,
+  updateTwitchChannel,
+  updateTwitchChatSettings,
 } from './lib/twitch.mjs'
 
 const ROOT = path.resolve('out')
 const PORT = Number(process.env.PORT || 3000)
+const APP_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version || '1.1.0'
+  } catch {
+    return '1.1.0'
+  }
+})()
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -173,6 +190,37 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/twitch/chat' && req.method === 'POST') {
     const body = await readBody(req)
     return sendJson(res, 200, await sendTwitchChatMessage(body))
+  }
+  if (urlPath === '/api/twitch/chat/stream' && req.method === 'GET') {
+    return subscribeTwitchChat(req, res)
+  }
+  if (urlPath === '/api/twitch/chat/clear' && req.method === 'POST') {
+    const body = await readBody(req)
+    return sendJson(res, 200, await clearTwitchChat(body))
+  }
+  if (urlPath === '/api/twitch/categories' && req.method === 'GET') {
+    return sendJson(res, 200, await searchTwitchCategories(parsedUrl.searchParams.get('q') || ''))
+  }
+  if (urlPath === '/api/twitch/followed' && req.method === 'GET') {
+    return sendJson(res, 200, await getFollowedLiveStreams())
+  }
+  if (urlPath === '/api/twitch/history' && req.method === 'GET') {
+    return sendJson(res, 200, await getTwitchChatHistory(parsedUrl.searchParams.get('channel') || ''))
+  }
+  if (urlPath === '/api/twitch/channel' && req.method === 'POST') {
+    return sendJson(res, 200, await updateTwitchChannel(await readBody(req)))
+  }
+  if (urlPath === '/api/twitch/chat-settings' && req.method === 'POST') {
+    return sendJson(res, 200, await updateTwitchChatSettings(await readBody(req)))
+  }
+  if (urlPath === '/api/twitch/marker' && req.method === 'POST') {
+    return sendJson(res, 200, await createTwitchMarker(await readBody(req)))
+  }
+  if (urlPath === '/api/twitch/clip' && req.method === 'POST') {
+    return sendJson(res, 200, await createTwitchClip(await readBody(req)))
+  }
+  if (urlPath === '/api/twitch/commercial' && req.method === 'POST') {
+    return sendJson(res, 200, await runTwitchCommercial(await readBody(req)))
   }
   if (urlPath === '/api/news' && req.method === 'GET') {
     try {
@@ -523,9 +571,9 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/picodeck/stream' && req.method === 'GET') return streamPicoDeckPresses(req, res)
   if (urlPath === '/api/version' && req.method === 'GET') {
     try {
-      return sendJson(res, 200, { buildId: String(fs.statSync(path.join(ROOT, 'index.html')).mtimeMs) })
+      return sendJson(res, 200, { version: APP_VERSION, buildId: String(fs.statSync(path.join(ROOT, 'index.html')).mtimeMs) })
     } catch {
-      return sendJson(res, 200, { buildId: '0' })
+      return sendJson(res, 200, { version: APP_VERSION, buildId: '0' })
     }
   }
   if (urlPath === '/api/mixer' && req.method === 'GET') return sendJson(res, 200, await getMixerState())

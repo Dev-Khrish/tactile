@@ -12,6 +12,7 @@ export type DeckNotificationInput = {
   title: string
   body?: string
   tone?: DeckNotificationTone
+  mode?: 'quick' | 'process'
 }
 
 export type DeckNotificationItem = DeckNotificationInput & {
@@ -19,7 +20,7 @@ export type DeckNotificationItem = DeckNotificationInput & {
   ts: number
 }
 
-type AnimPhase = 'idle' | 'circle-in' | 'open' | 'circle-out' | 'vanish'
+type AnimPhase = 'idle' | 'quick' | 'circle-in' | 'open' | 'circle-out' | 'vanish'
 
 export function pushDeckNotification(input: DeckNotificationInput) {
   if (typeof window === 'undefined') return
@@ -73,6 +74,17 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const runNotificationSequence = (item: DeckNotificationItem) => {
     clearAnimTimers()
     setActiveNotif(item)
+
+    if (item.mode !== 'process') {
+      setPhase('quick')
+      const t = setTimeout(() => {
+        setPhase('idle')
+        setActiveNotif(null)
+      }, 2200)
+      timersRef.current = [t]
+      return
+    }
+
     setPhase('circle-in')
 
     // Forming = 2.5s total: 1250ms circle draw + 1250ms stretch into pill
@@ -92,6 +104,11 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const dismissNow = () => {
     if (phase === 'idle' || phase === 'circle-out' || phase === 'vanish') return
     clearAnimTimers()
+    if (phase === 'quick') {
+      setPhase('idle')
+      setActiveNotif(null)
+      return
+    }
     setPhase('circle-out')
     const t1 = setTimeout(() => setPhase('vanish'), 1250)
     const t2 = setTimeout(() => {
@@ -111,6 +128,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         title: detail.title,
         body: detail.body,
         tone: detail.tone || 'info',
+        mode: detail.mode || 'quick',
         ts: Date.now(),
       }
       setHistory((prev) => [item, ...prev].slice(0, 12))
@@ -136,6 +154,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         title: device.live ? 'Stream is LIVE' : 'Stream ended',
         body: device.twitchChannel ? `#${device.twitchChannel}` : 'OBS Broadcast',
         tone: device.live ? 'alert' : 'info',
+        mode: 'process',
       })
     }
   }, [device.live, device.twitchChannel])
@@ -146,6 +165,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
       pushDeckNotification({
         title: device.recording ? 'OBS Recording started' : 'OBS Recording saved',
         tone: device.recording ? 'alert' : 'success',
+        mode: 'process',
       })
     }
   }, [device.recording])
@@ -195,7 +215,30 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
       {/* Center: Properly Centered 4-Stage Notification Pill (2.5s form -> 3s stay -> 2.5s reverse) */}
       <div className="relative flex items-center justify-center">
         {phase !== 'idle' && activeNotif ? (
-          phase === 'circle-in' || phase === 'vanish' ? (
+          phase === 'quick' ? (
+            <div
+              key={`${activeNotif.id}-quick`}
+              onClick={dismissNow}
+              className={cn(
+                'flex h-[32px] max-w-[360px] cursor-pointer items-center justify-center overflow-hidden rounded-full border px-[14px]',
+                tone.ring,
+              )}
+            >
+              <div className="flex items-center gap-[7px] whitespace-nowrap">
+                {activeNotif.tone === 'success' ? (
+                  <CheckCircle2 className={cn('size-[14px] shrink-0', tone.text)} />
+                ) : activeNotif.tone === 'twitch' ? (
+                  <Sparkles className={cn('size-[14px] shrink-0', tone.text)} />
+                ) : (
+                  <Info className={cn('size-[14px] shrink-0', tone.text)} />
+                )}
+                <span className="truncate text-[12px] font-bold text-white">{activeNotif.title}</span>
+                {activeNotif.body && !compact && (
+                  <span className="max-w-[140px] truncate text-[11px] text-white/60">· {activeNotif.body}</span>
+                )}
+              </div>
+            </div>
+          ) : phase === 'circle-in' || phase === 'vanish' ? (
             <div key={`${activeNotif.id}-${phase}`} className="relative flex size-[32px] items-center justify-center">
               <svg
                 viewBox="0 0 36 36"
@@ -354,7 +397,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
                 .then((r) => r.json())
                 .then((d) => {
                   if (d?.ok) {
-                    pushDeckNotification({ title: 'Clipped 1m 30s', body: d.clip?.name, tone: 'success' })
+                    pushDeckNotification({ title: 'Clipped 1m 30s', body: d.clip?.name, tone: 'success', mode: 'process' })
                   } else if (d?.error) {
                     pushDeckNotification({ title: 'Clip failed', body: String(d.error), tone: 'alert' })
                   }

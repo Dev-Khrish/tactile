@@ -446,6 +446,7 @@ export function ObsWidget() {
           title: 'Clipped 1m 30s',
           body: data.clip?.name || 'Saved to Clips',
           tone: 'success',
+          mode: 'process',
         })
       } else {
         pushDeckNotification({

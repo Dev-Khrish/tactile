@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import type { WidgetId } from './store'
 import { ObsWidget } from './widgets/stream/obs'
-import { ChatWidget } from './widgets/stream/chat'
+import { TwitchWidget } from './widgets/stream/twitch'
 import { SoundboardWidget } from './widgets/stream/soundboard'
 import { ClipsWidget } from './widgets/stream/clips'
 import { MixerWidget } from './widgets/media/mixer'
@@ -58,7 +58,7 @@ export type WidgetDef = {
 
 export const WIDGETS: Record<WidgetId, WidgetDef> = {
   obs: { id: 'obs', name: 'OBS', categories: ['Tools', 'Media'], color: '#e8e9ec', icon: Aperture, component: ObsWidget },
-  chat: { id: 'chat', name: 'Twitch Chat', categories: ['Social'], color: '#9146ff', icon: MessageSquare, component: ChatWidget },
+  chat: { id: 'chat', name: 'Twitch', categories: ['Social'], color: '#9146ff', icon: MessageSquare, component: TwitchWidget },
   mixer: { id: 'mixer', name: 'Mixer', categories: ['Media', 'System'], color: '#f2b53a', icon: SlidersHorizontal, component: MixerWidget },
   spotify: { id: 'spotify', name: 'Spotify', categories: ['Media'], color: '#1ed760', icon: Music2, component: SpotifyWidget },
   soundboard: { id: 'soundboard', name: 'Soundboard', categories: ['Media', 'Tools'], color: '#f2812f', icon: Volume2, component: SoundboardWidget },

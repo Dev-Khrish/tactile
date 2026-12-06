@@ -2,15 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
+import { getApiBase } from '@/lib/api'
 import { useDevice } from '../../store'
-
-function getApiBase(): string {
-  if (typeof window === 'undefined') return ''
-  if (window.location.hostname === 'appassets.androidplatform.net' || window.location.protocol === 'file:') {
-    return 'http://127.0.0.1:3000'
-  }
-  return ''
-}
 
 export function TwitchAuthPanel() {
   const d = useDevice()
@@ -64,6 +57,7 @@ export function TwitchAuthPanel() {
           setLogin(String(data.login || ''))
           setStatusMsg('')
           if (data.login) d.set({ twitchChannel: String(data.login) })
+          window.dispatchEvent(new Event('tactile:twitch-auth'))
           return
         }
         if (!data.pending && data.error) {
@@ -114,6 +108,7 @@ export function TwitchAuthPanel() {
       setLogin('')
       setDeviceCode('')
       setUserCode('')
+      window.dispatchEvent(new Event('tactile:twitch-auth'))
     } finally {
       setBusy(false)
     }

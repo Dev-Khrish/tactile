@@ -310,7 +310,7 @@ export function ClipsWidget() {
       if (data?.ok) {
         setClippedBanner(true)
         setTimeout(() => setClippedBanner(false), 3000)
-        pushDeckNotification({ title: 'Clipped 1m 30s', body: data.clip?.name || 'Saved to Clips', tone: 'success' })
+        pushDeckNotification({ title: 'Clipped 1m 30s', body: data.clip?.name || 'Saved to Clips', tone: 'success', mode: 'process' })
         await fetchState()
       } else if (data?.error) {
         setStatusMsg(String(data.error))

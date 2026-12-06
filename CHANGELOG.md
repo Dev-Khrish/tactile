@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to **TACTILE** are documented in this file.
+
+This project follows [Semantic Versioning](https://semver.org/):
+- **MAJOR (`X.0.0`)**: Breaking architecture changes or full platform overhauls.
+- **MINOR (`1.X.0`)**: New widgets, major widget rebuilds, or significant new capabilities.
+- **PATCH (`1.1.X`)**: Bug fixes, small UI/UX tweaks, and performance improvements.
+
+---
+
+## [1.1.0] — 2026-12-06
+
+### Added
+- **Rebuilt Twitch Control & Chat Widget** (`components/tactile/widgets/stream/twitch.tsx`, `server/lib/twitch.mjs`):
+  - **Followed Live Channels Switcher**: View live followed streamers and switch channels in one tap (`GET /api/twitch/followed`).
+  - **Stream & Chat Moderation Controls**: Update stream title & category (`/api/twitch/channel`, `/api/twitch/categories`), create Twitch clips (`/api/twitch/clip`), add stream markers (`/api/twitch/marker`), run ads (`/api/twitch/commercial`), clear chat (`/api/twitch/chat/clear`), and toggle Slow / Emote-Only / Follower-Only / Sub-Only modes (`/api/twitch/chat-settings`).
+  - **One-Tap Emote Picker & `@reply`**: Search and insert 7TV / BTTV / FFZ emotes without triggering the on-screen keyboard; tap any chatter's name to reply.
+  - **Chat History & Cross-Device Sync**: Loads recent channel history (`GET /api/twitch/history`) plus local cache on reload, and syncs sent messages live across all connected devices via SSE (`GET /api/twitch/chat/stream`).
+  - **Live Viewers & Followers Box**: Dedicated floating status pill in the chat box showing live viewer count and follower count.
+- **Notification Modes** (`components/tactile/top-bar.tsx`):
+  - Split top-bar notifications into **`quick`** (instant pill for UI feedback/errors) and **`process`** (full 4-stage circle animation for clips, stream live/ended, and recording events).
+- **Versioning**: Added `APP_VERSION` to `/api/version`, synced `package.json`, `android-kiosk/app/build.gradle.kts`, and `CHANGELOG.md`.
+
+### Fixed
+- Eliminated duplicate chat messages when sending from the widget.
+- Prevented tapping **Send** or **Emote** buttons from losing focus/shifting the viewport on touch screens, and automatically dismissed the on-screen keyboard on message send and widget/page swipe.
+
+---
+
+## [1.0.0] — 2026-12-06
+
+### Added
+- Initial **TACTILE** release: rebranded from legacy names with custom 2×2 keycap logo, cleaned codebase, modular widget layout, Windows tray/kiosk launcher (`Tactile.exe`), Android Kiosk app (`com.tactile.kiosk`), and full `docs/` suite.
