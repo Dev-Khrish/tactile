@@ -53,6 +53,11 @@ export function AgentsWidget() {
   const [selectedId, setSelectedId] = useState<AgentId>('antigravity')
   const [showConnect, setShowConnect] = useState(false)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
+  const [ruleStatus, setRuleStatus] = useState<{ installed: Record<string, boolean>; paths: Record<string, string> }>({
+    installed: {},
+    paths: {},
+  })
+  const [installingRule, setInstallingRule] = useState(false)
 
   const serverOrigin =
     typeof window !== 'undefined' && window.location.origin.startsWith('http')
@@ -136,6 +141,38 @@ export function AgentsWidget() {
       setShowConnect(false)
     }
   }, [showConnect, activeAgent?.state, activeAgent?.updatedAt])
+
+  // Fetch permanent rule installation status when Connect AI opens
+  useEffect(() => {
+    if (!showConnect) return
+    let cancelled = false
+    const loadSetup = async () => {
+      for (const candidate of getApiCandidates()) {
+        try {
+          const res = await fetch(`${candidate}/api/agents/setup`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
+          if (!res.ok) continue
+          const data = await res.json()
+          if (!cancelled && data?.ok) {
+            setRuleStatus({ installed: data.installed || {}, paths: data.paths || {} })
+          }
+          return
+        } catch {}
+      }
+    }
+    void loadSetup()
+    return () => {
+      cancelled = true
+    }
+  }, [showConnect])
+
+  const installPermanentRule = async () => {
+    setInstallingRule(true)
+    const res = await postAgent('/api/agents/setup', { agent: selectedId, serverUrl: serverOrigin })
+    if (res?.ok) {
+      setRuleStatus({ installed: res.installed || {}, paths: res.paths || {} })
+    }
+    setInstallingRule(false)
+  }
 
   const copyConnectPrompt = async () => {
     try {
@@ -311,9 +348,48 @@ export function AgentsWidget() {
             </button>
           </div>
 
-          <pre className="tc-scrollbar max-h-[170px] overflow-auto whitespace-pre-wrap rounded-[12px] border border-white/[0.07] bg-black/45 p-[10px] font-mono text-[11px] leading-relaxed text-white/85">
+          <pre className="tc-scrollbar max-h-[140px] overflow-auto whitespace-pre-wrap rounded-[12px] border border-white/[0.07] bg-black/45 p-[10px] font-mono text-[11px] leading-relaxed text-white/85">
             {connectPrompt}
           </pre>
+
+          <div className="rounded-[12px] border border-white/[0.08] bg-white/[0.03] p-[10px]">
+            <div className="flex items-center justify-between gap-[8px]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-[6px] text-[12px] font-bold text-white">
+                  <span>Permanent Setup (No Prompt Needed)</span>
+                  {ruleStatus.installed[selectedId] && (
+                    <span className="rounded-full bg-[#3fd07a]/20 px-[7px] py-[1px] text-[10px] font-semibold text-[#3fd07a]">
+                      Installed ✓
+                    </span>
+                  )}
+                </div>
+                <div className="mt-[2px] text-[11px] text-white/50">
+                  Adds this rule once to{' '}
+                  <code className="font-mono text-white/75">
+                    {ruleStatus.paths[selectedId] ||
+                      (selectedId === 'claude'
+                        ? '~/.claude/CLAUDE.md'
+                        : selectedId === 'codex'
+                          ? '~/.codex/AGENTS.md'
+                          : '~/.gemini/GEMINI.md')}
+                  </code>{' '}
+                  so every new chat auto-connects.
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={installingRule}
+                onClick={() => void installPermanentRule()}
+                className="shrink-0 rounded-[9px] bg-white/[0.1] px-[10px] py-[6px] text-[11px] font-bold text-white hover:bg-white/[0.18] disabled:opacity-50"
+              >
+                {installingRule
+                  ? 'Saving…'
+                  : ruleStatus.installed[selectedId]
+                    ? 'Update Rule'
+                    : 'Install Rule'}
+              </button>
+            </div>
+          </div>
 
           <div className="mt-auto flex items-center gap-[8px]">
             <button

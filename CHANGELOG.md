@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.4] — 2026-12-06
+
+### Added
+- **1-Click Permanent Rule Installer** ([server/lib/agents.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/agents.mjs), [server/index.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/index.mjs), [agents.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/productivity/agents.tsx)):
+  - Added `GET/POST /api/agents/setup` to safely install or update a fenced `tactile-agent-bridge` rule block into `~/.gemini/GEMINI.md` (Antigravity), `~/.claude/CLAUDE.md` (Claude Code), or `~/.codex/AGENTS.md` (Codex).
+  - Added a **Permanent Setup (No Prompt Needed)** card inside the **Connect AI** view showing the target config path, live `Installed ✓` badge, and a 1-click **Install Rule** / **Update Rule** button.
+
+---
+
 ## [1.5.3] — 2026-12-06
 
 ### Fixed

@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
 const sseClients = new Set()
 
 const AGENT_META = {
@@ -246,4 +250,66 @@ export function pollAgentReply(agent, peek = false) {
   const reply = { ...a.lastReply }
   if (!peek) a.lastReply.consumed = true
   return { ok: true, hasReply: true, action: reply.action, value: reply.value, ts: reply.ts, state: a.state }
+}
+
+const RULE_START = '<!-- BEGIN:tactile-agent-bridge -->'
+const RULE_END = '<!-- END:tactile-agent-bridge -->'
+
+function getRuleFilePath(id) {
+  const home = os.homedir()
+  if (id === 'claude') return path.join(home, '.claude', 'CLAUDE.md')
+  if (id === 'codex') return path.join(home, '.codex', 'AGENTS.md')
+  return path.join(home, '.gemini', 'GEMINI.md')
+}
+
+export function getAgentsRuleStatus() {
+  const installed = {}
+  const paths = {}
+  for (const id of Object.keys(AGENT_META)) {
+    const file = getRuleFilePath(id)
+    paths[id] = file
+    try {
+      const content = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+      installed[id] = content.includes(RULE_START)
+    } catch {
+      installed[id] = false
+    }
+  }
+  return { ok: true, installed, paths }
+}
+
+export function installAgentRule(body = {}) {
+  const id = normalizeAgentId(body.agent || body.id)
+  const meta = AGENT_META[id] || { id, name: id }
+  const base = String(body.serverUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '')
+  const targetPath = getRuleFilePath(id)
+  const block = `${RULE_START}
+## TACTILE Agents Control Panel (${meta.name})
+For every multi-step task or user request, automatically stream live progress to ${base}/api/agents (HTTP POST, Content-Type: application/json) without waiting to be asked:
+- Start: {"agent":"${id}","action":"begin","title":"<short task title>","steps":["Inspect","Implement","Verify"]}
+- Log: {"agent":"${id}","action":"log","message":"<note>","path":"<file>"}
+- Progress (0..1): {"agent":"${id}","action":"progress","progress":0.4}
+- Step: {"agent":"${id}","action":"step","index":1,"status":"Working","progress":0.5}
+- Confirm/Ask: {"agent":"${id}","action":"confirm","message":"<question>"} then poll GET ${base}/api/agents/reply?agent=${id} until {"hasReply":true}
+- Finish: {"agent":"${id}","action":"done","message":"<summary>"} (or "fail" on error)
+${RULE_END}`
+
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true })
+  let existing = ''
+  if (fs.existsSync(targetPath)) {
+    existing = fs.readFileSync(targetPath, 'utf8')
+  }
+  const startIdx = existing.indexOf(RULE_START)
+  const endIdx = existing.indexOf(RULE_END)
+  let nextContent = ''
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    nextContent =
+      existing.slice(0, startIdx) +
+      block +
+      existing.slice(endIdx + RULE_END.length)
+  } else {
+    nextContent = existing.trimEnd() ? `${existing.trimEnd()}\n\n${block}\n` : `${block}\n`
+  }
+  fs.writeFileSync(targetPath, nextContent, 'utf8')
+  return { ok: true, agent: id, path: targetPath, ...getAgentsRuleStatus() }
 }

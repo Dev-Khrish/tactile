@@ -31,7 +31,7 @@ import {
   typeTextOnWindows,
 } from './lib/windows.mjs'
 import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
-import { getAgentsState, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
+import { getAgentsRuleStatus, getAgentsState, installAgentRule, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
 import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
 import {
@@ -163,6 +163,16 @@ const server = http.createServer(async (req, res) => {
     const agent = parsedUrl.searchParams.get('agent') || 'antigravity'
     const peek = parsedUrl.searchParams.get('peek') === '1'
     return sendJson(res, 200, pollAgentReply(agent, peek))
+  }
+  if (urlPath === '/api/agents/setup' && req.method === 'GET') {
+    return sendJson(res, 200, getAgentsRuleStatus())
+  }
+  if (urlPath === '/api/agents/setup' && req.method === 'POST') {
+    try {
+      return sendJson(res, 200, installAgentRule(await readBody(req)))
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: String(err) })
+    }
   }
 
   // Feeds: Crypto, Weather, News
