@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Widget, WidgetHeader } from '../../ui'
 import { AirQualityWidget } from './air-quality'
+import { CardsWidget } from './cards'
 import { ClipboardWidget } from './clipboard'
 import { EndTaskWidget } from './end-task'
 import { FocusTimer } from './focus'
@@ -45,6 +46,7 @@ const CATALOG: Record<CatalogWidgetId, { title: string; label: string; icon: Luc
 
 export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
   if (id === 'airquality') return <AirQualityWidget />
+  if (id === 'cards') return <CardsWidget />
   if (id === 'focus') return <FocusTimer />
   if (id === 'endtask') return <EndTaskWidget />
   if (id === 'clipboard') return <ClipboardWidget />
@@ -53,7 +55,6 @@ export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
   const item = CATALOG[id]
   const Icon = item.icon
   const [copied, setCopied] = useState(false)
-  const [launchedGame, setLaunchedGame] = useState<string | null>(null)
 
   const copyText = (value: string) => {
     void navigator.clipboard?.writeText(value)
@@ -92,39 +93,6 @@ export function CatalogWidget({ id }: { id: CatalogWidgetId }) {
             </div>
             <div className="text-[14px] text-white/35">{item.detail}</div>
           </>
-        )}
-        {id === 'cards' && (
-          <div className="grid flex-1 grid-cols-3 gap-[12px]">
-            {[
-              ['/assets/cs2.png', 'Counter-Strike'],
-              ['/assets/gta.png', 'GTA V'],
-              ['/assets/apex.png', 'Apex'],
-              ['/assets/dota2.png', 'Dota 2'],
-              ['/assets/pubg.png', 'PUBG'],
-              ['/assets/rdr2.png', 'Red Dead'],
-            ].map(([image, name]) => (
-              <button
-                type="button"
-                key={name}
-                onClick={() => {
-                  setLaunchedGame(name)
-                  window.setTimeout(() => setLaunchedGame(null), 1600)
-                }}
-                className="group relative overflow-hidden rounded-[18px] bg-[#1b1c22] text-left transition-transform hover:scale-[1.02] active:scale-[0.98]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image} alt="" className="absolute inset-0 size-full object-cover opacity-75 transition-opacity group-hover:opacity-100" />
-                {launchedGame === name && (
-                  <span className="absolute right-[8px] top-[8px] rounded-full bg-[#46d4bb] px-[10px] py-[4px] text-[11px] font-bold text-[#071c18]">
-                    Launching
-                  </span>
-                )}
-                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-[12px] pb-[12px] pt-[30px] text-[15px] font-semibold">
-                  {name}
-                </span>
-              </button>
-            ))}
-          </div>
         )}
         {id === 'deals' && (
           <>

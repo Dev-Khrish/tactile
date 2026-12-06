@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.4.0] — 2026-12-06
+
+### Added
+- **Real Quick-Launch Cards Widget** (`components/tactile/widgets/catalog/cards.tsx`):
+  - Auto-populates from installed PC games (`/api/games`), lets you search and add any installed PC game or app (`/api/apps`), and launches them on Windows via `/api/launch`.
+
+---
+
 ## [1.3.2] — 2026-12-06
 
 ### Removed
