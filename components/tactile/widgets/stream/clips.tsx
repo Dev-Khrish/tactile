@@ -21,6 +21,17 @@ type ClipItem = {
 
 const METER_BARS = 40
 const MSE_MIME = 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"'
+const CACHE_EVICT_MS = 5 * 60 * 1000
+
+type ClipMemEntry = {
+  totalSize: number
+  chunkBytes: number
+  durationSec: number
+  fragmented: boolean
+  chunks: Uint8Array[]
+  offset: number
+  headEndOffset: number
+}
 
 function formatDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec))
@@ -68,6 +79,8 @@ export function ClipsWidget() {
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const blobCacheRef = useRef<Map<string, string>>(new Map())
+  const clipMemRef = useRef<Map<string, ClipMemEntry>>(new Map())
+  const evictTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const base = getApiCandidates()[0] || ''
 
   const fetchState = async () => {
@@ -94,18 +107,70 @@ export function ClipsWidget() {
 
   useEffect(() => {
     if (!cacheInTab) {
+      for (const t of evictTimersRef.current.values()) clearTimeout(t)
+      evictTimersRef.current.clear()
       for (const u of blobCacheRef.current.values()) URL.revokeObjectURL(u)
       blobCacheRef.current.clear()
+      clipMemRef.current.clear()
       setCachedUrls({})
     }
   }, [cacheInTab])
 
   useEffect(() => {
     return () => {
+      for (const t of evictTimersRef.current.values()) clearTimeout(t)
+      evictTimersRef.current.clear()
       for (const u of blobCacheRef.current.values()) URL.revokeObjectURL(u)
       blobCacheRef.current.clear()
+      clipMemRef.current.clear()
     }
   }, [])
+
+  // Pre-cache the first ~10 seconds of all clips in the background for instant playback
+  useEffect(() => {
+    if (!cacheInTab || clips.length === 0) return
+    let cancelled = false
+    const preCacheHeads = async () => {
+      for (const c of clips.slice(0, 12)) {
+        if (cancelled) return
+        if (clipMemRef.current.has(c.id) || blobCacheRef.current.has(c.id)) continue
+        try {
+          const metaUrl = `${base}${c.url.replace('/api/clips/file/', '/api/clips/meta/')}`
+          const previewUrl = `${base}${c.url.replace('/api/clips/file/', '/api/clips/preview/')}`
+          const metaRes = await fetch(metaUrl, { signal: AbortSignal.timeout(15000) })
+          if (!metaRes.ok || cancelled) continue
+          const meta = await metaRes.json()
+          const totalSize = Number(meta.size || 0)
+          const chunkBytes = Number(meta.chunkBytes || 0)
+          const durationSec = Math.max(1, Number(meta.durationSec || c.durationSec || 90))
+          if (!meta.fragmented || totalSize <= 0 || chunkBytes <= 0) continue
+
+          const tenSecBytes = Math.min(totalSize, Math.max(chunkBytes, Math.round((totalSize / durationSec) * 10)))
+          const res = await fetch(previewUrl, {
+            headers: { Range: `bytes=0-${tenSecBytes - 1}` },
+            signal: AbortSignal.timeout(20000),
+          })
+          if (!res.ok || cancelled) continue
+          const buf = await res.arrayBuffer()
+          if (cancelled) return
+          const headArr = new Uint8Array(buf)
+          clipMemRef.current.set(c.id, {
+            totalSize,
+            chunkBytes,
+            durationSec,
+            fragmented: true,
+            chunks: [headArr],
+            offset: headArr.byteLength,
+            headEndOffset: headArr.byteLength,
+          })
+        } catch {}
+      }
+    }
+    void preCacheHeads()
+    return () => {
+      cancelled = true
+    }
+  }, [clips, cacheInTab, base])
 
   const reportActivity = (id: string, kind: 'hover' | 'play') => {
     void fetch(`${base}/api/clips/activity`, {
@@ -117,22 +182,29 @@ export function ClipsWidget() {
 
   const selectedClip = clips.find((c) => c.id === selectedId) || null
 
-  // Adaptive Chunked MSE Player: loads first ~5s chunk, measures load speed, starts playing while caching rest
+  // Adaptive Chunked MSE Player: uses pre-cached first 10s immediately, caches rest while playing, evicts tail after 5m closed
   useEffect(() => {
     if (!selectedClip) {
       setStreamStatus('')
       return
     }
+    const clipId = selectedClip.id
+    const pendingEvict = evictTimersRef.current.get(clipId)
+    if (pendingEvict) {
+      clearTimeout(pendingEvict)
+      evictTimersRef.current.delete(clipId)
+    }
+
     setNameDraft(selectedClip.name)
     setCopiedFile(false)
     setVideoReady(false)
-    reportActivity(selectedClip.id, 'play')
+    reportActivity(clipId, 'play')
 
     const videoEl = videoRef.current
     if (!videoEl) return
 
     // Already fully cached in tab RAM
-    const existingBlob = cacheInTab ? blobCacheRef.current.get(selectedClip.id) : undefined
+    const existingBlob = cacheInTab ? blobCacheRef.current.get(clipId) : undefined
     if (existingBlob) {
       videoEl.src = existingBlob
       setStreamStatus('Cached in tab RAM')
@@ -145,19 +217,30 @@ export function ClipsWidget() {
 
     const startAdaptivePlayback = async () => {
       try {
-        const metaRes = await fetch(metaUrl, { signal: AbortSignal.timeout(60000) })
-        if (cancelled) return
-        if (!metaRes.ok) {
-          videoEl.src = previewUrl
-          return
+        let mem = cacheInTab ? clipMemRef.current.get(clipId) : undefined
+        if (!mem) {
+          const metaRes = await fetch(metaUrl, { signal: AbortSignal.timeout(60000) })
+          if (cancelled) return
+          if (!metaRes.ok) {
+            videoEl.src = previewUrl
+            return
+          }
+          const meta = await metaRes.json()
+          mem = {
+            totalSize: Number(meta.size || 0),
+            chunkBytes: Number(meta.chunkBytes || 0),
+            durationSec: Math.max(1, Number(meta.durationSec || selectedClip.durationSec || 90)),
+            fragmented: Boolean(meta.fragmented),
+            chunks: [],
+            offset: 0,
+            headEndOffset: 0,
+          }
         }
-        const meta = await metaRes.json()
-        const totalSize = Number(meta.size || 0)
-        const chunkBytes = Number(meta.chunkBytes || 0)
-        const durationSec = Math.max(1, Number(meta.durationSec || selectedClip.durationSec || 90))
+
+        const { totalSize, chunkBytes, durationSec, fragmented } = mem
         const canMse =
           cacheInTab &&
-          Boolean(meta.fragmented) &&
+          fragmented &&
           totalSize > 0 &&
           chunkBytes > 0 &&
           typeof MediaSource !== 'undefined' &&
@@ -171,8 +254,8 @@ export function ClipsWidget() {
             if (r.ok && !cancelled) {
               const b = await r.blob()
               const obj = URL.createObjectURL(b)
-              blobCacheRef.current.set(selectedClip.id, obj)
-              setCachedUrls((p) => ({ ...p, [selectedClip.id]: obj }))
+              blobCacheRef.current.set(clipId, obj)
+              setCachedUrls((p) => ({ ...p, [clipId]: obj }))
               setStreamStatus('Cached in tab RAM')
             }
           }
@@ -194,7 +277,7 @@ export function ClipsWidget() {
             return
           }
 
-          const appendBuf = (buf: ArrayBuffer) =>
+          const appendBuf = (buf: ArrayBuffer | Uint8Array) =>
             new Promise<void>((resolve, reject) => {
               if (cancelled) return reject(new Error('cancelled'))
               const onEnd = () => {
@@ -209,15 +292,29 @@ export function ClipsWidget() {
               }
               sb.addEventListener('updateend', onEnd)
               sb.addEventListener('error', onErr)
-              sb.appendBuffer(buf)
+              sb.appendBuffer(buf as BufferSource)
             })
 
-          const chunks: Uint8Array[] = []
-          let offset = 0
+          const chunks: Uint8Array[] = [...mem!.chunks]
+          let offset = mem!.offset
           let stepBytes = chunkBytes
           let startedPlay = false
 
           try {
+            // Immediately feed pre-cached first 10s chunks so playback starts right away
+            if (chunks.length > 0) {
+              for (const existing of chunks) {
+                if (cancelled) break
+                await appendBuf(existing)
+              }
+              if (!cancelled) {
+                startedPlay = true
+                void videoEl.play().catch(() => {})
+                const cachedSec = Math.min(durationSec, Math.round((offset / totalSize) * durationSec))
+                setStreamStatus(`Cached ${cachedSec}s/${durationSec}s · Instant`)
+              }
+            }
+
             while (offset < totalSize && !cancelled) {
               const end = Math.min(totalSize - 1, offset + stepBytes - 1)
               const t0 = performance.now()
@@ -233,9 +330,20 @@ export function ClipsWidget() {
               const chunkDuration = (buf.byteLength / totalSize) * durationSec
               const speedRatio = chunkDuration / elapsedSec
 
-              chunks.push(new Uint8Array(buf))
-              await appendBuf(buf)
+              const arr = new Uint8Array(buf)
+              chunks.push(arr)
+              await appendBuf(arr)
               offset = end + 1
+
+              clipMemRef.current.set(clipId, {
+                totalSize,
+                chunkBytes,
+                durationSec,
+                fragmented: true,
+                chunks: [...chunks],
+                offset,
+                headEndOffset: mem!.headEndOffset || arr.byteLength,
+              })
 
               if (!startedPlay) {
                 startedPlay = true
@@ -245,7 +353,6 @@ export function ClipsWidget() {
               const cachedSec = Math.min(durationSec, Math.round((offset / totalSize) * durationSec))
               setStreamStatus(`Cached ${cachedSec}s/${durationSec}s · ${speedRatio.toFixed(1)}x`)
 
-              // Adapt next chunk size based on measured PC/network throughput
               if (speedRatio >= 3) stepBytes = Math.min(totalSize - offset, chunkBytes * 2)
               else if (speedRatio < 1.2) stepBytes = Math.max(256 * 1024, Math.floor(chunkBytes * 0.6))
             }
@@ -254,8 +361,8 @@ export function ClipsWidget() {
               ms.endOfStream()
               const fullBlob = new Blob(chunks as BlobPart[], { type: 'video/mp4' })
               const fullObj = URL.createObjectURL(fullBlob)
-              blobCacheRef.current.set(selectedClip.id, fullObj)
-              setCachedUrls((p) => ({ ...p, [selectedClip.id]: fullObj }))
+              blobCacheRef.current.set(clipId, fullObj)
+              setCachedUrls((p) => ({ ...p, [clipId]: fullObj }))
               setStreamStatus('Cached in tab RAM')
             }
           } catch {
@@ -273,6 +380,33 @@ export function ClipsWidget() {
     void startAdaptivePlayback()
     return () => {
       cancelled = true
+      if (cacheInTab) {
+        const timer = setTimeout(() => {
+          evictTimersRef.current.delete(clipId)
+          const oldUrl = blobCacheRef.current.get(clipId)
+          if (oldUrl) {
+            URL.revokeObjectURL(oldUrl)
+            blobCacheRef.current.delete(clipId)
+          }
+          setCachedUrls((p) => {
+            if (!p[clipId]) return p
+            const next = { ...p }
+            delete next[clipId]
+            return next
+          })
+          // Trim tail chunks after 5m closed, keeping only the initial 10s head if present
+          const cur = clipMemRef.current.get(clipId)
+          if (cur && cur.chunks.length > 1) {
+            const head = cur.chunks[0]
+            clipMemRef.current.set(clipId, {
+              ...cur,
+              chunks: head ? [head] : [],
+              offset: head ? head.byteLength : 0,
+            })
+          }
+        }, CACHE_EVICT_MS)
+        evictTimersRef.current.set(clipId, timer)
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClip?.id, cacheInTab])

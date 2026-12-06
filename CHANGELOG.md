@@ -9,6 +9,18 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.3.0] — 2026-12-06
+
+### Added
+- **Instant Clips Playback & 10s Head Pre-Cache** (`components/tactile/widgets/stream/clips.tsx`):
+  - Background pre-caches the first ~10 seconds of clips in tab RAM for immediate playback on click.
+  - Continues adaptive MSE chunk caching while playing, and evicts tail cache after 5 minutes closed (`CACHE_EVICT_MS`).
+- **PC Videos Browser & Android File Chooser** (`server/index.mjs`, `components/tactile/widgets/media/video.tsx`, `android-kiosk/.../MainActivity.kt`):
+  - Added `GET /api/videos` and `GET /api/videos/file/:id` (with Range streaming) to pick and play videos directly from your PC's `Videos` folder.
+  - Added `WebChromeClient.onShowFileChooser` in `MainActivity.kt` so device file picking works inside the Android Kiosk tab.
+
+---
+
 ## [1.2.0] — 2026-12-06
 
 ### Added
