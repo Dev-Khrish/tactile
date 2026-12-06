@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.2] — 2026-12-06
+
+### Added & Improved
+- **Full Animated Waypoints Engine** (`components/tactile/widgets/productivity/waypoints-card.tsx`, `components/tactile/widgets/productivity/agents.tsx`):
+  - Ported the complete `agent-waypoints` Shadow DOM animation engine with orbiting active node rings, SVG cubic-bezier branch trails, animated trail growth & retiring step folds, typewriter log character reveal with moving caret, smooth segmented progress bar with glowing lead dot, step completion sweep & flash effects, and interactive inline `Approve`/`Deny`/`Ask`/custom-input prompts.
+  - Upgraded the **Connect AI** prompt template so pasting it at the start of any AI chat instructs the model to stream even, live `begin`, `log`, `progress`, `step`, `ask`/`confirm`, `fail`, and `done` updates.
+
+---
+
 ## [1.5.1] — 2026-12-06
 
 ### Fixed
