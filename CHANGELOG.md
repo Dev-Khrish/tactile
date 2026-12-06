@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.3.1] — 2026-12-06
+
+### Fixed & Improved
+- **Clips 20-Clip 10s Pre-Cache & Continuous Streaming** (`components/tactile/widgets/stream/clips.tsx`):
+  - Fixed a bug where the 4-second clips poll aborted background pre-caching (`top20Key` dependency instead of `clips`).
+  - Expanded background 10-second head pre-caching to the **first 20 clips** with 2 concurrent workers.
+  - Set playback chunk steps to ~10 seconds (`tenSecStep`) so the next 10 seconds cache continuously while the current 10 seconds play, and immediately clear the `TideLoader` overlay when pre-cached playback starts.
+
+---
+
 ## [1.3.0] — 2026-12-06
 
 ### Added

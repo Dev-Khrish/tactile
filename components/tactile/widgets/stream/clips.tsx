@@ -126,14 +126,20 @@ export function ClipsWidget() {
     }
   }, [])
 
-  // Pre-cache the first ~10 seconds of all clips in the background for instant playback
+  // Pre-cache the first ~10 seconds of the top 20 clips in the background for instant playback
+  const top20Key = clips.slice(0, 20).map((c) => c.id).join(',')
   useEffect(() => {
-    if (!cacheInTab || clips.length === 0) return
+    if (!cacheInTab || !top20Key) return
     let cancelled = false
-    const preCacheHeads = async () => {
-      for (const c of clips.slice(0, 12)) {
-        if (cancelled) return
-        if (clipMemRef.current.has(c.id) || blobCacheRef.current.has(c.id)) continue
+    const queue = clips.slice(0, 20)
+    let cursor = 0
+
+    const worker = async () => {
+      while (!cancelled) {
+        const idx = cursor++
+        if (idx >= queue.length) return
+        const c = queue[idx]
+        if (!c || clipMemRef.current.has(c.id) || blobCacheRef.current.has(c.id)) continue
         try {
           const metaUrl = `${base}${c.url.replace('/api/clips/file/', '/api/clips/meta/')}`
           const previewUrl = `${base}${c.url.replace('/api/clips/file/', '/api/clips/preview/')}`
@@ -166,11 +172,13 @@ export function ClipsWidget() {
         } catch {}
       }
     }
-    void preCacheHeads()
+
+    void Promise.all([worker(), worker()])
     return () => {
       cancelled = true
     }
-  }, [clips, cacheInTab, base])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [top20Key, cacheInTab, base])
 
   const reportActivity = (id: string, kind: 'hover' | 'play') => {
     void fetch(`${base}/api/clips/activity`, {
@@ -297,7 +305,8 @@ export function ClipsWidget() {
 
           const chunks: Uint8Array[] = [...mem!.chunks]
           let offset = mem!.offset
-          let stepBytes = chunkBytes
+          const tenSecStep = Math.max(chunkBytes, Math.round((totalSize / durationSec) * 10))
+          let stepBytes = tenSecStep
           let startedPlay = false
 
           try {
@@ -309,6 +318,7 @@ export function ClipsWidget() {
               }
               if (!cancelled) {
                 startedPlay = true
+                setVideoReady(true)
                 void videoEl.play().catch(() => {})
                 const cachedSec = Math.min(durationSec, Math.round((offset / totalSize) * durationSec))
                 setStreamStatus(`Cached ${cachedSec}s/${durationSec}s · Instant`)
