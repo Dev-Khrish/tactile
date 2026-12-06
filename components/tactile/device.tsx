@@ -19,7 +19,7 @@ export function Device() {
   const [viewport, setViewport] = useState({ w: SCREEN_W, h: SCREEN_H, scale: 1 })
 
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 820px), (orientation: portrait)')
+    const query = window.matchMedia('(max-width: 820px), (orientation: portrait), ((max-width: 960px) and (max-height: 540px))')
     const syncCompact = () => setCompact(query.matches)
     syncCompact()
     query.addEventListener('change', syncCompact)
@@ -343,7 +343,7 @@ export function Device() {
                       className="flex size-full will-change-transform transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{ transform: `translate3d(-${compactIndex * 100}%, 0, 0)` }}
                     >
-                      <div className="size-full shrink-0" style={{ contain: 'layout style' }}>
+                      <div className="tc-noscroll size-full shrink-0 overflow-y-auto" style={{ contain: 'layout style' }}>
                         <HomeWidget />
                       </div>
                       {layout.cols.map((_, i) => {
@@ -351,7 +351,7 @@ export function Device() {
                         const def = widgetId ? WIDGETS[widgetId] : null
                         const Comp = def?.component
                         return (
-                          <div key={`mobile-slide-${i}-${widgetId ?? 'empty'}`} className="size-full shrink-0" style={{ contain: 'layout style' }}>
+                          <div key={`mobile-slide-${i}-${widgetId ?? 'empty'}`} className="tc-noscroll size-full shrink-0 overflow-y-auto" style={{ contain: 'layout style' }}>
                             {Comp ? (
                               <Comp />
                             ) : (

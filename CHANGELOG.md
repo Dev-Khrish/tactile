@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.1] — 2026-12-06
+
+### Fixed
+- **Phone & Landscape Compact Sizing** ([device.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/device.tsx)):
+  - Trigger compact single-widget slide mode for landscape phones (`max-width: 960px` and `max-height: 540px`) instead of scaling down the multi-column desktop canvas.
+  - Enabled clean vertical scrolling (`overflow-y-auto tc-noscroll`) inside compact slides so tall widgets never clip on short phone screens.
+
+---
+
 ## [1.6.0] — 2026-12-06
 
 ### Added
