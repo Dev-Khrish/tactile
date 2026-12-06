@@ -9,6 +9,13 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.3.2] — 2026-12-06
+
+### Removed
+- Removed the **Video** widget (`video.tsx`), its `/api/videos` server routes, and its registry/home/doc references.
+
+---
+
 ## [1.3.1] — 2026-12-06
 
 ### Fixed & Improved

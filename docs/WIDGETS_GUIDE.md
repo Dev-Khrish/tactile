@@ -44,7 +44,6 @@ TACTILE is organized around customizable **Pages**, **Layouts**, a swipe-down **
 
 - **Audio Mixer (`mixer`)**: Live Windows master volume and per-app session volume/mute controls with peak meters.
 - **Spotify (`spotify`)**: Live Windows media session integration with album art, play/pause/next/prev, shuffle/repeat, seek bar, and synced lyrics.
-- **Video (`video`)**: Quick media/video launcher and playback surface.
 - **End Task (`endtask`)**: Lists running Windows apps (with an **Advanced** toggle for background processes) and lets you terminate hung tasks remotely.
 - **Clipboard (`clipboard`)**: View Windows clipboard history and paste text directly into the currently focused PC window.
 

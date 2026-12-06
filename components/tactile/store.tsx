@@ -18,7 +18,6 @@ export type WidgetId =
   | 'mixer'
   | 'soundboard'
   | 'spotify'
-  | 'video'
   | 'todo'
   | 'claude'
   | 'agents'

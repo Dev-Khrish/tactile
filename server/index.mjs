@@ -1,6 +1,5 @@
 import http from 'node:http'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { getProfileRecord, getTodosData, saveProfileState, saveTodosData, subscribeProfile, subscribeTodos } from './lib/store.mjs'
@@ -57,42 +56,6 @@ import {
 
 const ROOT = path.resolve('out')
 const PORT = Number(process.env.PORT || 3000)
-const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v', '.mkv'])
-const videoPathById = new Map()
-
-function listPcVideos() {
-  const videosDir = path.join(os.homedir(), 'Videos')
-  const items = []
-  const scan = (dir, depth = 0) => {
-    if (depth > 2 || items.length >= 40) return
-    let entries = []
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-    for (const ent of entries) {
-      if (items.length >= 40) break
-      const full = path.join(dir, ent.name)
-      if (ent.isDirectory()) {
-        scan(full, depth + 1)
-      } else if (ent.isFile() && VIDEO_EXTS.has(path.extname(ent.name).toLowerCase())) {
-        try {
-          const st = fs.statSync(full)
-          const id = Buffer.from(full).toString('base64url')
-          videoPathById.set(id, full)
-          items.push({
-            id,
-            name: ent.name.replace(/\.[^.]+$/, ''),
-            fileName: ent.name,
-            size: st.size,
-            mtimeMs: st.mtimeMs,
-            url: `/api/videos/file/${id}`,
-          })
-        } catch {}
-      }
-    }
-  }
-  scan(videosDir, 0)
-  items.sort((a, b) => b.mtimeMs - a.mtimeMs)
-  return items
-}
 const APP_VERSION = (() => {
   try {
     return JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version || '1.1.0'
@@ -453,37 +416,6 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
-  }
-  if (urlPath === '/api/videos' && req.method === 'GET') {
-    return sendJson(res, 200, { videos: listPcVideos() })
-  }
-  if (urlPath.startsWith('/api/videos/file/') && req.method === 'GET') {
-    if (videoPathById.size === 0) listPcVideos()
-    const id = decodeURIComponent(urlPath.slice('/api/videos/file/'.length))
-    const filePath = videoPathById.get(id)
-    if (!filePath || !fs.existsSync(filePath)) return sendJson(res, 404, { ok: false, error: 'Video not found' })
-    const ext = path.extname(filePath).toLowerCase()
-    const mime = ext === '.webm' ? 'video/webm' : ext === '.mkv' ? 'video/x-matroska' : 'video/mp4'
-    const stat = fs.statSync(filePath)
-    const range = req.headers.range
-    if (range) {
-      const m = range.match(/bytes=(\d+)-(\d*)/)
-      if (m) {
-        const start = Number(m[1])
-        const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1
-        res.writeHead(206, {
-          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': end - start + 1,
-          'Content-Type': mime,
-        })
-        fs.createReadStream(filePath, { start, end, highWaterMark: 1024 * 1024 }).pipe(res)
-        return
-      }
-    }
-    res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': mime, 'Accept-Ranges': 'bytes' })
-    fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 }).pipe(res)
-    return
   }
   if (urlPath === '/api/clips' && req.method === 'GET') {
     return sendJson(res, 200, getClipsState())

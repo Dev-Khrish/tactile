@@ -14,7 +14,6 @@ import {
   Timer,
   TrendingUp,
   Users,
-  Video,
   Volume2,
   Focus,
   Wind,
@@ -32,7 +31,6 @@ import { SoundboardWidget } from './widgets/stream/soundboard'
 import { ClipsWidget } from './widgets/stream/clips'
 import { MixerWidget } from './widgets/media/mixer'
 import { SpotifyWidget } from './widgets/media/spotify'
-import { VideoWidget } from './widgets/media/video'
 import { CatalogWidget } from './widgets/catalog/catalog'
 import { TodoWidget } from './widgets/productivity/todo'
 import { ClaudeWidget } from './widgets/productivity/claude'
@@ -71,7 +69,6 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   crypto: { id: 'crypto', name: 'Crypto', categories: ['Info'], color: '#3fd07a', icon: TrendingUp, component: CryptoWidget },
   decision: { id: 'decision', name: 'Decision', categories: ['Tools'], color: '#f2b53a', icon: Dices, component: DecisionWidget },
   friends: { id: 'friends', name: 'Friends', categories: ['Social'], color: '#4d8bff', icon: Users, component: FriendsWidget },
-  video: { id: 'video', name: 'Video', categories: ['Media'], color: '#4d8bff', icon: Video, component: VideoWidget },
   aim: { id: 'aim', name: 'Aim', categories: ['Tools', 'Info'], color: '#4d8bff', icon: Focus, component: () => <CatalogWidget id="aim" /> },
   airquality: { id: 'airquality', name: 'Air Quality', categories: ['Info'], color: '#37cfa5', icon: Wind, component: () => <CatalogWidget id="airquality" /> },
   cards: { id: 'cards', name: 'Cards', categories: ['Tools'], color: '#43c7b0', icon: Sparkles, component: () => <CatalogWidget id="cards" /> },
@@ -94,7 +91,6 @@ export const ALL_ORDER: WidgetId[] = [
   'decision',
   'friends',
   'todo',
-  'video',
   'aim',
   'airquality',
   'cards',

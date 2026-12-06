@@ -67,7 +67,7 @@ Double-click **`Tactile.exe`** to manage the server, copy your LAN URL, or launc
 │   └── widgets/
 │       ├── home.tsx                  # Ambient Home screen & quick shortcuts
 │       ├── deck/                     # Customizable 6x3 Deck & PicoDeckStudio mirror
-│       ├── media/                    # Spotify, Windows Mixer, Video
+│       ├── media/                    # Spotify, Windows Mixer
 │       ├── stream/                   # OBS, Twitch Chat, Clips, Soundboard, Twitch Auth
 │       ├── productivity/             # To-Do, Claude, Agents
 │       ├── time/                     # Clock, Calendar, Countdown

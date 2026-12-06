@@ -91,7 +91,6 @@ export function HomeWidget() {
     { name: 'OBS Studio', icon: Video, color: '#e8e9ec', widget: 'obs' as const },
     { name: 'Spotify', icon: Music2, color: '#1ed760', widget: 'spotify' as const },
     { name: 'Mixer', icon: LayoutGrid, color: '#f2b53a', widget: 'mixer' as const },
-    { name: 'Video', icon: Video, color: '#4d8bff', widget: 'video' as const },
     { name: 'Calendar', icon: CalendarDays, color: '#8e9cff', widget: 'calendar' as const },
     { name: 'To-do', icon: ListChecks, color: '#46d4bb', widget: 'todo' as const },
     { name: 'Friends', icon: Users, color: '#4d8bff', widget: 'friends' as const },
