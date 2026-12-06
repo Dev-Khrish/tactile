@@ -750,21 +750,35 @@ namespace TactileLauncher
             return "localhost";
         }
 
+        private static GraphicsPath RoundedRect(Rectangle bounds, int radius)
+        {
+            var path = new GraphicsPath();
+            int d = radius * 2;
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         private static Icon CreateTactileIcon()
         {
             using (var bmp = new Bitmap(32, 32))
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.Clear(Color.FromArgb(14, 16, 22));
-                using (var pen = new Pen(Color.FromArgb(70, 212, 187), 3f))
+                g.Clear(Color.FromArgb(11, 13, 20));
+                using (var bWhite = new SolidBrush(Color.FromArgb(235, 255, 255, 255)))
+                using (var bTeal = new SolidBrush(Color.FromArgb(255, 70, 212, 187)))
+                using (var bDim = new SolidBrush(Color.FromArgb(55, 255, 255, 255)))
+                using (var bDot = new SolidBrush(Color.FromArgb(255, 7, 28, 24)))
                 {
-                    g.DrawEllipse(pen, 3, 3, 26, 26);
-                }
-                using (var brush = new SolidBrush(Color.FromArgb(70, 212, 187)))
-                {
-                    g.FillRectangle(brush, 10, 9, 3, 14);
-                    g.FillPolygon(brush, new[] { new Point(14, 16), new Point(22, 9), new Point(22, 13), new Point(17, 16), new Point(22, 19), new Point(22, 23) });
+                    using (var p1 = RoundedRect(new Rectangle(5, 5, 9, 9), 2)) g.FillPath(bWhite, p1);
+                    using (var p2 = RoundedRect(new Rectangle(18, 5, 9, 9), 2)) g.FillPath(bTeal, p2);
+                    using (var p3 = RoundedRect(new Rectangle(5, 18, 9, 9), 2)) g.FillPath(bDim, p3);
+                    using (var p4 = RoundedRect(new Rectangle(18, 18, 9, 9), 2)) g.FillPath(bWhite, p4);
+                    g.FillEllipse(bDot, 21, 8, 3, 3);
                 }
                 return Icon.FromHandle(bmp.GetHicon());
             }
