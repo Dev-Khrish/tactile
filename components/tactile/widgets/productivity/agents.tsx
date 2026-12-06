@@ -125,6 +125,7 @@ export function AgentsWidget() {
     }
 
     void loadInitial()
+    const pollId = setInterval(() => void loadInitial(), 3000)
     es = new EventSource(`${base}/api/agents/stream`)
     es.onmessage = (ev) => {
       try {
@@ -139,6 +140,7 @@ export function AgentsWidget() {
 
     return () => {
       closed = true
+      clearInterval(pollId)
       es?.close()
     }
   }, [])
@@ -161,6 +163,13 @@ export function AgentsWidget() {
   const activeMeta = AGENT_TABS.find((t) => t.id === selectedId) || AGENT_TABS[0]
   const activeAgent: AgentState | undefined = agents[selectedId]
   const connectPrompt = buildConnectPrompt(selectedId, activeMeta.name, serverOrigin)
+
+  // Auto-close the Connect AI prompt view as soon as a live run or approval arrives
+  useEffect(() => {
+    if (showConnect && activeAgent && (activeAgent.state === 'running' || activeAgent.state === 'approval' || activeAgent.state === 'waiting')) {
+      setShowConnect(false)
+    }
+  }, [showConnect, activeAgent?.state, activeAgent?.updatedAt])
 
   const copyConnectPrompt = async () => {
     try {

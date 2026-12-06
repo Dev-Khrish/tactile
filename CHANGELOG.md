@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.1] — 2026-12-06
+
+### Fixed
+- **Agents Widget Auto-Reveal & Sync** (`components/tactile/widgets/productivity/agents.tsx`):
+  - Automatically closes the **Connect AI** prompt overlay when a live run or approval request arrives so Waypoints and Approve/Deny buttons appear immediately.
+  - Added a 3-second fallback poll alongside SSE `/api/agents/stream` for resilience across server restarts.
+
+---
+
 ## [1.5.0] — 2026-12-06
 
 ### Added
