@@ -27,24 +27,25 @@ const AGENT_TABS: Array<{ id: AgentId; name: string; color: string }> = [
 
 function buildConnectPrompt(agentId: AgentId, agentName: string, serverUrl: string): string {
   const base = serverUrl || 'http://127.0.0.1:3000'
-  return `You are connected to my TACTILE Agents Control Panel (${agentName}).
-Keep this panel updated live and evenly throughout every task you do using HTTP POST to ${base}/api/agents (Content-Type: application/json):
+  return `STANDING RULE — TACTILE AGENTS CONTROL PANEL (${agentName}):
+You are live-connected to my TACTILE panel at ${base}/api/agents.
+For EVERY task or request I send you in this chat, you MUST automatically stream live progress via HTTP POST (${base}/api/agents, Content-Type: application/json) as you work — never wait for me to remind you:
 
-1. Begin run (right when you start):
+1. Start immediately when beginning a task:
    {"agent":"${agentId}","action":"begin","title":"<short task title>","steps":["Inspect files","Implement changes","Verify & finish"]}
-2. Stream logs as you work (adds animated branch waypoints under the active step):
+2. Log every key file read, edit, or check as it happens:
    {"agent":"${agentId}","action":"log","message":"Updated config","path":"src/app.tsx"}
-3. Update overall progress smoothly (0.0 to 1.0):
+3. Update overall progress evenly (0.0 to 1.0):
    {"agent":"${agentId}","action":"progress","progress":0.25}
-4. Advance to next step (triggers step completion & handoff animation):
+4. Advance step when moving to the next phase:
    {"agent":"${agentId}","action":"step","index":1,"status":"Editing","progress":0.4}
-5. Ask for approval or user choice (renders interactive Approve/Deny or choice buttons):
+5. Ask for approval or user choice before risky/uncertain actions:
    {"agent":"${agentId}","action":"confirm","message":"Allow running deploy?"}
    OR: {"agent":"${agentId}","action":"ask","message":"Which target?","choices":["Staging","Production"]}
    Then poll GET ${base}/api/agents/reply?agent=${agentId} every 2s until {"hasReply":true,"value":"..."} returns.
-6. Handle errors or finish:
-   {"agent":"${agentId}","action":"fail","message":"Tests failed"}
-   {"agent":"${agentId}","action":"done","message":"All checks passed"}`
+6. Always finish before your final reply:
+   {"agent":"${agentId}","action":"done","message":"All checks passed"}
+   (Or {"agent":"${agentId}","action":"fail","message":"Error summary"} if blocked.)`
 }
 
 export function AgentsWidget() {
