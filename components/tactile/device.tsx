@@ -28,17 +28,10 @@ export function Device() {
       if (aspect >= 2.3) {
         // Ultra-wide 32:9 display: keep native 2560x720 proportions
         setViewport({ w: SCREEN_W, h: SCREEN_H, scale: Math.min(w / SCREEN_W, h / SCREEN_H) })
-      } else if (aspect < 1.05) {
-        // Portrait phone/tablet: keep identical PC/tablet UI scaled to a comfortable 680px+ logical width
-        const vw = Math.max(680, Math.round(920 * aspect))
-        const vh = Math.round(vw / Math.max(0.25, aspect))
-        setViewport({ w: vw, h: vh, scale: w / vw })
       } else {
-        // Landscape phone, tablet, and desktop: identical UI edge-to-edge
-        const targetH = w < 960 ? 700 : 860
-        const minW = w < 960 ? 1120 : 1440
-        const vw = Math.max(minW, Math.round(targetH * aspect))
-        const vh = Math.round(vw / aspect)
+        // Standard desktop / tablet / phone: preserve minimum 1440px logical width & ~860px height so widgets never overlap
+        const vw = Math.max(1440, Math.round(860 * aspect))
+        const vh = Math.round(vw / Math.max(0.25, aspect))
         setViewport({ w: vw, h: vh, scale: w / vw })
       }
     }

@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.3] — 2026-12-07
+
+### Fixed
+- **Twitch Status Pill Overlap** ([twitch.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/stream/twitch.tsx)):
+  - Moved the `Offline / Live` + followers pill out of `position: absolute` into a non-overlapping header row above the chat message feed.
+- **Logical Viewport Scaling** ([device.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/device.tsx)):
+  - Preserved minimum `1440px` logical width so multi-widget layouts never crush or overlap on phones while keeping the identical PC/tablet UI.
+
+---
+
 ## [1.6.2] — 2026-12-07
 
 ### Changed

@@ -1009,9 +1009,10 @@ export function TwitchWidget() {
             </div>
           )}
 
-          <div className="relative mt-[10px] flex min-h-0 flex-1 flex-col">
+          <div className="relative mt-[8px] flex min-h-0 flex-1 flex-col">
             {channel && (
-              <div className="pointer-events-none absolute right-[4px] top-[4px] z-10 flex items-center gap-[8px] rounded-[11px] border border-white/15 bg-[#161822]/95 px-[10px] py-[5px] text-[11px] font-semibold shadow-lg backdrop-blur-md">
+              <div className="mb-[6px] flex shrink-0 justify-end">
+                <div className="flex items-center gap-[8px] rounded-[11px] border border-white/15 bg-[#161822]/95 px-[10px] py-[4px] text-[11px] font-semibold">
                 <span className="flex items-center gap-[4px] tabular-nums">
                   <span className={cn('size-[6px] rounded-full', liveInfo?.live ? 'animate-pulse bg-[#f0504f]' : 'bg-white/25')} />
                   <Eye className={cn('size-[12px]', liveInfo?.live ? 'text-[#ff7b7b]' : 'text-white/40')} />
@@ -1028,6 +1029,7 @@ export function TwitchWidget() {
                       : '—'}
                   </span>
                 </span>
+              </div>
               </div>
             )}
             <div className="tc-noscroll flex min-h-0 flex-1 flex-col-reverse gap-[6px] overflow-y-auto pr-[2px]">
