@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.5] — 2026-12-07
+
+### Improved & Fixed
+- **Storage Inside Drives Section** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Removed the separate `Overview` / `Storage` top tabs and placed the 3-style **Storage** visualizer (**Tiles**, **Columns**, **Ring**) directly inside the **Drives & Storage** section.
+- **Mobile Canvas Performance Optimization** ([storage-engines.ts](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage-engines.ts), [storage.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage.tsx)):
+  - Capped mobile/touch Canvas DPR at `1.5x` (cutting fill rate 4x–6x on 3x screens with no loss in LED crispness), paused off-screen/hidden drawing via `IntersectionObserver`, and paced idle-only twinkle at ~28fps on mobile while keeping all active transitions, scans, spring physics, and hover effects at full 60fps.
+
+---
+
 ## [1.6.4] — 2026-12-07
 
 ### Fixed & Changed

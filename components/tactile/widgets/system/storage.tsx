@@ -99,7 +99,22 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
     appliedDriveRef.current = activeDisk?.drive || ''
     elRef.current = el
     host.replaceChildren(el)
+
+    // Pause canvas rendering automatically when scrolled off-screen
+    let io: IntersectionObserver | null = null
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0]
+          if (entry) el.hidden = !entry.isIntersecting
+        },
+        { threshold: 0.02 },
+      )
+      io.observe(host)
+    }
+
     return () => {
+      io?.disconnect()
       host.replaceChildren()
       elRef.current = null
     }

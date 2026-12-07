@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { Activity, Cpu, HardDrive, MemoryStick, Monitor } from 'lucide-react'
 import { getApiCandidates } from '@/lib/api'
-import { cn } from '@/lib/utils'
 import { Widget } from '../../ui'
 import { StoragePanel, type DiskInfo } from './storage'
 
@@ -60,7 +59,6 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
 }
 
 export function SystemMonitorWidget() {
-  const [tab, setTab] = useState<'overview' | 'storage'>('overview')
   const [stats, setStats] = useState<SystemPayload | null>(null)
   const [cpuHistory, setCpuHistory] = useState<number[]>([])
   const [ramHistory, setRamHistory] = useState<number[]>([])
@@ -110,38 +108,9 @@ export function SystemMonitorWidget() {
             <div className="text-[17px] font-bold leading-tight text-white">System Monitor</div>
           </div>
         </div>
-
-        {/* Overview | Storage Tab Switcher */}
-        <div className="flex items-center rounded-[12px] bg-white/[0.045] p-[3px]">
-          <button
-            type="button"
-            onClick={() => setTab('overview')}
-            className={cn(
-              'rounded-[9px] px-[11px] py-[5px] text-[12px] font-bold transition-colors',
-              tab === 'overview' ? 'bg-[#53a6ff] text-[#071320]' : 'text-white/55 hover:text-white/90',
-            )}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('storage')}
-            className={cn(
-              'rounded-[9px] px-[11px] py-[5px] text-[12px] font-bold transition-colors',
-              tab === 'storage' ? 'bg-[#37cfa5] text-[#071c18]' : 'text-white/55 hover:text-white/90',
-            )}
-          >
-            Storage
-          </button>
-        </div>
       </div>
 
-      {tab === 'storage' ? (
-        <div className="mt-[12px] flex min-h-0 flex-1 flex-col">
-          <StoragePanel disks={disks} />
-        </div>
-      ) : (
-        <div className="tc-noscroll mt-[12px] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto">
+      <div className="tc-noscroll mt-[12px] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto">
           {/* CPU + RAM Grid */}
           <div className="grid grid-cols-2 gap-[10px]">
             <div className="rounded-[15px] border border-white/[0.07] bg-white/[0.03] p-[12px]">
@@ -202,11 +171,11 @@ export function SystemMonitorWidget() {
             </div>
           )}
 
-          {/* Fixed Disks */}
-          <div className="rounded-[15px] border border-white/[0.07] bg-white/[0.03] p-[12px]">
-            <div className="mb-[8px] flex items-center gap-[6px] text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">
+          {/* Drives & Integrated 3-Style Storage Visualizer */}
+          <div className="flex flex-col gap-[10px] rounded-[15px] border border-white/[0.07] bg-white/[0.03] p-[12px]">
+            <div className="flex items-center gap-[6px] text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">
               <HardDrive className="size-[12px] text-[#37cfa5]" />
-              Drives
+              Drives &amp; Storage
             </div>
             <div className="flex flex-col gap-[8px]">
               {disks.length === 0 ? (
@@ -233,9 +202,11 @@ export function SystemMonitorWidget() {
                 ))
               )}
             </div>
+            <div className="border-t border-white/[0.07] pt-[10px]">
+              <StoragePanel disks={disks} />
+            </div>
           </div>
         </div>
-      )}
     </Widget>
   )
 }
