@@ -15,19 +15,10 @@ export function Device() {
   const outerRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const device = useDevice()
-  const [compact, setCompact] = useState(false)
+  const compact = false
   const [viewport, setViewport] = useState({ w: SCREEN_W, h: SCREEN_H, scale: 1 })
 
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 820px), (orientation: portrait), ((max-width: 960px) and (max-height: 540px))')
-    const syncCompact = () => setCompact(query.matches)
-    syncCompact()
-    query.addEventListener('change', syncCompact)
-    return () => query.removeEventListener('change', syncCompact)
-  }, [])
-
-  useEffect(() => {
-    if (compact) return
     const el = outerRef.current
     if (!el) return
     const updateScale = () => {
@@ -37,9 +28,16 @@ export function Device() {
       if (aspect >= 2.3) {
         // Ultra-wide 32:9 display: keep native 2560x720 proportions
         setViewport({ w: SCREEN_W, h: SCREEN_H, scale: Math.min(w / SCREEN_W, h / SCREEN_H) })
+      } else if (aspect < 1.05) {
+        // Portrait phone/tablet: keep identical PC/tablet UI scaled to a comfortable 680px+ logical width
+        const vw = Math.max(680, Math.round(920 * aspect))
+        const vh = Math.round(vw / Math.max(0.25, aspect))
+        setViewport({ w: vw, h: vh, scale: w / vw })
       } else {
-        // Standard tablet / desktop (e.g. 1280x800 16:10): fill 100% edge-to-edge with natural ~900px height
-        const vw = Math.max(1440, Math.round(860 * aspect))
+        // Landscape phone, tablet, and desktop: identical UI edge-to-edge
+        const targetH = w < 960 ? 700 : 860
+        const minW = w < 960 ? 1120 : 1440
+        const vw = Math.max(minW, Math.round(targetH * aspect))
         const vh = Math.round(vw / aspect)
         setViewport({ w: vw, h: vh, scale: w / vw })
       }
@@ -52,7 +50,7 @@ export function Device() {
       observer.disconnect()
       window.removeEventListener('resize', updateScale)
     }
-  }, [compact])
+  }, [])
 
   const layout = LAYOUTS.find((l) => l.id === device.layout) ?? LAYOUTS[0]
   const pages = device.pages && device.pages.length > 0 ? device.pages : DEFAULT_PAGES

@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.2] — 2026-12-07
+
+### Changed
+- **Unified PC / Tablet / Phone UI** ([device.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/device.tsx)):
+  - Removed the separate `compact` phone bottom-nav layout so phones render the exact same multi-widget, Home, TopBar, and Control Centre UI as tablets and PCs, scaled cleanly for portrait and landscape phone aspect ratios.
+
+---
+
 ## [1.6.1] — 2026-12-06
 
 ### Fixed
