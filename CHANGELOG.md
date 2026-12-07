@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.7] — 2026-12-07
+
+### Fixed
+- **Auto-Fit Storage Scaling** ([storage.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage.tsx)):
+  - Locked **Tiles**, **Columns**, and **Ring** to a fixed `620px` design width and applied `ResizeObserver` uniform proportional scaling (`Math.min(bw / 620, bh / targetH, 1.08)`) so the Storage UI never balloons out of proportion or overflows any widget slot size.
+
+---
+
 ## [1.6.6] — 2026-12-07
 
 ### Changed

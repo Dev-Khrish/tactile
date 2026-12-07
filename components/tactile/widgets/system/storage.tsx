@@ -26,9 +26,17 @@ const BASE_WEIGHTS = [
   { name: 'Music', share: 0.03, colour: '#e5cb58', recoverable: 0.2, note: 'Audio tracks and libraries', path: '~\\Music' },
 ]
 
+const DESIGN_W = 620
+const DESIGN_H_MAP: Record<StorageView, number> = {
+  tiles: 418,
+  columns: 422,
+  ring: 390,
+}
+
 export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
   const [view, setView] = useState<StorageView>('tiles')
   const [selectedDrive, setSelectedDrive] = useState<string>('')
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const elRef = useRef<
     (HTMLElement & {
@@ -37,6 +45,7 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
     }) | null
   >(null)
   const appliedDriveRef = useRef<string>('')
+  const [fit, setFit] = useState<{ scale: number; designH: number }>({ scale: 1, designH: 418 })
 
   useEffect(() => {
     try {
@@ -60,6 +69,26 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
 
   const activeDisk = disks.find((d) => d.drive === selectedDrive) || disks[0]
 
+  // Dynamically scale the Storage UI to fit proportionally inside ANY widget slot size
+  useEffect(() => {
+    const box = containerRef.current
+    if (!box) return
+    const updateFit = () => {
+      const bw = box.clientWidth
+      const bh = box.clientHeight
+      if (!bw || !bh) return
+      const contentH = elRef.current?.offsetHeight || DESIGN_H_MAP[view]
+      const targetH = Math.max(260, contentH)
+      const scale = Math.min(bw / DESIGN_W, bh / targetH, 1.08)
+      setFit({ scale: Math.max(0.25, scale), designH: targetH })
+    }
+    updateFit()
+    const ro = new ResizeObserver(updateFit)
+    ro.observe(box)
+    if (elRef.current) ro.observe(elRef.current)
+    return () => ro.disconnect()
+  }, [view])
+
   // Create custom element ONLY when switching between Tiles and Columns so animations never reset mid-flight
   useEffect(() => {
     if (view === 'ring') {
@@ -75,7 +104,6 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
       settings: Record<string, unknown>
       categories: Array<Record<string, unknown>>
     }
-    // Use valid 6-digit #RRGGBB hex colours (StorageTiles colour() parses hex slices!)
     el.settings = {
       theme: 'dark',
       cardDark: '#181a1c',
@@ -100,6 +128,17 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
     elRef.current = el
     host.replaceChildren(el)
 
+    // Recompute fit once custom element lays out
+    const raf = requestAnimationFrame(() => {
+      const box = containerRef.current
+      if (!box) return
+      const bw = box.clientWidth
+      const bh = box.clientHeight
+      if (!bw || !bh) return
+      const targetH = Math.max(260, el.offsetHeight || DESIGN_H_MAP[view])
+      setFit({ scale: Math.max(0.25, Math.min(bw / DESIGN_W, bh / targetH, 1.08)), designH: targetH })
+    })
+
     // Pause canvas rendering automatically when scrolled off-screen
     let io: IntersectionObserver | null = null
     if (typeof IntersectionObserver !== 'undefined') {
@@ -114,6 +153,7 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
     }
 
     return () => {
+      cancelAnimationFrame(raf)
       io?.disconnect()
       host.replaceChildren()
       elRef.current = null
@@ -146,10 +186,10 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
   }, [activeDisk?.drive, activeDisk?.totalGb, activeDisk?.usedGb])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-[10px]">
-      <div className="flex flex-wrap items-center justify-between gap-[8px]">
+    <div className="flex min-h-0 flex-1 flex-col gap-[8px]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-[6px]">
         <div className="text-[11px] font-medium text-white/50">
-          {activeDisk ? `${activeDisk.drive} · ${activeDisk.freeGb} GB free of ${activeDisk.totalGb} GB` : 'Disk Breakdown'}
+          {activeDisk ? `${activeDisk.drive} · ${activeDisk.freeGb} GB free / ${activeDisk.totalGb} GB` : 'Storage'}
         </div>
 
         <div className="flex items-center gap-[6px]">
@@ -161,7 +201,7 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
                   type="button"
                   onClick={() => setSelectedDrive(d.drive)}
                   className={cn(
-                    'rounded-[7px] px-[7px] py-[4px] font-mono text-[11px] font-bold transition-colors',
+                    'rounded-[7px] px-[7px] py-[3px] font-mono text-[11px] font-bold transition-colors',
                     d.drive === activeDisk?.drive ? 'bg-[#1f222d] text-white' : 'text-white/45 hover:text-white/80',
                   )}
                 >
@@ -172,7 +212,7 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
           )}
 
           {/* 3-Style Storage UI Switcher */}
-          <div className="flex items-center rounded-[11px] bg-white/[0.045] p-[3px]">
+          <div className="flex items-center rounded-[10px] bg-white/[0.045] p-[3px]">
             {(
               [
                 { id: 'tiles', label: 'Tiles' },
@@ -185,7 +225,7 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
                 type="button"
                 onClick={() => changeView(opt.id)}
                 className={cn(
-                  'rounded-[8px] px-[10px] py-[4px] text-[11px] font-bold transition-colors',
+                  'rounded-[7px] px-[9px] py-[3px] text-[11px] font-bold transition-colors',
                   view === opt.id ? 'bg-[#37cfa5] text-[#071c18]' : 'text-white/55 hover:text-white/90',
                 )}
               >
@@ -196,16 +236,28 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {view === 'ring' ? (
-          <iframe
-            title="Storage Ring"
-            srcDoc={STORAGE_RING_HTML}
-            className="size-full flex-1 rounded-[12px] border-0 bg-transparent"
-          />
-        ) : (
-          <div ref={hostRef} className="tc-noscroll max-h-full w-full overflow-y-auto" />
-        )}
+      {/* Proportionally scaled viewport box so Tiles / Columns / Ring always fit cleanly */}
+      <div ref={containerRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        <div
+          style={{
+            width: DESIGN_W,
+            height: fit.designH,
+            transform: `scale(${fit.scale})`,
+            transformOrigin: 'center center',
+            flexShrink: 0,
+          }}
+        >
+          {view === 'ring' ? (
+            <iframe
+              title="Storage Ring"
+              srcDoc={STORAGE_RING_HTML}
+              style={{ width: DESIGN_W, height: DESIGN_H_MAP.ring }}
+              className="rounded-[14px] border-0 bg-transparent"
+            />
+          ) : (
+            <div ref={hostRef} style={{ width: DESIGN_W }} />
+          )}
+        </div>
       </div>
     </div>
   )
