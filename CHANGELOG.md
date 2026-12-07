@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.9] — 2026-12-07
+
+### Changed
+- **Balanced 4-Block System Monitor Layout** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Redesigned **System Monitor** into a clean 2×2 grid of 4 equal blocks: **CPU**, **RAM**, **GPU** (with live sparklines and telemetry), and **Storage** (with **Tiles**, **Columns**, and **Ring** seamlessly integrated into Block 4).
+
+---
+
 ## [1.6.8] — 2026-12-07
 
 ### Fixed
