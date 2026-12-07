@@ -9,6 +9,17 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.7.1] — 2026-12-07
+
+### Fixed & Improved
+- **Real Backend Wiring in Control Centre** ([control-centre.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/control-centre.tsx)):
+  - Replaced hardcoded placeholder toggles (`Wi-Fi Home 5G`, `Bluetooth WH-1000XM5`, `Game mode`) with real Windows/OBS controls: **Switch Audio Output** (`/api/audio-outputs/switch`), **Mute PC** (`/api/mixer/set`), **Go Live / Record** (`/api/obs`), **Ambient Display**, and **Lock / Sleep PC** (`/api/power`).
+  - Wired the Settings master volume slider directly to `/api/mixer/set`.
+- **Fast `/api/news` Caching & Timeout** ([server/lib/feeds.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/feeds.mjs)):
+  - Added 2.5s per-feed timeout and 120s stale-while-revalidate caching so `/api/news` responds promptly instead of timing out on slow feeds.
+
+---
+
 ## [1.7.0] — 2026-12-07
 
 ### Changed & Improved

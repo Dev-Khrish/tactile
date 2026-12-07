@@ -2,12 +2,12 @@
 
 import { Fragment, useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
-  Bluetooth,
-  Gamepad2,
+  CircleDot,
   GripVertical,
   Headphones,
   House,
   LayoutGrid,
+  Lock,
   Maximize2,
   Minimize2,
   Settings2,
@@ -17,13 +17,14 @@ import {
   Pencil,
   Play,
   Plus,
+  Power,
   Radio,
   RotateCcw,
   SkipBack,
   SkipForward,
   Timer,
   Volume2,
-  Wifi,
+  VolumeX,
   X,
 } from 'lucide-react'
 import { DEFAULT_PAGES, LAYOUTS, PAGE_TEMPLATES, slotLabel, useDevice, useMusic, type LayoutId, type WidgetId } from './store'
@@ -187,9 +188,10 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
     d.set({ columnWeights: weights })
   }
   const volTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const setVol = (e: PointerEvent<HTMLDivElement>) => {
-    const r = volRef.current!.getBoundingClientRect()
-    const v = Math.round(Math.min(100, Math.max(0, (1 - (e.clientY - r.top) / r.height) * 100)))
+  const [pcMuted, setPcMuted] = useState(false)
+  const [activeAudioName, setActiveAudioName] = useState<string>('')
+
+  const pushMasterVolume = (v: number) => {
     d.set({ masterVolume: v })
     if (volTimerRef.current) clearTimeout(volTimerRef.current)
     volTimerRef.current = setTimeout(() => {
@@ -200,6 +202,58 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         body: JSON.stringify({ target: 'master', volume: v }),
       }).catch(() => {})
     }, 35)
+  }
+
+  const setVol = (e: PointerEvent<HTMLDivElement>) => {
+    const r = volRef.current!.getBoundingClientRect()
+    const v = Math.round(Math.min(100, Math.max(0, (1 - (e.clientY - r.top) / r.height) * 100)))
+    pushMasterVolume(v)
+  }
+
+  const cycleAudioOutput = async () => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/audio-outputs/switch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'next' }),
+      })
+      const data = await res.json()
+      if (data?.active || data?.name) setActiveAudioName(String(data.active || data.name))
+    } catch {}
+  }
+
+  const toggleMasterMute = async () => {
+    const nextMuted = !pcMuted
+    setPcMuted(nextMuted)
+    try {
+      await fetch(`${getApiBase()}/api/mixer/set`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'master', muted: nextMuted }),
+      })
+    } catch {}
+  }
+
+  const triggerObs = async (action: 'toggleStream' | 'toggleRecord') => {
+    if (action === 'toggleStream') d.set({ live: !d.live })
+    if (action === 'toggleRecord') d.set({ recording: !d.recording })
+    try {
+      await fetch(`${getApiBase()}/api/obs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      })
+    } catch {}
+  }
+
+  const triggerPower = async (mode: 'lock' | 'sleep') => {
+    try {
+      await fetch(`${getApiBase()}/api/power`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      })
+    } catch {}
   }
 
   const updateGalleryScroll = () => {
@@ -871,13 +925,13 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
               <div className="flex gap-[14px] @max-[1200px]:flex-wrap @max-[1200px]:gap-[8px]">
                 {toggle('Night light', null, Moon, d.nightLight, () => d.set({ nightLight: !d.nightLight }))}
-                {toggle('Bluetooth', 'WH-1000XM5', Bluetooth, d.bluetooth, () => d.set({ bluetooth: !d.bluetooth }))}
-                {toggle('Wi-Fi', 'Home 5G', Wifi, d.wifi, () => d.set({ wifi: !d.wifi }))}
-                {toggle('WH-1000XM5', null, Headphones, d.headset, () => d.set({ headset: !d.headset }))}
+                {toggle('Switch Audio', activeAudioName || 'Next device', Headphones, false, () => void cycleAudioOutput())}
+                {toggle(pcMuted ? 'Unmute PC' : 'Mute PC', null, pcMuted ? VolumeX : Volume2, pcMuted, () => void toggleMasterMute(), '#f2b53a')}
+                {toggle('Ambient', null, MonitorOff, d.displayMode, () => d.toggleDisplayMode())}
               </div>
               <div className="-mt-[8px] flex gap-[14px] @max-[1200px]:mt-0 @max-[1200px]:flex-wrap @max-[1200px]:gap-[8px]">
-                {toggle('Go live', null, Radio, d.live, () => d.set({ live: !d.live }), '#f0504f')}
-                {toggle('Game mode', null, Gamepad2, d.gameMode, () => d.set({ gameMode: !d.gameMode }))}
+                {toggle('Go live', null, Radio, d.live, () => void triggerObs('toggleStream'), '#f0504f')}
+                {toggle('Record', null, CircleDot, d.recording, () => void triggerObs('toggleRecord'), '#f0504f')}
                 <button
                   type="button"
                   onClick={() => {
@@ -938,18 +992,18 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             <button type="button" onClick={() => d.set({ wallpaper: d.wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Wallpaper <span className="rounded-full bg-white/10 px-[10px] py-[5px] text-[11px] capitalize text-white/75">{d.wallpaper}</span></button>
           </div>
           <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Wifi className="size-[20px] text-[#46d4bb]" /> Connectivity</div>
-            <p className="mt-[8px] text-[13px] text-white/40">Manage connected devices and network</p>
-            <button type="button" aria-pressed={d.wifi} onClick={() => d.set({ wifi: !d.wifi })} className="mt-[24px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Wi-Fi <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.wifi ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.wifi ? 'Home 5G' : 'Off'}</span></button>
-            <button type="button" aria-pressed={d.bluetooth} onClick={() => d.set({ bluetooth: !d.bluetooth })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Bluetooth <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.bluetooth ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.bluetooth ? 'Connected' : 'Off'}</span></button>
-            <button type="button" aria-pressed={d.headset} onClick={() => d.set({ headset: !d.headset })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">WH-1000XM5 <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.headset ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.headset ? 'Connected' : 'Disconnected'}</span></button>
+            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Power className="size-[20px] text-[#46d4bb]" /> PC Actions</div>
+            <p className="mt-[8px] text-[13px] text-white/40">Real Windows audio output &amp; power controls</p>
+            <button type="button" onClick={() => void cycleAudioOutput()} className="mt-[24px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Switch Audio Output</span> <span className="max-w-[120px] truncate rounded-full bg-white/10 px-[10px] py-[5px] text-[11px] text-white/75">{activeAudioName || 'Next'}</span></button>
+            <button type="button" onClick={() => void triggerPower('lock')} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Lock Windows PC</span> <Lock className="size-[15px] text-white/55" /></button>
+            <button type="button" onClick={() => void triggerPower('sleep')} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Sleep PC</span> <Moon className="size-[15px] text-white/55" /></button>
           </div>
           <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
             <div className="flex items-center gap-[12px] text-[19px] font-bold"><Volume2 className="size-[20px] text-[#46d4bb]" /> Sound &amp; region</div>
             <p className="mt-[8px] text-[13px] text-white/40">Volume, weather place, timezone &amp; crypto currency</p>
             <label htmlFor="settings-volume" className="mt-[18px] flex items-center justify-between text-[14px]">Master volume <span className="text-white/45">{d.masterVolume}%</span></label>
-            <input id="settings-volume" type="range" min="0" max="100" value={d.masterVolume} onChange={(event) => d.set({ masterVolume: Number(event.target.value) })} className="mt-[10px] w-full accent-[#46d4bb]" />
-            <button type="button" aria-pressed={d.gameMode} onClick={() => d.set({ gameMode: !d.gameMode })} className="mt-[12px] flex w-full items-center justify-between rounded-[14px] bg-white/[0.05] px-[14px] py-[11px] text-left text-[14px]">Game mode <span className={cn('rounded-full px-[10px] py-[4px] text-[11px]', d.gameMode ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.gameMode ? 'On' : 'Off'}</span></button>
+            <input id="settings-volume" type="range" min="0" max="100" value={d.masterVolume} onChange={(event) => pushMasterVolume(Number(event.target.value))} className="mt-[10px] w-full accent-[#46d4bb]" />
+            <button type="button" aria-pressed={pcMuted} onClick={() => void toggleMasterMute()} className="mt-[12px] flex w-full items-center justify-between rounded-[14px] bg-white/[0.05] px-[14px] py-[11px] text-left text-[14px]">Mute Master Audio <span className={cn('rounded-full px-[10px] py-[4px] text-[11px]', pcMuted ? 'bg-[#f2b53a] text-[#1c1304]' : 'bg-white/10 text-white/55')}>{pcMuted ? 'Muted' : 'Active'}</span></button>
             <div className="mt-[12px] grid grid-cols-2 gap-[8px]">
               <div>
                 <label htmlFor="settings-location" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Weather place</label>

@@ -592,14 +592,17 @@ function decodeEntities(s = '') {
     .trim()
 }
 
+let newsRefreshing = null
+
 export async function getNewsState(force = false) {
-  if (!force && newsCache.data && Date.now() - newsCache.ts < 10_000) {
+  const age = Date.now() - newsCache.ts
+  if (!force && newsCache.data && age < 120_000) {
     return newsCache.data
   }
 
   const parseFeed = async (feed) => {
     try {
-      const r = await fetch(feed.url, { headers: { 'User-Agent': 'TACTILE-News/2.0' }, signal: AbortSignal.timeout(5500) })
+      const r = await fetch(feed.url, { headers: { 'User-Agent': 'TACTILE-News/2.0' }, signal: AbortSignal.timeout(2500) })
       if (!r.ok) return []
       const xml = await r.text()
       const items = []
@@ -629,20 +632,32 @@ export async function getNewsState(force = false) {
     }
   }
 
-  const results = await Promise.all(NEWS_FEEDS.map(parseFeed))
-  const seen = new Set()
-  const stories = []
-  for (const item of results.flat().sort((a, b) => b.publishedAt - a.publishedAt)) {
-    const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 48)
-    if (!key || seen.has(key)) continue
-    seen.add(key)
-    stories.push(item)
-    if (stories.length >= 100) break
+  const runFetch = async () => {
+    const results = await Promise.all(NEWS_FEEDS.map(parseFeed))
+    const seen = new Set()
+    const stories = []
+    for (const item of results.flat().sort((a, b) => b.publishedAt - a.publishedAt)) {
+      const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 48)
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      stories.push(item)
+      if (stories.length >= 100) break
+    }
+    const payload = { stories, updatedAt: Date.now() }
+    if (stories.length > 0) newsCache = { ts: Date.now(), data: payload }
+    return payload
   }
 
-  const payload = { stories, updatedAt: Date.now() }
-  if (stories.length > 0) newsCache = { ts: Date.now(), data: payload }
-  return payload
+  if (!force && newsCache.data) {
+    if (!newsRefreshing) {
+      newsRefreshing = runFetch().finally(() => {
+        newsRefreshing = null
+      })
+    }
+    return newsCache.data
+  }
+
+  return runFetch()
 }
 
 export async function renderNewsEmbedHtml(targetUrl) {
