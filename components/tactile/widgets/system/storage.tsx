@@ -28,9 +28,9 @@ const BASE_WEIGHTS = [
 
 const DESIGN_W = 620
 const DESIGN_H_MAP: Record<StorageView, number> = {
-  tiles: 418,
-  columns: 422,
-  ring: 390,
+  tiles: 330,
+  columns: 334,
+  ring: 365,
 }
 
 export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
@@ -237,13 +237,13 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
       </div>
 
       {/* Proportionally scaled viewport box so Tiles / Columns / Ring always fit cleanly */}
-      <div ref={containerRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      <div ref={containerRef} className="relative flex min-h-0 flex-1 items-start justify-center overflow-hidden pt-[2px]">
         <div
           style={{
             width: DESIGN_W,
             height: fit.designH,
             transform: `scale(${fit.scale})`,
-            transformOrigin: 'center center',
+            transformOrigin: 'top center',
             flexShrink: 0,
           }}
         >

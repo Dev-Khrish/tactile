@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.8] — 2026-12-07
+
+### Fixed
+- **Visual Verification Polish** ([storage.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage.tsx), [storage-engines.ts](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage-engines.ts)):
+  - Increased Ring viewport frame height (`325px` -> `365px`) so the Ring footer row and **Clear caches** button are completely unclipped.
+  - Top-anchored (`items-start`, `origin: top center`) the Storage canvas directly below the drive bar to eliminate vertical dead space.
+  - Fixed anchor-based script slicing for `StorageTiles` / `StorageColumns` so there are zero JS syntax errors and zero nested outer cards.
+
+---
+
 ## [1.6.7] — 2026-12-07
 
 ### Fixed

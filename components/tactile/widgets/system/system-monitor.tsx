@@ -159,8 +159,8 @@ export function SystemMonitorWidget() {
         )}
       </div>
 
-      {/* Dynamic Storage Section filling remaining card height cleanly */}
-      <div className="mt-[10px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-white/[0.07] bg-white/[0.02] p-[10px]">
+      {/* Seamless Storage Section filling remaining card height cleanly without nested card */}
+      <div className="mt-[10px] flex min-h-0 flex-1 flex-col overflow-hidden border-t border-white/[0.08] pt-[10px]">
         <StoragePanel disks={disks} />
       </div>
     </Widget>
