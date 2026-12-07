@@ -1,15 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { HardDrive } from 'lucide-react'
-import { getApiCandidates } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { Widget } from '../../ui'
 import { STORAGE_RING_HTML, registerStorageElements } from './storage-engines'
 
-type StorageView = 'tiles' | 'columns' | 'ring'
+export type StorageView = 'tiles' | 'columns' | 'ring'
 
-type DiskInfo = {
+export type DiskInfo = {
   drive: string
   totalGb: number
   usedGb: number
@@ -29,11 +26,17 @@ const BASE_WEIGHTS = [
   { name: 'Music', share: 0.03, colour: '#e5cb58', recoverable: 0.2, note: 'Audio tracks and libraries', path: '~\\Music' },
 ]
 
-export function StorageWidget() {
+export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
   const [view, setView] = useState<StorageView>('tiles')
-  const [disks, setDisks] = useState<DiskInfo[]>([])
   const [selectedDrive, setSelectedDrive] = useState<string>('')
   const hostRef = useRef<HTMLDivElement | null>(null)
+  const elRef = useRef<
+    (HTMLElement & {
+      settings: Record<string, unknown>
+      categories: Array<Record<string, unknown>>
+    }) | null
+  >(null)
+  const appliedDriveRef = useRef<string>('')
 
   useEffect(() => {
     try {
@@ -42,6 +45,12 @@ export function StorageWidget() {
     } catch {}
   }, [])
 
+  useEffect(() => {
+    if (!selectedDrive && disks.length > 0) {
+      setSelectedDrive(disks[0].drive)
+    }
+  }, [disks, selectedDrive])
+
   const changeView = (next: StorageView) => {
     setView(next)
     try {
@@ -49,34 +58,14 @@ export function StorageWidget() {
     } catch {}
   }
 
-  useEffect(() => {
-    let closed = false
-    const load = async () => {
-      for (const base of getApiCandidates()) {
-        try {
-          const res = await fetch(`${base}/api/system`, { cache: 'no-store', signal: AbortSignal.timeout(3500) })
-          if (!res.ok) continue
-          const data = await res.json()
-          if (!closed && Array.isArray(data?.disks) && data.disks.length > 0) {
-            setDisks(data.disks)
-            setSelectedDrive((prev) => prev || data.disks[0].drive)
-          }
-          return
-        } catch {}
-      }
-    }
-    void load()
-    const id = setInterval(() => void load(), 15000)
-    return () => {
-      closed = true
-      clearInterval(id)
-    }
-  }, [])
-
   const activeDisk = disks.find((d) => d.drive === selectedDrive) || disks[0]
 
+  // Create custom element ONLY when switching between Tiles and Columns so animations never reset mid-flight
   useEffect(() => {
-    if (view === 'ring') return
+    if (view === 'ring') {
+      elRef.current = null
+      return
+    }
     const host = hostRef.current
     if (!host) return
     registerStorageElements()
@@ -86,10 +75,11 @@ export function StorageWidget() {
       settings: Record<string, unknown>
       categories: Array<Record<string, unknown>>
     }
+    // Use valid 6-digit #RRGGBB hex colours (StorageTiles colour() parses hex slices!)
     el.settings = {
       theme: 'dark',
-      cardDark: '#141417',
-      outlineDark: 'rgba(255,255,255,0.08)',
+      cardDark: '#181a1c',
+      outlineDark: '#26292e',
       capacity: activeDisk ? Math.max(10, Math.round(activeDisk.totalGb)) : 512,
     }
     if (activeDisk && activeDisk.usedGb > 0) {
@@ -106,25 +96,45 @@ export function StorageWidget() {
         }
       })
     }
+    appliedDriveRef.current = activeDisk?.drive || ''
+    elRef.current = el
     host.replaceChildren(el)
     return () => {
       host.replaceChildren()
+      elRef.current = null
     }
-  }, [view, activeDisk?.drive, activeDisk?.totalGb, activeDisk?.usedGb])
+  }, [view])
+
+  // Update categories/capacity in place if user switches drive or initial disk data arrives
+  useEffect(() => {
+    const el = elRef.current
+    if (!el || !activeDisk) return
+    if (appliedDriveRef.current === activeDisk.drive) return
+    appliedDriveRef.current = activeDisk.drive
+    el.settings = {
+      capacity: Math.max(10, Math.round(activeDisk.totalGb)),
+    }
+    if (activeDisk.usedGb > 0) {
+      el.categories = BASE_WEIGHTS.map((w) => {
+        const val = Math.max(0.5, Math.round(activeDisk.usedGb * w.share * 10) / 10)
+        return {
+          name: w.name,
+          value: val,
+          colour: w.colour,
+          recoverable: Math.round(val * w.recoverable * 10) / 10,
+          kept: w.recoverable === 0 ? val : 0,
+          note: w.note,
+          path: w.path,
+        }
+      })
+    }
+  }, [activeDisk?.drive, activeDisk?.totalGb, activeDisk?.usedGb])
 
   return (
-    <Widget className="flex flex-col px-[18px] pb-[16px] pt-[16px]">
+    <div className="flex min-h-0 flex-1 flex-col gap-[10px]">
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
-        <div className="flex items-center gap-[8px]">
-          <div className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#37cfa5]">
-            <HardDrive className="size-[17px]" />
-          </div>
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/40">
-              {activeDisk ? `${activeDisk.drive} · ${activeDisk.freeGb} GB free` : 'Disk Breakdown'}
-            </div>
-            <div className="text-[16px] font-bold leading-tight text-white">Storage</div>
-          </div>
+        <div className="text-[11px] font-medium text-white/50">
+          {activeDisk ? `${activeDisk.drive} · ${activeDisk.freeGb} GB free of ${activeDisk.totalGb} GB` : 'Disk Breakdown'}
         </div>
 
         <div className="flex items-center gap-[6px]">
@@ -171,17 +181,17 @@ export function StorageWidget() {
         </div>
       </div>
 
-      <div className="tc-noscroll mt-[12px] min-h-0 flex-1 overflow-y-auto">
+      <div className="tc-noscroll min-h-0 flex-1 overflow-y-auto">
         {view === 'ring' ? (
           <iframe
             title="Storage Ring"
             srcDoc={STORAGE_RING_HTML}
-            className="h-full min-h-[340px] w-full rounded-[14px] border-0 bg-transparent"
+            className="h-full min-h-[380px] w-full rounded-[14px] border-0 bg-transparent"
           />
         ) : (
           <div ref={hostRef} className="w-full" />
         )}
       </div>
-    </Widget>
+    </div>
   )
 }

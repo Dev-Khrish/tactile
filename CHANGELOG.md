@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.4] — 2026-12-07
+
+### Fixed & Changed
+- **Storage Inside System Monitor & Exact Canvas Colors** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx), [storage.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage.tsx), [registry.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/registry.tsx)):
+  - Moved the 3-style **Storage** panel (**Tiles**, **Columns**, **Ring**) into the **System Monitor** widget (`Overview` | `Storage` tabs) and removed the separate `storage` widget entry.
+  - Fixed the `outlineDark` invalid `rgba(...)` color string (replaced with valid `#26292e` hex for `colour()`) and stopped recreating the `<storage-tiles>` / `<storage-columns>` custom element on poll ticks so the exact `storage-components.html` animations run cleanly uninterrupted.
+
+---
+
 ## [1.6.3] — 2026-12-07
 
 ### Fixed
