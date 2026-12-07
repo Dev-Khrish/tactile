@@ -490,6 +490,16 @@ body {
   touch-action: pan-x;
 }
 
+button,
+[role='button'] {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+button:not(:disabled):active,
+[role='button']:not([aria-disabled='true']):active {
+  transform: scale(0.965);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

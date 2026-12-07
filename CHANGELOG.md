@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.7.0] — 2026-12-07
+
+### Changed & Improved
+- **Native 4-Card System Monitor (`CPU`, `RAM`, `GPU`, `Disks`)** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Replaced the external `storage-components.html` canvas inside System Monitor with clean native TACTILE **Disks** progress bars matching the **CPU**, **RAM**, and **GPU** cards, adapting automatically between 1-col, 2×2, and 4-col layouts via `@container` queries.
+- **Global Tactile Widget & Button Micro-Animations** ([ui.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/ui.tsx), [globals.css](file:///C:/Users/Khrish/Downloads/Deck/app/globals.css)):
+  - Added smooth `tc-widget-enter` entrance and subtle border-hover glow on all widgets, plus tactile spring press (`scale(0.965)`) transitions across buttons and interactive controls.
+
+---
+
 ## [1.6.9] — 2026-12-07
 
 ### Changed
