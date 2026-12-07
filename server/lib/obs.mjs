@@ -482,6 +482,10 @@ export async function runObsAction({ action, value = '', sceneName = '', sceneIt
   if (liveReq) {
     const res = await exec(liveReq)
     if (action !== 'volume') scheduleRefresh(220)
+    if (action === 'stream' || action === 'record') {
+      scheduleRefresh(1100)
+      scheduleRefresh(2600)
+    }
     return res
   }
   return withObsSocket({ port, password }, exec)

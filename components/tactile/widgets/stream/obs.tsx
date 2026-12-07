@@ -81,6 +81,8 @@ export function ObsWidget() {
   const [elapsed, setElapsed] = useState(0)
   const [recElapsed, setRecElapsed] = useState(0)
   const [clipped, setClipped] = useState(false)
+  const [streamBusy, setStreamBusy] = useState<'starting' | 'stopping' | null>(null)
+  const [recBusy, setRecBusy] = useState<'starting' | 'stopping' | null>(null)
 
   // Source drag-and-drop state (pointer-based from anywhere on the row)
   const [dragSourceIdx, setDragSourceIdx] = useState<number | null>(null)
@@ -170,8 +172,14 @@ export function ObsWidget() {
         setElapsed(Math.floor(data.durationMs / 1000))
       }
       if (data.currentScene && now >= locksRef.current.sceneUntil) set({ obsScene: data.currentScene })
-      if (typeof data.live === 'boolean' && now >= locksRef.current.streamUntil) set({ live: data.live })
-      if (typeof data.recording === 'boolean' && now >= locksRef.current.recUntil) set({ recording: data.recording })
+      if (typeof data.live === 'boolean' && now >= locksRef.current.streamUntil) {
+        set({ live: data.live })
+        setStreamBusy(null)
+      }
+      if (typeof data.recording === 'boolean' && now >= locksRef.current.recUntil) {
+        set({ recording: data.recording })
+        setRecBusy(null)
+      }
     }
 
     let es: EventSource | null = null
@@ -508,8 +516,11 @@ export function ObsWidget() {
       <div className="mt-[10px] grid shrink-0 grid-cols-4 gap-[7px] @max-[380px]:grid-cols-2">
         <Pressable
           onPress={() => {
-            locksRef.current.streamUntil = Date.now() + 1200
-            const nextLive = !live
+            if (streamBusy) return
+            const prevLive = live
+            const nextLive = !prevLive
+            locksRef.current.streamUntil = Date.now() + 5000
+            setStreamBusy(nextLive ? 'starting' : 'stopping')
             set({ live: nextLive })
             if (obsConnected) {
               void postApiJson('/api/obs', {
@@ -518,44 +529,70 @@ export function ObsWidget() {
                 port: obsPort ?? 0,
                 password: obsPassword ?? '',
               }).then((res) => {
-                if (res && res.ok === false && res.error) {
-                  pushDeckNotification({ title: 'OBS Stream Error', body: String(res.error), tone: 'alert' })
+                if (res && res.ok === false) {
+                  locksRef.current.streamUntil = 0
+                  set({ live: prevLive })
+                  if (res.error) {
+                    pushDeckNotification({ title: 'OBS Stream Error', body: String(res.error), tone: 'alert' })
+                  }
                 }
+              }).finally(() => {
+                setTimeout(() => setStreamBusy(null), 1500)
               })
+            } else {
+              setTimeout(() => setStreamBusy(null), 500)
             }
           }}
           label="Toggle Go Live"
           className={cn(
             'flex h-[40px] items-center justify-center gap-[6px] rounded-[12px] bg-[#161820] px-[8px] text-[12px] font-bold text-white',
             live && 'bg-[#f04545] text-white',
+            streamBusy && 'pointer-events-none opacity-70',
           )}
         >
           <Radio className={cn('size-[13px] shrink-0', live ? 'text-white' : 'text-[#f04545]')} />
-          <span className="truncate">{live ? fmtClock(elapsed) : 'Go live'}</span>
+          <span className="truncate">
+            {streamBusy === 'stopping' ? 'Stopping…' : streamBusy === 'starting' ? 'Starting…' : live ? fmtClock(elapsed) : 'Go live'}
+          </span>
         </Pressable>
 
         <Pressable
           onPress={() => {
-            locksRef.current.recUntil = Date.now() + 1200
-            const nextRec = !recording
+            if (recBusy) return
+            const prevRec = recording
+            const nextRec = !prevRec
+            locksRef.current.recUntil = Date.now() + 5000
+            setRecBusy(nextRec ? 'starting' : 'stopping')
             set({ recording: nextRec })
             if (obsConnected) {
-              void postApi('/api/obs', {
+              void postApiJson('/api/obs', {
                 action: 'record',
                 value: nextRec ? 'start' : 'stop',
                 port: obsPort ?? 0,
                 password: obsPassword ?? '',
+              }).then((res) => {
+                if (res && res.ok === false) {
+                  locksRef.current.recUntil = 0
+                  set({ recording: prevRec })
+                }
+              }).finally(() => {
+                setTimeout(() => setRecBusy(null), 1500)
               })
+            } else {
+              setTimeout(() => setRecBusy(null), 500)
             }
           }}
           label="Toggle Record"
           className={cn(
             'flex h-[40px] items-center justify-center gap-[6px] rounded-[12px] bg-[#161820] px-[8px] text-[12px] font-bold text-white',
             recording && 'shadow-[inset_0_0_0_2px_#f04545]',
+            recBusy && 'pointer-events-none opacity-70',
           )}
         >
           <Circle className={cn('size-[11px] shrink-0 fill-current', recording ? 'text-[#f04545]' : 'text-white/55')} />
-          <span className="truncate">{recording ? fmtClock(recElapsed) : 'Rec'}</span>
+          <span className="truncate">
+            {recBusy === 'stopping' ? 'Stopping…' : recBusy === 'starting' ? 'Starting…' : recording ? fmtClock(recElapsed) : 'Rec'}
+          </span>
         </Pressable>
 
         <Pressable

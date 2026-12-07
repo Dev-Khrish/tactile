@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
-  CircleDot,
   GripVertical,
   Headphones,
   House,
@@ -230,18 +229,6 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target: 'master', muted: nextMuted }),
-      })
-    } catch {}
-  }
-
-  const triggerObs = async (action: 'toggleStream' | 'toggleRecord') => {
-    if (action === 'toggleStream') d.set({ live: !d.live })
-    if (action === 'toggleRecord') d.set({ recording: !d.recording })
-    try {
-      await fetch(`${getApiBase()}/api/obs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
       })
     } catch {}
   }
@@ -930,8 +917,6 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 {toggle('Ambient', null, MonitorOff, d.displayMode, () => d.toggleDisplayMode())}
               </div>
               <div className="-mt-[8px] flex gap-[14px] @max-[1200px]:mt-0 @max-[1200px]:flex-wrap @max-[1200px]:gap-[8px]">
-                {toggle('Go live', null, Radio, d.live, () => void triggerObs('toggleStream'), '#f0504f')}
-                {toggle('Record', null, CircleDot, d.recording, () => void triggerObs('toggleRecord'), '#f0504f')}
                 <button
                   type="button"
                   onClick={() => {

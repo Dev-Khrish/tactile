@@ -9,6 +9,17 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.7.2] — 2026-12-07
+
+### Fixed
+- **OBS Go Live & Record State Lock** ([obs.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/stream/obs.tsx), [obs.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/obs.mjs)):
+  - Added explicit `Starting…` / `Stopping…` in-flight lock + 5-second SSE overwrite protection and double-tap prevention so OBS's encoder flush delay never flips the button back to `Live` or accidentally restarts streaming/recording.
+  - Scheduled follow-up OBS state refreshes (`1.1s` and `2.6s`) after stream/record actions.
+- **Control Centre Quick Toggles** ([control-centre.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/control-centre.tsx)):
+  - Removed the `Go live` and `Record` buttons from Control Centre.
+
+---
+
 ## [1.7.1] — 2026-12-07
 
 ### Fixed & Improved
