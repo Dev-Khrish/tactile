@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.6.6] — 2026-12-07
+
+### Changed
+- **Single-Screen Dynamic System Monitor** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx), [storage.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/storage.tsx)):
+  - Removed the redundant Drives bar list since the Storage visualizer already covers drives.
+  - Compacted CPU / RAM / GPU into a single responsive top row and sized the Storage container (`min-h-0 flex-1`) dynamically so the entire widget fits on one screen across resolutions without overflowing.
+
+---
+
 ## [1.6.5] — 2026-12-07
 
 ### Improved & Fixed

@@ -196,15 +196,15 @@ export function StoragePanel({ disks }: { disks: DiskInfo[] }) {
         </div>
       </div>
 
-      <div className="tc-noscroll min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {view === 'ring' ? (
           <iframe
             title="Storage Ring"
             srcDoc={STORAGE_RING_HTML}
-            className="h-full min-h-[380px] w-full rounded-[14px] border-0 bg-transparent"
+            className="size-full flex-1 rounded-[12px] border-0 bg-transparent"
           />
         ) : (
-          <div ref={hostRef} className="w-full" />
+          <div ref={hostRef} className="tc-noscroll max-h-full w-full overflow-y-auto" />
         )}
       </div>
     </div>
