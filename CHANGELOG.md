@@ -9,6 +9,13 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.2] — 2026-12-08
+### Performance (Agents / Waypoints Tablet Fix)
+- **Removed Mask/Drop-Shadow/Blend Shader Bottlenecks (`waypoints-card.tsx`)**:
+  - Replaced `conic-gradient` + `mask: radial-gradient` on the active orbiting step ring (`wp-orbit`) with a pure GPU border-arc rotation.
+  - Replaced infinite `box-shadow` spread animation on active child nodes (`wp-child-pulse`) with a GPU `transform: scale` + `opacity` pseudo-element ring.
+  - Removed SVG `filter: drop-shadow` on `.trail-head`, `mix-blend-mode: screen` readbacks on `.wp-sweep`/`.wp-flash`, and `filter: blur(4px)` on `.wp-sweep` rays.
+
 ## [1.13.1] — 2026-12-08
 ### Performance
 - **Compositor-Only Pill & Pico Glows (`globals.css`)**: Replaced Dynamic Island `max-width`/`padding` layout animations (`tc-pill-stretch`/`tc-pill-shrink`) with `scaleX` + `opacity`, removed per-frame `box-shadow` repaints from `tc-pico-single`/`tc-pico-double`/`tc-pico-hold-pulse`, and promoted `tc-shimmer-bar::after`, `tc-flow-up`, `tc-flow-down`, `tc-page-next`, and `tc-page-prev` with `will-change`.
