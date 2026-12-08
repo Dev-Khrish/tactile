@@ -64,10 +64,11 @@ export function GitPulseWidget() {
   const [data, setData] = useState<GitPulsePayload | null>(null)
   const [repos, setRepos] = useState<DiscoveredRepo[]>([])
   const [loading, setLoading] = useState(true)
-  const [busyAction, setBusyAction] = useState<'fetch' | 'pull' | 'push' | null>(null)
+  const [busyAction, setBusyAction] = useState<'fetch' | 'pull' | 'push' | 'commit' | 'commit_push' | null>(null)
   const [banner, setBanner] = useState<{ text: string; ok: boolean } | null>(null)
   const [editingPath, setEditingPath] = useState(false)
   const [draftPath, setDraftPath] = useState(repoPath)
+  const [commitMsg, setCommitMsg] = useState('')
   const [mobileTab, setMobileTab] = useState<'commits' | 'changes'>('commits')
   const bannerTimerRef = useRef<number | null>(null)
   const apiBaseRef = useRef<string | null>(null)
@@ -128,7 +129,7 @@ export function GitPulseWidget() {
     }, 5000)
   }
 
-  const runAction = async (action: 'fetch' | 'pull' | 'push') => {
+  const runAction = async (action: 'fetch' | 'pull' | 'push' | 'commit' | 'commit_push') => {
     setBusyAction(action)
     setBanner(null)
     const bases = apiBaseRef.current !== null ? [apiBaseRef.current] : getApiCandidates()
@@ -138,7 +139,11 @@ export function GitPulseWidget() {
         const res = await fetch(`${base}/api/git/action`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, path: repoPath }),
+          body: JSON.stringify({
+            action,
+            path: repoPath,
+            ...(action === 'commit' || action === 'commit_push' ? { message: commitMsg } : {}),
+          }),
         })
         if (!res.ok) {
           showBanner(`Request failed (${res.status})`, false)
@@ -153,6 +158,9 @@ export function GitPulseWidget() {
           showBanner(json.actionMessage, json.actionOk !== false)
         } else if (json.error) {
           showBanner(json.error, false)
+        }
+        if ((action === 'commit' || action === 'commit_push') && json.actionOk !== false) {
+          setCommitMsg('')
         }
         break
       } catch (err) {
@@ -373,6 +381,36 @@ export function GitPulseWidget() {
             </button>
           </div>
         </div>
+
+        {/* Quick Commit & Push Bar (shown when working tree has uncommitted changes) */}
+        {dirtyCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0 mb-3 px-3 py-2.5 rounded-xl bg-[#f59e0b]/[0.08] border border-[#f59e0b]/25">
+            <input
+              value={commitMsg}
+              onChange={(e) => setCommitMsg(e.target.value)}
+              placeholder="Commit message (e.g. update config)…"
+              className="flex-1 min-w-[160px] h-9 px-3 rounded-lg bg-black/35 border border-white/[0.1] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#f97316]/60"
+            />
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void runAction('commit')}
+                disabled={busyAction !== null}
+                className="h-9 px-3 rounded-lg bg-white/[0.1] hover:bg-white/[0.18] text-[12px] font-semibold text-white transition-colors disabled:opacity-40"
+              >
+                {busyAction === 'commit' ? 'Committing…' : 'Commit'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void runAction('commit_push')}
+                disabled={busyAction !== null}
+                className="h-9 px-3 rounded-lg bg-[#3fd07a] text-black text-[12px] font-semibold hover:brightness-110 transition disabled:opacity-40"
+              >
+                {busyAction === 'commit_push' ? 'Pushing…' : 'Commit & Push'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Container-Responsive Segmented Tabs (hidden when container >= 560px) */}
         <div className="grid grid-cols-2 gap-1.5 p-1 mb-3 rounded-xl bg-white/[0.04] border border-white/[0.06] shrink-0 @[560px]:hidden">

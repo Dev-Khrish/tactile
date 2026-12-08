@@ -191,7 +191,7 @@ export async function getGitPulseState(inputPath = '') {
   }
 }
 
-export async function runGitPulseAction({ action, path: inputPath = '' } = {}) {
+export async function runGitPulseAction({ action, path: inputPath = '', message = '' } = {}) {
   const cwd = resolveRepoDir(inputPath)
   const rootRes = await runGit(cwd, ['rev-parse', '--show-toplevel'])
   if (!rootRes.ok || !rootRes.stdout) {
@@ -202,16 +202,59 @@ export async function runGitPulseAction({ action, path: inputPath = '' } = {}) {
   if (action === 'fetch') {
     const res = await runGit(repoPath, ['fetch', '--all', '--prune'], 15000)
     const state = await getGitPulseState(repoPath)
-    return { ...state, actionOk: res.ok, actionMessage: res.ok ? 'Fetched remotes' : res.stderr }
+    return { ...state, actionOk: res.ok, actionMessage: res.ok ? 'Fetched remotes' : res.stderr || 'Fetch failed' }
   }
 
   if (action === 'pull') {
     const res = await runGit(repoPath, ['pull', '--ff-only'], 15000)
     const state = await getGitPulseState(repoPath)
-    return { ...state, actionOk: res.ok, actionMessage: res.ok ? (res.stdout || 'Up to date') : res.stderr }
+    const errLine = res.stderr.split(/\r?\n/).find((l) => /fatal:|error:|aborting/i.test(l)) || res.stderr
+    return { ...state, actionOk: res.ok, actionMessage: res.ok ? (res.stdout || 'Up to date') : errLine || 'Pull failed' }
+  }
+
+  if (action === 'commit' || action === 'commit_push') {
+    const msg = String(message || '').trim() || 'chore: update via TACTILE'
+    const addRes = await runGit(repoPath, ['add', '-A'], 10000)
+    if (!addRes.ok) {
+      const state = await getGitPulseState(repoPath)
+      return { ...state, actionOk: false, actionMessage: addRes.stderr || 'git add failed' }
+    }
+    const commitRes = await runGit(repoPath, ['commit', '-m', msg], 15000)
+    if (!commitRes.ok) {
+      const state = await getGitPulseState(repoPath)
+      const nothing = /nothing to commit/i.test(commitRes.stdout + commitRes.stderr)
+      return {
+        ...state,
+        actionOk: false,
+        actionMessage: nothing ? 'Nothing to commit' : commitRes.stderr || commitRes.stdout || 'Commit failed',
+      }
+    }
+    if (action === 'commit') {
+      const state = await getGitPulseState(repoPath)
+      return { ...state, actionOk: true, actionMessage: `Committed: ${msg}` }
+    }
+    let pushRes = await runGit(repoPath, ['push'], 20000)
+    if (!pushRes.ok && /has no upstream branch/i.test(pushRes.stderr)) {
+      pushRes = await runGit(repoPath, ['push', '-u', 'origin', 'HEAD'], 20000)
+    }
+    const state = await getGitPulseState(repoPath)
+    const errLine = pushRes.stderr.split(/\r?\n/).find((l) => /fatal:|error:|rejected/i.test(l)) || pushRes.stderr
+    return {
+      ...state,
+      actionOk: pushRes.ok,
+      actionMessage: pushRes.ok ? 'Committed & pushed' : errLine || 'Committed locally, push failed',
+    }
   }
 
   if (action === 'push') {
+    const pre = await getGitPulseState(repoPath)
+    if (pre.dirtyCount > 0 && pre.ahead === 0) {
+      return {
+        ...pre,
+        actionOk: false,
+        actionMessage: 'Uncommitted changes — commit first',
+      }
+    }
     let res = await runGit(repoPath, ['push'], 20000)
     if (!res.ok && /has no upstream branch/i.test(res.stderr)) {
       res = await runGit(repoPath, ['push', '-u', 'origin', 'HEAD'], 20000)

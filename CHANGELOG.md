@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.5] — 2026-12-08
+### Added & Fixed
+- **Git Pulse Inline Commit & Push (`server/lib/git.mjs`, `git-pulse.tsx`)**: Added `commit` and `commit_push` actions with an inline commit-message bar whenever `dirtyCount > 0`, and guarded `push` when `dirtyCount > 0 && ahead === 0` (`"Uncommitted changes — commit first"`) so uncommitted edits are never mistaken for pushed commits.
+- **Verified E2E**: Verified `fetch`, `pull`, `push`, `commit`, and `commit_push` end-to-end against a real local bare remote + dual clones.
+
 ## [1.13.4] — 2026-12-08
 ### Fixed & Improved
 - **Git Pulse Push/Pull/Fetch Reliability (`server/lib/git.mjs`, `git-pulse.tsx`)**: Added `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` to `runGit` so git commands never hang waiting for interactive prompts, added automatic `git push -u origin HEAD` fallback when a branch has no upstream, extracted crisp error messages, prevented banner timer collisions, and removed banner text truncation.
