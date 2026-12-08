@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.14.0] — 2026-12-09
+### Added & Improved (Lightweight Cross-GPU Clipping)
+- **Hardware-Accelerated Rolling Buffer (`server/lib/clips.mjs`)**: Added `probeVideoProfile` to auto-detect NVIDIA (`h264_nvenc`), AMD (`h264_amf`), and Intel (`h264_qsv`) hardware encoders plus `ddagrab` Desktop Duplication capture (with `gdigrab`/`libx264` fallback) and 1080p fast-bilinear scaling cap for low-bloat 90s background recording.
+- **Global Background Rec & Clip Anywhere (`top-bar.tsx`)**: Added a `Start Rec` / `Rec` toggle pill right beside `Clip` in `WidgetsTopBar` (always available on desktop, tablet, and phone `compact` mode via `getApiCandidates()`).
+
 ## [1.13.7] — 2026-12-08
 ### Fixed (Antigravity Child Branches)
 - **Unified Child-Node Rule (`server/lib/agents.mjs`, `agents.tsx`)**: Updated `buildRuleBlock` and `buildConnectPrompt` so `antigravity` receives the same shell-ready POST template and mandatory `action: "log"` child-branch requirement on every read/edit/command/test as `claude` and `codex`.

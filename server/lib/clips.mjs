@@ -18,6 +18,7 @@ let loopbackProc = null
 let bufferError = ''
 let bufferStartedAt = 0
 let cachedMicName = null
+let cachedHwProfile = null
 let shadowplayCheck = { ts: 0, running: false }
 const durationCache = new Map()
 const clipRegistry = new Map() // safeId -> { fullPath, thumbPath, previewPath }
@@ -142,9 +143,66 @@ process.on('exit', () => {
   stopClipBuffer()
 })
 
+function probeVideoProfile(ffmpeg) {
+  if (cachedHwProfile) return cachedHwProfile
+
+  const testRun = (args) => {
+    try {
+      const r = spawnSync(ffmpeg, args, { encoding: 'utf8', windowsHide: true, timeout: 3000 })
+      return r.status === 0
+    } catch {
+      return false
+    }
+  }
+
+  let encoder = 'libx264'
+  let encoderArgs = ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '26']
+  const candidates = [
+    {
+      name: 'h264_nvenc',
+      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
+      args: ['-c:v', 'h264_nvenc', '-preset', 'p1', '-tune', 'ull', '-rc', 'vbr', '-cq', '26', '-b:v', '6M', '-maxrate', '8M', '-bufsize', '8M'],
+    },
+    {
+      name: 'h264_amf',
+      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_amf', '-f', 'null', '-'],
+      args: ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cqp', '-qp_i', '26', '-qp_p', '26'],
+    },
+    {
+      name: 'h264_qsv',
+      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_qsv', '-f', 'null', '-'],
+      args: ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-global_quality', '26'],
+    },
+  ]
+
+  for (const c of candidates) {
+    if (testRun(c.test)) {
+      encoder = c.name
+      encoderArgs = c.args
+      break
+    }
+  }
+
+  const useDdagrab = testRun([
+    '-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1',
+    '-frames:v', '1', '-vf', 'hwdownload,format=bgra', '-f', 'null', '-',
+  ])
+
+  cachedHwProfile = { encoder, encoderArgs, capture: useDdagrab ? 'ddagrab' : 'gdigrab' }
+  return cachedHwProfile
+}
+
 export async function startClipBuffer() {
   if (ffmpegProc) {
-    return { ok: true, buffering: true, startedAt: bufferStartedAt, micDevice: detectMicDevice() }
+    const prof = cachedHwProfile || { encoder: 'auto', capture: 'auto' }
+    return {
+      ok: true,
+      buffering: true,
+      startedAt: bufferStartedAt,
+      micDevice: detectMicDevice(),
+      encoder: prof.encoder,
+      capture: prof.capture,
+    }
   }
   bufferError = ''
   fs.mkdirSync(CLIPS_DIR, { recursive: true })
@@ -163,20 +221,22 @@ export async function startClipBuffer() {
     return { ok: false, buffering: false, error: bufferError }
   }
 
+  const hw = probeVideoProfile(ffmpeg)
   const mic = detectMicDevice()
   const port = await findFreePort()
   const segPattern = path.join(BUFFER_DIR, 'seg_%02d.ts')
+
+  const videoInputArgs =
+    hw.capture === 'ddagrab'
+      ? ['-thread_queue_size', '512', '-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1']
+      : ['-thread_queue_size', '512', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-i', 'desktop']
 
   const args = [
     '-hide_banner',
     '-loglevel', 'warning',
     '-y',
-    '-thread_queue_size', '1024',
-    '-f', 'gdigrab',
-    '-framerate', '30',
-    '-draw_mouse', '1',
-    '-i', 'desktop',
-    '-thread_queue_size', '1024',
+    ...videoInputArgs,
+    '-thread_queue_size', '512',
     '-f', 's16le',
     '-ar', '48000',
     '-ac', '2',
@@ -184,27 +244,30 @@ export async function startClipBuffer() {
     '-i', `tcp://127.0.0.1:${port}`,
   ]
 
+  const vFilter =
+    hw.capture === 'ddagrab'
+      ? "[0:v]hwdownload,format=bgra,scale=-2:'min(ih,1080)':flags=fast_bilinear,format=yuv420p[vout];"
+      : "[0:v]scale=-2:'min(ih,1080)':flags=fast_bilinear,format=yuv420p[vout];"
+
   if (mic) {
-    args.push('-thread_queue_size', '1024', '-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
+    args.push('-thread_queue_size', '512', '-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
     args.push(
       '-filter_complex',
-      '[1:a]aresample=async=1:first_pts=0[desk];[2:a]aresample=async=1:first_pts=0[mic];[desk][mic]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]',
+      `${vFilter}[1:a]aresample=async=1:first_pts=0[desk];[2:a]aresample=async=1:first_pts=0[mic];[desk][mic]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]`,
     )
   } else {
-    args.push('-filter_complex', '[1:a]aresample=async=1:first_pts=0[aout]')
+    args.push('-filter_complex', `${vFilter}[1:a]aresample=async=1:first_pts=0[aout]`)
   }
 
   args.push(
-    '-map', '0:v',
+    '-map', '[vout]',
     '-map', '[aout]',
-    '-c:v', 'libx264',
-    '-preset', 'ultrafast',
-    '-tune', 'zerolatency',
+    ...hw.encoderArgs,
     '-pix_fmt', 'yuv420p',
     '-g', '30',
     '-keyint_min', '30',
     '-c:a', 'aac',
-    '-b:a', '192k',
+    '-b:a', '160k',
     '-f', 'segment',
     '-segment_time', '3',
     '-segment_wrap', '32',
@@ -666,6 +729,8 @@ export function getClipsState() {
     buffering: Boolean(ffmpegProc),
     startedAt: bufferStartedAt,
     bufferedSec: bufferStartedAt ? Math.min(90, Math.floor((Date.now() - bufferStartedAt) / 1000)) : 0,
+    encoder: cachedHwProfile?.encoder || 'auto',
+    capture: cachedHwProfile?.capture || 'auto',
     micDevice: detectMicDevice(),
     shadowplay: isShadowPlayRunning(),
     shadowplayDir: getShadowPlayDir(),
