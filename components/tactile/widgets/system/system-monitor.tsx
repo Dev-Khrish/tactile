@@ -249,7 +249,7 @@ export function SystemMonitorWidget() {
           if (procRes.ok) {
             const pData = await procRes.json()
             if (!closed && Array.isArray(pData?.processes)) {
-              setProcs((pData.processes as ProcessItem[]).slice(0, 4))
+              setProcs((pData.processes as ProcessItem[]).slice(0, 25))
             }
           }
           return

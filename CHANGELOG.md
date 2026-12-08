@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.9.2] — 2026-12-08
+
+### Fixed
+- **Show Full Running App List in Memory** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Removed the 4-item cap on the Memory process list (now shows up to 25 open apps in the scrollable list).
+
+---
+
 ## [1.9.1] — 2026-12-08
 
 ### Fixed
