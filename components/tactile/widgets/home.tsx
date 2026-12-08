@@ -100,8 +100,16 @@ export function HomeWidget() {
   return (
     <Widget className="relative flex flex-col justify-between !border-0 !bg-[#11131a] p-[clamp(18px,2.2cqw,48px)] @max-[1200px]:p-[14px]">
       <div className="absolute inset-0">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'} alt="" className="size-full object-cover" />
+        <video
+          src={wallpaper === 'aurora' ? '/assets/aurora-loop.mp4' : '/assets/earth-loop.mp4'}
+          poster={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          className="size-full object-cover"
+        />
         <div className="absolute inset-0 bg-gradient-to-r from-[#090b12]/85 via-[#090b12]/20 to-[#090b12]/70" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#08090d]/75 via-transparent to-black/20" />
       </div>

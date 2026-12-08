@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.0] — 2026-12-08
+### Performance (Hybrid Pre-Rendered Engine)
+- **Pre-Rendered Hardware-Decoded Ambient Loops (`public/assets/aurora-loop.mp4`, `earth-loop.mp4`)**: Pre-rendered 720p30 H.264 Ken Burns loops on PC via `ffmpeg` and wired `<video>` playback in `HomeWidget` and `DisplayModeBackdrop` (`device.tsx`, with `.mp4` MIME support in `server/index.mjs`) so ambient motion runs on the device's hardware video decoder instead of CSS transforms over PNGs.
+- **Pre-Baked Glass Textures & Adaptive Hybrid Lite Mode (`tc-hybrid-lite`)**: Generated `aurora-glass.webp` and `earth-glass.webp` and automatically disabled heavy real-time `backdrop-filter: blur(...)` shader passes on coarse-pointer / Android Kiosk / low-CPU/RAM devices (`<= 4` cores or `<= 4 GB` RAM) while keeping live DOM crisp on top.
+- **Compositor & Layout Fixes**: Replaced `filter: blur(3px)` widget entrance animation (`globals.css`) with GPU `translate3d` + `opacity`, added `contain: layout paint style` on `<Widget>` (`ui.tsx`), and replaced per-frame `getBoundingClientRect()` calls in `WaypointsCard.#renderProgress` with `offsetLeft`/`offsetWidth`.
+
 ## [1.12.0] — 2026-12-08
 ### Fixed & Improved
 - **Per-Agent Bridge Isolation (`server/lib/agents.mjs`)**: Expanded `normalizeAgentId` for Claude Code (`claude_code`, `claude-code`, `claudecode`) and Codex (`codex-cli`, `openai-codex`) aliases so CLI agents never fall back to `antigravity`, and isolated `stop` status updates cleanly per agent.

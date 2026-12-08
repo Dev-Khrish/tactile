@@ -75,6 +75,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.apk': 'application/vnd.android.package-archive',

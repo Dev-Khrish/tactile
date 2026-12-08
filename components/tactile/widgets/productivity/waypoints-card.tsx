@@ -842,11 +842,9 @@ function registerWaypointsElement() {
       const track = this.shadowRoot?.querySelector('.progress') as HTMLElement | null
       const bars = track && [...track.querySelectorAll('.segment')]
       if (!track || !bars?.length || !track.clientWidth) return
-      const box = track.getBoundingClientRect()
-      const scale = box.width / track.clientWidth
       const segments = bars.map((el) => {
-        const rect = el.getBoundingClientRect()
-        return { x: (rect.left - box.left) / scale, w: rect.width / scale, bar: el.firstElementChild as HTMLElement }
+        const htmlEl = el as HTMLElement
+        return { x: htmlEl.offsetLeft, w: htmlEl.offsetWidth, bar: htmlEl.firstElementChild as HTMLElement }
       })
       const active = segments[this.#current] || segments.at(-1)!
       const target = this.#state === 'done' ? segments.at(-1)!.x + segments.at(-1)!.w : active.x + active.w * this.#fill

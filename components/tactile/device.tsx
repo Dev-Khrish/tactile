@@ -284,6 +284,16 @@ export function Device() {
     clearDragTransforms(nextIdx)
   }
 
+  useEffect(() => {
+    const nav = navigator as Navigator & { deviceMemory?: number }
+    const isLite =
+      window.location.hostname === 'appassets.androidplatform.net' ||
+      window.matchMedia('(pointer: coarse)').matches ||
+      (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4) ||
+      (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4)
+    document.documentElement.classList.toggle('tc-hybrid-lite', isLite)
+  }, [])
+
   return (
     <div
       ref={outerRef}
@@ -574,6 +584,18 @@ function Wallpaper() {
   }, [displayMode])
 
   const src = wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'
+  const videoSrc = wallpaper === 'aurora' ? '/assets/aurora-loop.mp4' : '/assets/earth-loop.mp4'
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    if (displayMode) {
+      v.play().catch(() => {})
+    } else {
+      v.pause()
+    }
+  }, [displayMode, videoSrc])
 
   return (
     <>
@@ -582,13 +604,15 @@ function Wallpaper() {
         style={{ opacity: displayMode ? 1 : 0, pointerEvents: displayMode ? 'auto' : 'none' }}
         onDoubleClick={toggleDisplayMode}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt=""
+        <video
+          ref={videoRef}
+          src={videoSrc}
+          poster={src}
+          loop
+          muted
+          playsInline
+          preload="metadata"
           className="size-full object-cover"
-          style={{ animation: displayMode ? 'tc-kenburns 36s ease-in-out infinite alternate' : undefined }}
-          draggable={false}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/30" />
       </div>
