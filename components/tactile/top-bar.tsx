@@ -104,8 +104,12 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const toggleClipBuffer = async () => {
     if (clipBusy) return
     setClipBusy(true)
-    const endpoint = clipBuffering ? '/api/clips/buffer/stop' : '/api/clips/buffer/start'
-    const d = await requestClipsApi(endpoint, { method: 'POST' })
+    const action = clipBuffering ? 'stop' : 'start'
+    const d = await requestClipsApi('/api/clips/buffer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    })
     setClipBusy(false)
     if (d?.ok) {
       const next = Boolean(d.buffering)

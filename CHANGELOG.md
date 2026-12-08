@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.14.1] — 2026-12-09
+### Fixed
+- **Top Bar Buffer Toggle Endpoint (`top-bar.tsx`)**: Fixed `toggleClipBuffer` to post `{ action: 'start' | 'stop' }` to `POST /api/clips/buffer` matching `server/index.mjs`.
+
 ## [1.14.0] — 2026-12-09
 ### Added & Improved (Lightweight Cross-GPU Clipping)
 - **Hardware-Accelerated Rolling Buffer (`server/lib/clips.mjs`)**: Added `probeVideoProfile` to auto-detect NVIDIA (`h264_nvenc`), AMD (`h264_amf`), and Intel (`h264_qsv`) hardware encoders plus `ddagrab` Desktop Duplication capture (with `gdigrab`/`libx264` fallback) and 1080p fast-bilinear scaling cap for low-bloat 90s background recording.
