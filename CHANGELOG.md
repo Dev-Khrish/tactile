@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.8.1] — 2026-12-08
+
+### Improved
+- **Dynamic Full-Height `eul` Card Scaling** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Added `flex-1` proportional stretching across all 5 `eul` sections (`CPU`, `Memory`, `Network`, `Disk`, `GPU`) and container-responsive `clamp(..., cqw, ...)` typography/sparklines so the boxes fill the entire widget cleanly at every size.
+
+---
+
 ## [1.8.0] — 2026-12-08
 
 ### Added & Changed
