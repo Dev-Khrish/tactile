@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.9.0] — 2026-12-08
+
+### Added
+- **Local Servers & Ports Widget** (`ports`, [ports.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/ports.tsx), [windows.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/windows.mjs), [server/index.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/index.mjs)):
+  - Added `GET /api/ports` and `POST /api/ports/kill` to list active listening TCP ports mapped to Windows process names & PIDs.
+  - Built **Servers** widget with **Dev | All** filter, search, 1-tap **Open** in host browser (`/api/open-url`), **Copy URL**, and safe **Kill** (protecting critical system PIDs and TACTILE itself).
+
+---
+
 ## [1.8.3] — 2026-12-08
 
 ### Improved
