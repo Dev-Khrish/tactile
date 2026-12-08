@@ -1340,6 +1340,13 @@ export function WaypointsCard({
     } else {
       if (agent.currentStep > prev.stepIndex) {
         clearLogTimers()
+        // Flush any logs that arrived on the previous step before advancing
+        const prevStepLogs = agent.steps[prev.stepIndex]?.logs || []
+        const prevSeen = prev.logCounts[prev.stepIndex] ?? 0
+        for (let k = prevSeen; k < prevStepLogs.length; k++) {
+          const item = prevStepLogs[k]
+          wp.log(item.message, item.path || '', { detail: item.detail, kind: item.kind, ts: item.ts })
+        }
         for (let i = prev.stepIndex + 1; i <= agent.currentStep; i++) {
           const animateStep = i === agent.currentStep
           wp.step(i, agent.steps[i]?.statusText || '', animateStep)

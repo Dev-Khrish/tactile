@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Bot,
   Check,
   Copy,
   Link2,
   Play,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   X,
@@ -55,11 +56,32 @@ ${cliLine}
    (Or {"agent":"${agentId}","action":"fail","message":"Error summary"} if blocked.)`
 }
 
+function tabStatusBadge(agent?: AgentState): string | null {
+  if (!agent || agent.state === 'idle') return null
+  if (agent.state === 'running') {
+    const pct = Math.round((agent.progress || 0) * 100)
+    return `${pct}%`
+  }
+  if (agent.state === 'waiting' || agent.state === 'approval') return 'Ask'
+  if (agent.state === 'done') return 'Done'
+  if (agent.state === 'failed') return 'Err'
+  if (agent.state === 'stopped') return 'Stop'
+  return agent.state
+}
+
 export function AgentsWidget() {
   const [agents, setAgents] = useState<Record<string, AgentState>>({})
-  const [selectedId, setSelectedId] = useState<AgentId>('antigravity')
+  const [selectedId, setSelectedId] = useState<AgentId>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.sessionStorage.getItem('tactile-agents-tab')
+      if (saved === 'antigravity' || saved === 'claude' || saved === 'codex') return saved
+    }
+    return 'antigravity'
+  })
   const [showConnect, setShowConnect] = useState(false)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
+  const [sseStatus, setSseStatus] = useState<'connecting' | 'live' | 'reconnecting'>('connecting')
+  const [refreshing, setRefreshing] = useState(false)
   const [ruleStatus, setRuleStatus] = useState<{ installed: Record<string, boolean>; paths: Record<string, string> }>({
     installed: {},
     paths: {},
@@ -67,61 +89,147 @@ export function AgentsWidget() {
   const [installingRule, setInstallingRule] = useState(false)
   const [ruleError, setRuleError] = useState('')
 
+  const demoTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
+  const demoRunRef = useRef<{ agentId: AgentId; runId: string } | null>(null)
+  const autoPickedRef = useRef(false)
+  const apiBaseRef = useRef<string | null>(null)
+  const lastHashRef = useRef('')
+
+  const clearDemoTimers = useCallback(() => {
+    for (const t of demoTimersRef.current) clearTimeout(t)
+    demoTimersRef.current = []
+    demoRunRef.current = null
+  }, [])
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem('tactile-agents-tab', selectedId)
+    } catch {}
+  }, [selectedId])
+
   const serverOrigin =
     typeof window !== 'undefined' && window.location.origin.startsWith('http')
       ? window.location.origin
       : 'http://127.0.0.1:3000'
 
-  useEffect(() => {
-    let closed = false
-    let es: EventSource | null = null
-    let lastHash = ''
-    const base = getApiBase()
+  const applyList = useCallback((list: AgentState[]) => {
+    const hash = JSON.stringify(list)
+    if (hash === lastHashRef.current) return
+    lastHashRef.current = hash
+    const map: Record<string, AgentState> = {}
+    for (const a of list) map[a.id] = a
+    setAgents(map)
 
-    const applyList = (list: AgentState[]) => {
-      const hash = JSON.stringify(list)
-      if (hash === lastHash) return
-      lastHash = hash
-      const map: Record<string, AgentState> = {}
-      for (const a of list) map[a.id] = a
-      setAgents(map)
-    }
-
-    const loadInitial = async () => {
-      for (const candidate of getApiCandidates()) {
-        try {
-          const res = await fetch(`${candidate}/api/agents`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
-          if (!res.ok) continue
-          const data = await res.json()
-          if (!closed && Array.isArray(data?.agents)) {
-            applyList(data.agents as AgentState[])
-          }
-          return
-        } catch {}
+    // Cancel demo timers if a real external run replaced the demo runId
+    const activeDemo = demoRunRef.current
+    if (activeDemo) {
+      const target = map[activeDemo.agentId]
+      if (target && target.runId && target.runId !== activeDemo.runId) {
+        clearDemoTimers()
       }
     }
 
-    void loadInitial()
-    const pollId = setInterval(() => void loadInitial(), 3000)
-    es = new EventSource(`${base}/api/agents/stream`)
-    es.onmessage = (ev) => {
+    // On first load, jump to an actively running/waiting agent if current tab is idle
+    if (!autoPickedRef.current) {
+      autoPickedRef.current = true
+      const current = map[selectedId]
+      if (!current || current.state === 'idle' || current.steps.length === 0) {
+        const busy = list.find((a) => a.state === 'running' || a.state === 'approval' || a.state === 'waiting')
+        if (busy && (busy.id === 'antigravity' || busy.id === 'claude' || busy.id === 'codex')) {
+          setSelectedId(busy.id)
+        }
+      }
+    }
+  }, [clearDemoTimers, selectedId])
+
+  const loadSnapshot = useCallback(async (manual = false) => {
+    if (manual) setRefreshing(true)
+    const bases = apiBaseRef.current !== null ? [apiBaseRef.current, ...getApiCandidates()] : getApiCandidates()
+    for (const candidate of bases) {
       try {
-        const data = JSON.parse(ev.data)
-        if (!closed && Array.isArray(data?.agents)) {
+        const res = await fetch(`${candidate}/api/agents`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+        if (!res.ok) continue
+        const data = await res.json()
+        apiBaseRef.current = candidate
+        if (Array.isArray(data?.agents)) {
           applyList(data.agents as AgentState[])
         }
+        break
       } catch {}
     }
+    if (manual) setTimeout(() => setRefreshing(false), 300)
+  }, [applyList])
+
+  useEffect(() => {
+    let closed = false
+    let es: EventSource | null = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let backoffMs = 1000
+
+    const connectSse = () => {
+      if (closed) return
+      const base = apiBaseRef.current ?? getApiBase()
+      setSseStatus((prev) => (prev === 'live' ? 'live' : 'connecting'))
+      es = new EventSource(`${base}/api/agents/stream`)
+      es.onopen = () => {
+        if (closed) return
+        backoffMs = 1000
+        setSseStatus('live')
+      }
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data)
+          if (!closed && Array.isArray(data?.agents)) {
+            applyList(data.agents as AgentState[])
+          }
+        } catch {}
+      }
+      es.onerror = () => {
+        if (closed) return
+        es?.close()
+        es = null
+        setSseStatus('reconnecting')
+        if (reconnectTimer) clearTimeout(reconnectTimer)
+        reconnectTimer = setTimeout(() => {
+          void loadSnapshot()
+          connectSse()
+        }, backoffMs)
+        backoffMs = Math.min(5000, backoffMs + 1000)
+      }
+    }
+
+    void loadSnapshot()
+    connectSse()
+
+    const pollId = setInterval(() => {
+      if (!document.hidden) void loadSnapshot()
+    }, 3000)
+
+    const onVisible = () => {
+      if (!document.hidden) {
+        void loadSnapshot()
+        if (!es || es.readyState === EventSource.CLOSED) {
+          connectSse()
+        }
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
 
     return () => {
       closed = true
+      clearDemoTimers()
       clearInterval(pollId)
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
       es?.close()
     }
-  }, [])
+  }, [applyList, clearDemoTimers, loadSnapshot])
 
   const postAgent = async (endpoint: string, body: Record<string, unknown>) => {
-    for (const base of getApiCandidates()) {
+    const bases = apiBaseRef.current !== null ? [apiBaseRef.current, ...getApiCandidates()] : getApiCandidates()
+    for (const base of bases) {
       try {
         const res = await fetch(`${base}${endpoint}`, {
           method: 'POST',
@@ -129,7 +237,10 @@ export function AgentsWidget() {
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(4000),
         })
-        if (res.ok) return await res.json()
+        if (res.ok) {
+          apiBaseRef.current = base
+          return await res.json()
+        }
       } catch {}
     }
     return null
@@ -139,7 +250,7 @@ export function AgentsWidget() {
   const activeAgent: AgentState | undefined = agents[selectedId]
   const connectPrompt = buildConnectPrompt(selectedId, activeMeta.name, serverOrigin)
 
-  // Auto-close the Connect AI prompt view as soon as a live run or approval arrives
+  // Auto-close the Connect AI prompt view when a live run or approval arrives
   useEffect(() => {
     if (
       showConnect &&
@@ -195,21 +306,35 @@ export function AgentsWidget() {
   }
 
   const runDemoSequence = async () => {
+    clearDemoTimers()
     setShowConnect(false)
+    const targetId = selectedId
+    const runId = `demo-${String(Date.now()).slice(-4)}`
+    demoRunRef.current = { agentId: targetId, runId }
+
     await postAgent('/api/agents', {
-      agent: selectedId,
+      agent: targetId,
       action: 'begin',
       title: `${activeMeta.name} · Build & Verify`,
-      runId: String(Date.now()).slice(-4),
+      runId,
       steps: [
         { label: 'Inspect workspace & dependencies', status: 'Scanning' },
         { label: 'Apply code changes', status: 'Pending' },
         { label: 'Run verification & confirm deploy', status: 'Pending' },
       ],
     })
-    setTimeout(() => {
+
+    const schedule = (ms: number, fn: () => void) => {
+      const t = setTimeout(() => {
+        if (demoRunRef.current?.runId !== runId) return
+        fn()
+      }, ms)
+      demoTimersRef.current.push(t)
+    }
+
+    schedule(650, () => {
       void postAgent('/api/agents', {
-        agent: selectedId,
+        agent: targetId,
         action: 'log',
         stepIndex: 0,
         message: 'Read project config & registry',
@@ -217,26 +342,26 @@ export function AgentsWidget() {
         detail: 'Checked registered widget definitions and order',
         kind: 'read',
       })
-    }, 650)
-    setTimeout(() => {
+    })
+    schedule(1150, () => {
       void postAgent('/api/agents', {
-        agent: selectedId,
+        agent: targetId,
         action: 'progress',
-        progress: 0.25,
+        progress: 0.28,
       })
-    }, 1150)
-    setTimeout(() => {
+    })
+    schedule(1750, () => {
       void postAgent('/api/agents', {
-        agent: selectedId,
+        agent: targetId,
         action: 'step',
         index: 1,
         status: 'Editing',
-        progress: 0.45,
+        progress: 0.5,
       })
-    }, 1750)
-    setTimeout(() => {
+    })
+    schedule(2400, () => {
       void postAgent('/api/agents', {
-        agent: selectedId,
+        agent: targetId,
         action: 'log',
         stepIndex: 1,
         message: 'Updated Waypoints animation engine',
@@ -244,21 +369,25 @@ export function AgentsWidget() {
         detail: 'Added pulsing child nodes, kind badges & timestamps',
         kind: 'edit',
       })
-    }, 2400)
-    setTimeout(() => {
+    })
+    schedule(3200, () => {
       void postAgent('/api/agents', {
-        agent: selectedId,
+        agent: targetId,
         action: 'confirm',
         message: `Allow ${activeMeta.name} to run production build?`,
         choices: ['Approve', 'Deny'],
       })
-    }, 3200)
+      demoRunRef.current = null
+    })
   }
 
   const handleWaypointAction = async (
     action: 'answer' | 'stop' | 'resume' | 'retry' | 'restart',
     value?: string,
   ) => {
+    if (action === 'stop' || action === 'restart') {
+      clearDemoTimers()
+    }
     if (action === 'restart') {
       await postAgent('/api/agents/reply', { agent: selectedId, action: 'reset' })
       return
@@ -279,12 +408,33 @@ export function AgentsWidget() {
             <Bot className="size-[18px]" style={{ color: activeMeta.color }} />
           </div>
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/40">AI Waypoints</div>
+            <div className="flex items-center gap-[6px]">
+              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/40">AI Waypoints</span>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-[4px] rounded-full px-[6px] py-[1px] text-[9px] font-semibold',
+                  sseStatus === 'live'
+                    ? 'bg-[#3fd07a]/15 text-[#3fd07a]'
+                    : 'bg-[#f2b53a]/15 text-[#f2b53a]',
+                )}
+              >
+                <span className={cn('size-[5px] rounded-full', sseStatus === 'live' ? 'bg-[#3fd07a]' : 'bg-[#f2b53a] animate-pulse')} />
+                {sseStatus === 'live' ? 'Live' : 'Syncing'}
+              </span>
+            </div>
             <div className="text-[17px] font-bold leading-tight text-white">Agents</div>
           </div>
         </div>
 
         <div className="flex items-center gap-[6px]">
+          <button
+            type="button"
+            aria-label="Refresh agents"
+            onClick={() => void loadSnapshot(true)}
+            className="flex size-[34px] items-center justify-center rounded-full bg-white/[0.06] text-white/60 hover:bg-white/[0.12] hover:text-white"
+          >
+            <RefreshCw className={cn('size-[14px]', refreshing && 'animate-spin')} />
+          </button>
           <button
             type="button"
             onClick={() => setShowConnect((v) => !v)}
@@ -300,7 +450,10 @@ export function AgentsWidget() {
             <button
               type="button"
               aria-label="Reset agent run"
-              onClick={() => void postAgent('/api/agents/reply', { agent: selectedId, action: 'reset' })}
+              onClick={() => {
+                clearDemoTimers()
+                void postAgent('/api/agents/reply', { agent: selectedId, action: 'reset' })
+              }}
               className="flex size-[34px] items-center justify-center rounded-full bg-white/[0.06] text-white/60 hover:bg-white/[0.12] hover:text-white"
             >
               <RotateCcw className="size-[14px]" />
@@ -312,7 +465,9 @@ export function AgentsWidget() {
       {/* Agent Selector Pills */}
       <div className="mt-[10px] grid grid-cols-3 gap-[6px] rounded-[14px] bg-white/[0.035] p-[4px]">
         {AGENT_TABS.map((tab) => {
-          const st = agents[tab.id]?.state || 'idle'
+          const ag = agents[tab.id]
+          const st = ag?.state || 'idle'
+          const badge = tabStatusBadge(ag)
           const active = selectedId === tab.id
           const dotColor =
             st === 'running'
@@ -339,6 +494,11 @@ export function AgentsWidget() {
                 style={{ background: dotColor }}
               />
               <span className="truncate">{tab.name}</span>
+              {badge && (
+                <span className="shrink-0 rounded bg-white/[0.08] px-[5px] py-[1px] font-mono text-[9px] font-semibold text-white/75">
+                  {badge}
+                </span>
+              )}
             </button>
           )
         })}

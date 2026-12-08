@@ -32,11 +32,49 @@ function createEmptyAgent(id) {
   }
 }
 
+const AGENTS_FILE = path.resolve('server/data/agents.json')
+
 const agentsStore = new Map([
   ['antigravity', createEmptyAgent('antigravity')],
   ['claude', createEmptyAgent('claude')],
   ['codex', createEmptyAgent('codex')],
 ])
+
+try {
+  if (fs.existsSync(AGENTS_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(AGENTS_FILE, 'utf8') || '{}')
+    for (const id of Object.keys(AGENT_META)) {
+      if (saved[id] && typeof saved[id] === 'object') {
+        agentsStore.set(id, { ...createEmptyAgent(id), ...saved[id] })
+      }
+    }
+  }
+} catch {}
+
+let saveTimer = null
+function persistAgents(immediate = false) {
+  const write = () => {
+    try {
+      fs.mkdirSync(path.dirname(AGENTS_FILE), { recursive: true })
+      const obj = {}
+      for (const [k, v] of agentsStore.entries()) obj[k] = v
+      fs.writeFileSync(AGENTS_FILE, JSON.stringify(obj, null, 2))
+    } catch {}
+  }
+  if (immediate) {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    write()
+    return
+  }
+  if (saveTimer) return
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    write()
+  }, 200)
+}
 
 function normalizeAgentId(raw) {
   const clean = String(raw || '').trim().toLowerCase()
@@ -103,6 +141,30 @@ export function subscribeAgents(req, res) {
   })
 }
 
+function ensureActiveRun(a, now, body = {}) {
+  if (a.steps.length === 0) {
+    a.title = String(body.title || a.title || 'Live Task')
+    a.runId = a.runId || String(now).slice(-4)
+    a.startedAt = a.startedAt || now
+    a.currentStep = 0
+    a.steps = [
+      {
+        id: '0',
+        label: String(body.label || body.status || 'Working'),
+        status: 'active',
+        statusText: String(body.status || 'Running'),
+        startedAt: now,
+        endedAt: 0,
+        logs: [],
+      },
+    ]
+  }
+  if (a.state === 'idle') {
+    a.state = 'running'
+    a.startedAt = a.startedAt || now
+  }
+}
+
 export function updateAgentFromBridge(body = {}) {
   const id = normalizeAgentId(body.agent || body.id)
   const a = agentsStore.get(id) || createEmptyAgent(id)
@@ -112,7 +174,7 @@ export function updateAgentFromBridge(body = {}) {
   a.updatedAt = now
 
   if (action === 'begin') {
-    const rawSteps = Array.isArray(body.steps) ? body.steps : []
+    const rawSteps = Array.isArray(body.steps) && body.steps.length > 0 ? body.steps : ['Working']
     a.title = String(body.title || 'Agent Run')
     a.runId = String(body.runId || body.run || String(now).slice(-4))
     a.steps = rawSteps.map((s, idx) => {
@@ -128,7 +190,7 @@ export function updateAgentFromBridge(body = {}) {
       }
     })
     a.currentStep = 0
-    a.progress = a.steps.length > 0 ? Math.min(1, Math.max(0, Number(body.progress ?? 0))) : 0
+    a.progress = Math.min(1, Math.max(0, Number(body.progress ?? 0)))
     a.startedAt = now
     a.state = 'running'
     a.notice = ''
@@ -136,36 +198,50 @@ export function updateAgentFromBridge(body = {}) {
     a.query = null
     a.lastReply = null
   } else if (action === 'step') {
-    const idx = Number.isInteger(Number(body.index)) ? Number(body.index) : a.currentStep + 1
-    if (a.steps[idx]) {
-      for (let i = 0; i < a.steps.length; i++) {
-        if (i < idx) {
-          if (a.steps[i].status !== 'done') {
-            a.steps[i].status = 'done'
-            a.steps[i].endedAt = a.steps[i].endedAt || now
-          }
-        } else if (i === idx) {
-          a.steps[i].status = 'active'
-          a.steps[i].startedAt = a.steps[i].startedAt || now
-          if (body.status) a.steps[i].statusText = String(body.status)
-        }
-      }
-      a.currentStep = idx
-      a.state = 'running'
-      a.notice = ''
-      a.query = null
+    ensureActiveRun(a, now, body)
+    const idx = Math.max(0, Number.isInteger(Number(body.index)) ? Number(body.index) : a.currentStep + 1)
+    while (a.steps.length <= idx) {
+      const n = a.steps.length
+      a.steps.push({
+        id: String(n),
+        label: n === idx ? String(body.label || body.title || body.status || `Step ${n + 1}`) : `Step ${n + 1}`,
+        status: 'pending',
+        statusText: '',
+        startedAt: 0,
+        endedAt: 0,
+        logs: [],
+      })
     }
+    for (let i = 0; i < a.steps.length; i++) {
+      if (i < idx) {
+        if (a.steps[i].status !== 'done') {
+          a.steps[i].status = 'done'
+          a.steps[i].endedAt = a.steps[i].endedAt || now
+        }
+      } else if (i === idx) {
+        a.steps[i].status = 'active'
+        a.steps[i].startedAt = a.steps[i].startedAt || now
+        if (body.label || body.title) a.steps[i].label = String(body.label || body.title)
+        if (body.status) a.steps[i].statusText = String(body.status)
+      }
+    }
+    a.currentStep = idx
+    a.state = 'running'
+    a.notice = ''
+    a.query = null
     if (typeof body.progress === 'number') {
       a.progress = Math.min(1, Math.max(0, body.progress))
     } else if (a.steps.length > 0) {
       a.progress = Math.min(1, idx / a.steps.length)
     }
   } else if (action === 'progress') {
+    ensureActiveRun(a, now, body)
     if (typeof body.progress === 'number') {
       a.progress = Math.min(1, Math.max(0, body.progress))
     }
   } else if (action === 'log') {
-    const idx = Number.isInteger(Number(body.stepIndex)) ? Number(body.stepIndex) : a.currentStep
+    ensureActiveRun(a, now, body)
+    const idx = Math.max(0, Math.min(a.steps.length - 1, Number.isInteger(Number(body.stepIndex)) ? Number(body.stepIndex) : a.currentStep))
     const step = a.steps[idx]
     if (step && body.message) {
       step.logs = [
@@ -180,6 +256,7 @@ export function updateAgentFromBridge(body = {}) {
       ].slice(-25)
     }
   } else if (action === 'ask' || action === 'confirm') {
+    ensureActiveRun(a, now, body)
     const kind = action === 'confirm' ? 'approval' : 'waiting'
     const choices = Array.isArray(body.choices) && body.choices.length > 0
       ? body.choices.map(String)
@@ -224,11 +301,13 @@ export function updateAgentFromBridge(body = {}) {
     }
   } else if (action === 'reset') {
     agentsStore.set(id, createEmptyAgent(id))
+    persistAgents(true)
     broadcastAgents()
     return { ok: true, agent: agentsStore.get(id) }
   }
 
   agentsStore.set(id, a)
+  persistAgents(action === 'begin' || action === 'done' || action === 'fail' || action === 'stop')
   broadcastAgents()
   return { ok: true, agent: a }
 }
@@ -269,6 +348,7 @@ export function replyToAgent({ agent, action = 'answer', value = '' } = {}) {
 
   a.updatedAt = now
   agentsStore.set(id, a)
+  persistAgents(true)
   broadcastAgents()
   return { ok: true, agent: a }
 }

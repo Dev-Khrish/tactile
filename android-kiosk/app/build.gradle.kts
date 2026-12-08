@@ -11,8 +11,8 @@ android {
         applicationId = "com.tactile.kiosk"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "1.13.2"
+        versionCode = 47
+        versionName = "1.13.3"
     }
 
     buildTypes {

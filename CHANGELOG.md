@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.3] — 2026-12-08
+### Fixed & Improved (Agents App)
+- **Persistent Agent State & Auto-Init (`server/lib/agents.mjs`)**: Persisted `agentsStore` to `server/data/agents.json` so active/recent runs survive server restarts, added `ensureActiveRun` so `step`/`log`/`progress`/`confirm`/`ask` events never get silently dropped if `begin` was skipped, and dynamically extended `steps` when jumping indices.
+- **Reliable SSE Reconnect, Tab Recovery & Demo Cancellation (`agents.tsx`)**: Added auto-reconnecting `EventSource` with backoff + `visibilitychange`/`focus` resync, `Live`/`Syncing` indicator + manual Refresh button, persistent selected tab with auto-switch to active running agents on mount, live status badges (`%`, `Ask`, `Done`, `Err`) on agent tabs, and tracked `demoTimersRef` cleanup so closing/stopping/starting real runs never collides with demo timers.
+- **No Skipped Child Logs (`waypoints-card.tsx`)**: Flushed pending logs from the previous step before advancing to `currentStep`.
+
 ## [1.13.2] — 2026-12-08
 ### Performance (Agents / Waypoints Tablet Fix)
 - **Removed Mask/Drop-Shadow/Blend Shader Bottlenecks (`waypoints-card.tsx`)**:
