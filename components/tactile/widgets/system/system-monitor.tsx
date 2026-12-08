@@ -293,7 +293,7 @@ export function SystemMonitorWidget() {
         {/* Left Column: CPU + Memory */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-[clamp(8px,1cqw,12px)] @[680px]:col-span-7">
           {/* CPU */}
-          <div className="flex min-h-0 flex-[1.45] flex-col justify-between rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[clamp(12px,1.3cqw,18px)]">
+          <div className="flex min-h-0 flex-1 flex-col justify-between rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[clamp(12px,1.3cqw,18px)]">
             <div className="flex items-center justify-between gap-[10px]">
               <div className="flex items-center gap-[8px]">
                 <span className="flex size-[clamp(24px,2.2cqw,30px)] items-center justify-center rounded-[9px] bg-[#38bdf8]/12 text-[#38bdf8]">
@@ -314,7 +314,7 @@ export function SystemMonitorWidget() {
               </div>
             </div>
 
-            <div className="my-[4px]">
+            <div className="my-auto py-[4px]">
               <LiveWaveCanvas value={cpuPct} color={cpuTint} />
             </div>
 
@@ -338,30 +338,10 @@ export function SystemMonitorWidget() {
                 </div>
               </div>
             </div>
-
-            {procs.length > 0 && (
-              <div className="tc-noscroll mt-[6px] flex min-h-0 flex-1 flex-col justify-around gap-[3px] overflow-y-auto border-t border-white/[0.06] pt-[6px]">
-                {procs.map((p) => {
-                  const pct = Math.max(5, Math.round((p.memoryMb / maxProcMem) * 100))
-                  return (
-                    <div key={p.name} className="relative flex items-center justify-between gap-[8px] overflow-hidden rounded-[6px] px-[6px] py-[2px] text-[clamp(11px,1.05cqw,13px)]">
-                      <div
-                        className="pointer-events-none absolute inset-y-0 left-0 rounded-[6px] bg-[#38bdf8]/[0.1] transition-[width] duration-500 ease-out"
-                        style={{ width: `${pct}%` }}
-                      />
-                      <span className="relative z-10 min-w-0 truncate text-white/80">{p.name}</span>
-                      <span className="relative z-10 shrink-0 font-mono tabular-nums text-white/90">
-                        {p.memoryMb >= 1024 ? `${(p.memoryMb / 1024).toFixed(1)} GB` : `${p.memoryMb} MB`}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
           </div>
 
           {/* Memory */}
-          <div className="flex min-h-0 flex-1 flex-col justify-between rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[clamp(12px,1.3cqw,18px)]">
+          <div className="flex min-h-0 flex-[1.45] flex-col justify-between rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[clamp(12px,1.3cqw,18px)]">
             <div className="flex items-center justify-between gap-[10px]">
               <div className="flex items-center gap-[8px]">
                 <span className="flex size-[clamp(24px,2.2cqw,30px)] items-center justify-center rounded-[9px] bg-[#34d399]/12 text-[#34d399]">
@@ -377,7 +357,7 @@ export function SystemMonitorWidget() {
               </div>
             </div>
 
-            <div className="my-[6px] h-[7px] w-full overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="my-[6px] h-[7px] w-full shrink-0 overflow-hidden rounded-full bg-white/[0.08]">
               <div
                 className="tc-shimmer-bar h-full rounded-full transition-[width,background-color] duration-700 ease-out"
                 style={{
@@ -387,7 +367,7 @@ export function SystemMonitorWidget() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-[8px] border-t border-white/[0.06] pt-[7px]">
+            <div className="grid shrink-0 grid-cols-3 gap-[8px] border-t border-white/[0.06] pt-[7px]">
               <div>
                 <div className="text-[10px] text-white/40">Usage</div>
                 <div className="font-mono text-[clamp(12px,1.2cqw,15px)] font-semibold tabular-nums text-[#34d399]">
@@ -407,6 +387,26 @@ export function SystemMonitorWidget() {
                 </div>
               </div>
             </div>
+
+            {procs.length > 0 && (
+              <div className="tc-noscroll mt-[6px] flex min-h-0 flex-1 flex-col justify-around gap-[3px] overflow-y-auto border-t border-white/[0.06] pt-[6px]">
+                {procs.map((p) => {
+                  const pct = Math.max(5, Math.round((p.memoryMb / maxProcMem) * 100))
+                  return (
+                    <div key={p.name} className="relative flex items-center justify-between gap-[8px] overflow-hidden rounded-[6px] px-[6px] py-[2px] text-[clamp(11px,1.05cqw,13px)]">
+                      <div
+                        className="pointer-events-none absolute inset-y-0 left-0 rounded-[6px] bg-[#34d399]/[0.12] transition-[width] duration-500 ease-out"
+                        style={{ width: `${pct}%` }}
+                      />
+                      <span className="relative z-10 min-w-0 truncate text-white/80">{p.name}</span>
+                      <span className="relative z-10 shrink-0 font-mono tabular-nums text-white/90">
+                        {p.memoryMb >= 1024 ? `${(p.memoryMb / 1024).toFixed(1)} GB` : `${p.memoryMb} MB`}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </div>
 

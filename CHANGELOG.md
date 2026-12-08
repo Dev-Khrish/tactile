@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.9.1] — 2026-12-08
+
+### Fixed
+- **Move App RAM List into Memory Card** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Moved the top running apps memory usage list (`MB`/`GB`) out of the **CPU** section and into the **Memory** section where it belongs.
+
+---
+
 ## [1.9.0] — 2026-12-08
 
 ### Added
