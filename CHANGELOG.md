@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.11.4] — 2026-12-08
+### Fixed
+- **Git Pulse Pull & Error Feedback (`gitpulse`)**: Removed `dirtyCount > 0` from disabling the **Pull** button so Fetch, Pull, and Push are all clickable whenever a valid repository is loaded, and surfaced HTTP/network failures cleanly in the status banner.
+- **Container-Responsive Layout**: Used `@container` (`@[560px]:`) breakpoints, larger `13px–16px` typography, and `40px` (`h-10`) touch targets for clearer layout across narrow and wide slots.
+
 ## [1.11.3] — 2026-12-08
 ### Added
 - **Git Pulse Push Action (`git push`)**: Added `push` support in `runGitPulseAction` (`server/lib/git.mjs`) and a **Push** button in `GitPulseWidget` (highlighted in emerald when the current branch is ahead of remote).
