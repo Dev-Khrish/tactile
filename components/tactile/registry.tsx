@@ -10,7 +10,6 @@ import {
   ListChecks,
   MessageSquare,
   Music2,
-  Server,
   SlidersHorizontal,
   Timer,
   TrendingUp,
@@ -36,7 +35,6 @@ import { CountdownWidget } from './widgets/time/countdown'
 import { CryptoWidget } from './widgets/info/crypto'
 import { DecisionWidget } from './widgets/info/decision'
 import { SystemMonitorWidget } from './widgets/system/system-monitor'
-import { PortsWidget } from './widgets/system/ports'
 
 export type Category = 'Time' | 'Info' | 'Media' | 'Tools' | 'System' | 'Social'
 
@@ -69,13 +67,11 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   focus: { id: 'focus', name: 'Focus', categories: ['Time', 'Tools'], color: '#43c7b0', icon: Timer, component: () => <CatalogWidget id="focus" /> },
   hackernews: { id: 'hackernews', name: 'News', categories: ['Social', 'Info'], color: '#ff884d', icon: AlignLeft, component: () => <CatalogWidget id="hackernews" /> },
   sysmon: { id: 'sysmon', name: 'System Monitor', categories: ['System', 'Info'], color: '#53a6ff', icon: Activity, component: SystemMonitorWidget },
-  ports: { id: 'ports', name: 'Servers', categories: ['System', 'Tools'], color: '#46d4bb', icon: Server, component: PortsWidget },
 }
 
 export const CURRENT_ORDER: WidgetId[] = ['obs', 'chat', 'mixer', 'soundboard', 'spotify', 'clips']
 export const ALL_ORDER: WidgetId[] = [
   'agents',
-  'ports',
   'sysmon',
   'calendar',
   'clock',

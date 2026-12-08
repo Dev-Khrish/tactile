@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.9.4] — 2026-12-08
+
+### Removed
+- **Servers Widget (`ports`)** ([registry.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/registry.tsx), [store.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/store.tsx), [server/index.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/index.mjs)):
+  - Removed the `Servers` (`ports`) widget and `/api/ports` routes per user request.
+
+---
+
 ## [1.9.3] — 2026-12-08
 
 ### Fixed

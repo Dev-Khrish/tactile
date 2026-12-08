@@ -9,14 +9,12 @@ import {
   controlSpotify,
   getActiveWindowProcess,
   getMixerState,
-  getListeningPorts,
   getPicoDeckLayout,
   getProcesses,
   getSpotifyState,
   getSystemStats,
   getWindowsClipboard,
   killProcessByName,
-  killProcessByPid,
   launchAppOnWindows,
   listAudioOutputsOnWindows,
   listInstalledApps,
@@ -581,23 +579,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true })
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
-    }
-  }
-  if (urlPath === '/api/ports' && req.method === 'GET') {
-    try {
-      const force = parsedUrl.searchParams.get('refresh') === '1'
-      return sendJson(res, 200, { ok: true, ports: await getListeningPorts(force) })
-    } catch (err) {
-      return sendJson(res, 500, { ok: false, ports: [], error: String(err) })
-    }
-  }
-  if (urlPath === '/api/ports/kill' && req.method === 'POST') {
-    try {
-      const { pid } = await readBody(req)
-      await killProcessByPid(pid)
-      return sendJson(res, 200, { ok: true })
-    } catch (err) {
-      return sendJson(res, 403, { ok: false, error: String(err) })
     }
   }
   if (urlPath === '/api/clipboard' && req.method === 'GET') {
