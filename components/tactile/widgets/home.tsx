@@ -45,7 +45,7 @@ export function HomeWidget() {
     const loadWeather = async () => {
       for (const base of getApiCandidates()) {
         try {
-          const res = await fetch(`${base}/api/weather?place=${encodeURIComponent(location || 'New Delhi')}`, {
+          const res = await fetch(`${base}/api/weather?place=${encodeURIComponent(location || 'auto')}`, {
             cache: 'no-store',
             signal: AbortSignal.timeout(4500),
           })

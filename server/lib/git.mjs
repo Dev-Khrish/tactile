@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 function runGit(cwd, args, timeout = 8000) {
@@ -14,11 +15,73 @@ function runGit(cwd, args, timeout = 8000) {
   })
 }
 
+export function discoverGitRepos(limit = 20) {
+  const found = []
+  const seen = new Set()
+  const addRepo = (dir) => {
+    const resolved = path.resolve(dir)
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved
+    if (seen.has(key)) return
+    seen.add(key)
+    found.push({ name: path.basename(resolved) || resolved, path: resolved })
+  }
+
+  const hasGit = (dir) => {
+    try {
+      return fs.existsSync(path.join(dir, '.git'))
+    } catch {
+      return false
+    }
+  }
+
+  if (hasGit(process.cwd())) addRepo(process.cwd())
+
+  const home = os.homedir()
+  const roots = [
+    path.join(home, 'Projects'),
+    path.join(home, 'projects'),
+    path.join(home, 'Code'),
+    path.join(home, 'code'),
+    path.join(home, 'Dev'),
+    path.join(home, 'dev'),
+    path.join(home, 'GitHub'),
+    path.join(home, 'Documents', 'GitHub'),
+    path.join(home, 'repos'),
+    path.join(home, 'src'),
+    path.join(home, 'workspace'),
+    path.join(home, 'Desktop'),
+    path.join(home, 'Downloads'),
+  ]
+
+  for (const root of roots) {
+    if (found.length >= limit) break
+    try {
+      if (!fs.existsSync(root)) continue
+      if (hasGit(root)) addRepo(root)
+      const entries = fs.readdirSync(root, { withFileTypes: true })
+      for (const entry of entries) {
+        if (found.length >= limit) break
+        if (!entry.isDirectory()) continue
+        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+        const sub = path.join(root, entry.name)
+        if (hasGit(sub)) addRepo(sub)
+      }
+    } catch {}
+  }
+
+  return found
+}
+
 function resolveRepoDir(inputPath) {
   const candidate = String(inputPath || '').trim()
-  if (!candidate) return process.cwd()
-  const resolved = path.resolve(candidate)
-  return fs.existsSync(resolved) ? resolved : process.cwd()
+  if (candidate) {
+    const resolved = path.resolve(candidate)
+    if (fs.existsSync(resolved)) return resolved
+  }
+  if (fs.existsSync(path.join(process.cwd(), '.git'))) return process.cwd()
+  const discovered = discoverGitRepos(1)
+  if (discovered.length > 0) return discovered[0].path
+  return process.cwd()
 }
 
 export async function getGitPulseState(inputPath = '') {

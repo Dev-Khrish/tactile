@@ -52,16 +52,38 @@ type GitPulsePayload = {
   actionMessage?: string
 }
 
+type DiscoveredRepo = {
+  name: string
+  path: string
+}
+
 export function GitPulseWidget() {
   const device = useDevice()
   const repoPath = device.gitRepoPath || ''
   const [data, setData] = useState<GitPulsePayload | null>(null)
+  const [repos, setRepos] = useState<DiscoveredRepo[]>([])
   const [loading, setLoading] = useState(true)
   const [busyAction, setBusyAction] = useState<'fetch' | 'pull' | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const [editingPath, setEditingPath] = useState(false)
   const [draftPath, setDraftPath] = useState(repoPath)
   const apiBaseRef = useRef<string | null>(null)
+
+  const loadRepos = useCallback(async () => {
+    const bases = apiBaseRef.current !== null ? [apiBaseRef.current] : getApiCandidates()
+    for (const base of bases) {
+      try {
+        const res = await fetch(`${base}/api/git/repos`, { cache: 'no-store' })
+        if (!res.ok) continue
+        const json = (await res.json()) as { repos?: DiscoveredRepo[] }
+        apiBaseRef.current = base
+        if (Array.isArray(json.repos)) setRepos(json.repos)
+        return
+      } catch {
+        // try next
+      }
+    }
+  }, [])
 
   useEffect(() => {
     setDraftPath(repoPath)
@@ -78,6 +100,7 @@ export function GitPulseWidget() {
         const json = (await res.json()) as GitPulsePayload
         apiBaseRef.current = base
         setData(json)
+        if (!json.ok) void loadRepos()
         setLoading(false)
         return
       } catch {
@@ -171,8 +194,12 @@ export function GitPulseWidget() {
           </button>
           <button
             type="button"
-            onClick={() => setEditingPath((v) => !v)}
-            title="Switch repository path"
+            onClick={() => {
+              const next = !editingPath
+              setEditingPath(next)
+              if (next) void loadRepos()
+            }}
+            title="Switch repository"
             className={cn(
               'p-1.5 rounded-full transition-colors',
               editingPath ? 'bg-[#f97316]/20 text-[#f97316]' : 'bg-white/[0.05] text-white/60 hover:text-white',
@@ -192,21 +219,50 @@ export function GitPulseWidget() {
       </div>
 
       <div className="flex-1 flex flex-col gap-3 min-h-0">
-        {editingPath && (
-          <form onSubmit={commitPath} className="flex items-center gap-2 shrink-0">
-            <input
-              value={draftPath}
-              onChange={(e) => setDraftPath(e.target.value)}
-              placeholder="Local repo path (blank = current workspace)"
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] text-[11px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#f97316]/60"
-            />
-            <button
-              type="submit"
-              className="px-2.5 py-1.5 rounded-lg bg-[#f97316] text-black text-[11px] font-semibold hover:brightness-110 transition"
-            >
-              Use
-            </button>
-          </form>
+        {(editingPath || data?.ok === false) && (
+          <div className="flex flex-col gap-2 shrink-0 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+            {repos.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {repos.map((r) => {
+                  const active = (data?.repoPath || '').toLowerCase() === r.path.toLowerCase()
+                  return (
+                    <button
+                      key={r.path}
+                      type="button"
+                      onClick={() => {
+                        setDraftPath(r.path)
+                        device.set({ gitRepoPath: r.path })
+                        setEditingPath(false)
+                      }}
+                      title={r.path}
+                      className={cn(
+                        'px-2 py-1 rounded-lg text-[10px] font-medium border transition-colors',
+                        active
+                          ? 'bg-[#f97316]/20 border-[#f97316]/40 text-[#fb923c]'
+                          : 'bg-white/[0.04] border-white/[0.06] text-white/70 hover:bg-white/[0.09] hover:text-white',
+                      )}
+                    >
+                      {r.name}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            <form onSubmit={commitPath} className="flex items-center gap-2">
+              <input
+                value={draftPath}
+                onChange={(e) => setDraftPath(e.target.value)}
+                placeholder="Any local repo path (blank = auto-detect)"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] text-[11px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#f97316]/60"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1.5 rounded-lg bg-[#f97316] text-black text-[11px] font-semibold hover:brightness-110 transition"
+              >
+                Use
+              </button>
+            </form>
+          </div>
         )}
 
         {/* Branch & Sync Header */}

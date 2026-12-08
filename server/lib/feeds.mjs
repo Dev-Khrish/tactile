@@ -232,8 +232,42 @@ function weatherConditionLabel(code) {
             : 'Stormy'
 }
 
-export async function getWeatherState(place = 'New Delhi') {
-  const q = String(place || 'New Delhi').trim() || 'New Delhi'
+let autoPlaceCache = null
+
+async function resolvePlaceQuery(place) {
+  const raw = String(place || '').trim()
+  if (raw && raw.toLowerCase() !== 'auto') return raw
+  const now = Date.now()
+  if (autoPlaceCache && now - autoPlaceCache.ts < 1800000) return autoPlaceCache.city
+
+  try {
+    const res = await fetch('https://ipwho.is/?fields=success,city', {
+      signal: AbortSignal.timeout(2500),
+    })
+    if (res.ok) {
+      const json = await res.json()
+      if (json?.success && json?.city) {
+        autoPlaceCache = { ts: now, city: String(json.city).trim() }
+        return autoPlaceCache.city
+      }
+    }
+  } catch {}
+
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+    const parts = tz.split('/')
+    const guess = parts[parts.length - 1]?.replace(/_/g, ' ').trim()
+    if (guess && guess.toLowerCase() !== 'utc') {
+      autoPlaceCache = { ts: now, city: guess }
+      return guess
+    }
+  } catch {}
+
+  return 'London'
+}
+
+export async function getWeatherState(place = 'auto') {
+  const q = await resolvePlaceQuery(place)
   const key = q.toLowerCase()
   const now = Date.now()
   const cached = weatherCache.get(key)
@@ -342,8 +376,8 @@ function aqiLabel(aqi) {
   return { label: 'Hazardous', color: '#e0509a' }
 }
 
-export async function getAirQualityState(place = 'New Delhi', force = false) {
-  const q = String(place || 'New Delhi').trim() || 'New Delhi'
+export async function getAirQualityState(place = 'auto', force = false) {
+  const q = await resolvePlaceQuery(place)
   const key = q.toLowerCase()
   const now = Date.now()
   const cached = airQualityCache.get(key)
@@ -432,8 +466,8 @@ function parseIcsEvents(ics, year) {
   return out
 }
 
-export async function getHolidaysState(place = 'New Delhi', year = new Date().getFullYear()) {
-  const q = String(place || 'New Delhi').trim() || 'New Delhi'
+export async function getHolidaysState(place = 'auto', year = new Date().getFullYear()) {
+  const q = await resolvePlaceQuery(place)
   const yr = Math.max(2000, Math.min(2100, Number(year) || new Date().getFullYear()))
   const key = `${q.toLowerCase()}:${yr}`
   const now = Date.now()

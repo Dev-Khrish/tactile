@@ -11,7 +11,7 @@ const NOTE_COLORS = ['#f59e0b', '#2fc4a8', '#38bdf8', '#a78bfa', '#fb7185'] as c
 const DEFAULT_NOTES: ScratchpadNote[] = [
   {
     id: 'note-1',
-    text: 'Quick ideas, stream callouts, or commands...\n\nTap + to add another sticky note.',
+    text: 'Welcome to Scratchpad\n\nJot down notes, snippets, or reminders — synced live across your devices.',
     color: '#f59e0b',
     updatedAt: 1,
   },
@@ -143,7 +143,7 @@ export function ScratchpadWidget() {
           <span className="text-[13px] font-semibold text-white truncate">Scratchpad</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="hidden sm:flex items-center gap-1 mr-1">
+          <div className="flex items-center gap-1 mr-1">
             {NOTE_COLORS.map((c) => (
               <button
                 key={c}

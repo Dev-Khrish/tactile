@@ -327,7 +327,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     wifi: true,
     headset: true,
     gameMode: false,
-    location: 'New Delhi',
+    location: 'auto',
     timezone: 'auto',
     timeFormat: '24h',
     lyricsVisible: true,

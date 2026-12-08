@@ -23,7 +23,7 @@ type AirQualityData = {
 
 export function AirQualityWidget() {
   const { location, set, openControlCentre } = useDevice()
-  const place = location || 'New Delhi'
+  const place = location || 'auto'
   const [data, setData] = useState<AirQualityData | null>(null)
   const [loading, setLoading] = useState(true)
 

@@ -63,7 +63,7 @@ export function WeatherWidget() {
   const { location, set } = useDevice()
   const [data, setData] = useState<WeatherPayload | null>(null)
   const [editingCity, setEditingCity] = useState(false)
-  const [cityDraft, setCityDraft] = useState(location || 'New Delhi')
+  const [cityDraft, setCityDraft] = useState(location === 'auto' ? '' : location || '')
   const [refreshing, setRefreshing] = useState(false)
 
   const fetchWeather = async (place: string, manual = false) => {
@@ -84,17 +84,17 @@ export function WeatherWidget() {
   }
 
   useEffect(() => {
-    const place = (location || 'New Delhi').trim()
-    setCityDraft(place)
+    const place = (location || 'auto').trim()
+    setCityDraft(place.toLowerCase() === 'auto' ? '' : place)
     void fetchWeather(place)
     const id = setInterval(() => void fetchWeather(place), 300000)
     return () => clearInterval(id)
   }, [location])
 
   const submitCity = () => {
-    const next = cityDraft.trim()
+    const next = cityDraft.trim() || 'auto'
     setEditingCity(false)
-    if (next && next !== location) set({ location: next })
+    if (next !== location) set({ location: next })
   }
 
   const hourly = data?.hourly || []
@@ -134,9 +134,21 @@ export function WeatherWidget() {
                 value={cityDraft}
                 onChange={(e) => setCityDraft(e.target.value)}
                 onBlur={submitCity}
-                placeholder="City name…"
-                className="h-[30px] w-[150px] rounded-[9px] border border-[#38bdf8]/40 bg-black/40 px-[10px] text-[13px] text-white outline-none"
+                placeholder="City or 'auto'…"
+                className="h-[30px] w-[140px] rounded-[9px] border border-[#38bdf8]/40 bg-black/40 px-[10px] text-[13px] text-white outline-none"
               />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  setCityDraft('')
+                  setEditingCity(false)
+                  set({ location: 'auto' })
+                }}
+                className="h-[30px] rounded-[9px] bg-white/[0.08] px-[8px] text-[11px] font-medium text-white/75 hover:bg-white/[0.15] hover:text-white"
+              >
+                Auto
+              </button>
             </form>
           ) : (
             <button
@@ -145,7 +157,7 @@ export function WeatherWidget() {
               className="flex items-center gap-[5px] rounded-full bg-white/[0.06] px-[10px] py-[4px] text-[12px] font-semibold text-white/85 hover:bg-white/[0.12]"
             >
               <MapPin className="size-[12px] text-[#38bdf8]" />
-              <span className="truncate">{data?.place || location || 'New Delhi'}</span>
+              <span className="truncate">{data?.place || (location && location !== 'auto' ? location : 'Detecting…')}</span>
               {data?.country ? <span className="text-white/40">· {data.country}</span> : null}
             </button>
           )}
@@ -169,7 +181,7 @@ export function WeatherWidget() {
             <button
               type="button"
               aria-label="Refresh weather"
-              onClick={() => void fetchWeather(location || 'New Delhi', true)}
+              onClick={() => void fetchWeather(location || 'auto', true)}
               className="flex size-[30px] items-center justify-center rounded-full bg-white/[0.06] text-white/60 hover:bg-white/[0.12] hover:text-white"
             >
               <RefreshCw className={cn('size-[13px]', refreshing && 'animate-spin text-[#38bdf8]')} />

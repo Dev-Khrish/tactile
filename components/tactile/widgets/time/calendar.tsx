@@ -83,8 +83,8 @@ export function CalendarWidget() {
 
   useEffect(() => {
     let cancelled = false
-    const place = d.location || 'New Delhi'
-    setRegionLabel(place)
+    const place = d.location || 'auto'
+    setRegionLabel(place === 'auto' ? 'Auto' : place)
     const years = [viewYear - 1, viewYear, viewYear + 1]
 
     const syncFromCache = () => {

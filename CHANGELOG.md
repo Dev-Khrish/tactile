@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.11.1] — 2026-12-08
+### Changed
+- **Global Location Auto-Detection (`auto`)**: Replaced hardcoded `'New Delhi'` default with `'auto'` across `store.tsx`, `WeatherWidget`, `AirQualityWidget`, `CalendarWidget`, `Home`, and `server/lib/feeds.mjs` (`resolvePlaceQuery` using IP geolocation + `Intl` timezone fallback) with a one-tap `Auto` reset in Weather.
+- **Git Pulse Repo Auto-Discovery (`GET /api/git/repos`)**: Added cross-OS local repository discovery (`server/lib/git.mjs`) and one-click repo selector pills inside `GitPulseWidget` so users running TACTILE from any install directory can pick any local repository.
+- **Universal Scratchpad Defaults**: Replaced streamer-specific starter note text with a general welcome note and enabled sticky-note color dots on all screen sizes.
+
 ## [1.11.0] — 2026-12-08
 ### Added
 - **Git & Repo Pulse Widget (`gitpulse`)**: Live repository branch, latest tag, ahead/behind counts, staged/modified/untracked file badges, recent commit feed, inline repo path switcher, and quick Fetch / Pull / Refresh controls backed by `GET /api/git` and `POST /api/git/action` (`server/lib/git.mjs`).

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { getProfileRecord, getTodosData, saveProfileState, saveTodosData, subscribeProfile, subscribeTodos } from './lib/store.mjs'
 import { getAirQualityState, getCryptoState, getHolidaysState, getNewsState, getTwitchChannelInfo, getWeatherState, renderNewsEmbedHtml, searchCrypto } from './lib/feeds.mjs'
-import { getGitPulseState, runGitPulseAction } from './lib/git.mjs'
+import { discoverGitRepos, getGitPulseState, runGitPulseAction } from './lib/git.mjs'
 import {
   controlSoundOnWindows,
   controlSpotify,
@@ -191,7 +191,10 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (urlPath === '/api/weather' && req.method === 'GET') {
-    return sendJson(res, 200, await getWeatherState(parsedUrl.searchParams.get('place') || 'New Delhi'))
+    return sendJson(res, 200, await getWeatherState(parsedUrl.searchParams.get('place') || 'auto'))
+  }
+  if (urlPath === '/api/git/repos' && req.method === 'GET') {
+    return sendJson(res, 200, { repos: discoverGitRepos() })
   }
   if (urlPath === '/api/git' && req.method === 'GET') {
     return sendJson(res, 200, await getGitPulseState(parsedUrl.searchParams.get('path') || ''))
@@ -204,12 +207,12 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (urlPath === '/api/airquality' && req.method === 'GET') {
-    const place = parsedUrl.searchParams.get('place') || 'New Delhi'
+    const place = parsedUrl.searchParams.get('place') || 'auto'
     const force = parsedUrl.searchParams.get('refresh') === '1'
     return sendJson(res, 200, await getAirQualityState(place, force))
   }
   if (urlPath === '/api/holidays' && req.method === 'GET') {
-    const place = parsedUrl.searchParams.get('place') || 'New Delhi'
+    const place = parsedUrl.searchParams.get('place') || 'auto'
     const year = Number(parsedUrl.searchParams.get('year') || new Date().getFullYear())
     return sendJson(res, 200, await getHolidaysState(place, year))
   }
