@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.6] — 2026-12-08
+### Improved (Git Pulse UI)
+- **Panel-Worthy Visual Polish (`git-pulse.tsx`)**: Added adaptive atmospheric hero glow (sync/dirty/ahead/behind/error states), clickable repository dropdown title (`Deck ▾`), segmented Fetch/Pull/Push pill control strip, vertical commit history timeline with conventional-commit color nodes & HEAD glow, and directory/filename contrast in Working Tree.
+
 ## [1.13.5] — 2026-12-08
 ### Added & Fixed
 - **Git Pulse Inline Commit & Push (`server/lib/git.mjs`, `git-pulse.tsx`)**: Added `commit` and `commit_push` actions with an inline commit-message bar whenever `dirtyCount > 0`, and guarded `push` when `dirtyCount > 0 && ahead === 0` (`"Uncommitted changes — commit first"`) so uncommitted edits are never mistaken for pushed commits.

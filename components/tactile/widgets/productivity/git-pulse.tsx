@@ -5,12 +5,14 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   CloudDownload,
   FileDiff,
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
   RefreshCw,
+  Send,
   Tag,
 } from 'lucide-react'
 import { getApiCandidates } from '@/lib/api'
@@ -56,6 +58,23 @@ type GitPulsePayload = {
 type DiscoveredRepo = {
   name: string
   path: string
+}
+
+function splitFilePath(full: string): { dir: string; name: string } {
+  const idx = full.lastIndexOf('/')
+  if (idx === -1) return { dir: '', name: full }
+  return { dir: full.slice(0, idx + 1), name: full.slice(idx + 1) }
+}
+
+function commitBadgeColor(subject: string): string {
+  const m = subject.match(/^(feat|fix|perf|ui|chore|refactor|docs|style|test)(\(|:)/i)
+  if (!m) return '#f97316'
+  const k = m[1].toLowerCase()
+  if (k === 'feat') return '#46d4bb'
+  if (k === 'fix') return '#f0504f'
+  if (k === 'perf') return '#38bdf8'
+  if (k === 'ui' || k === 'style') return '#a78bfa'
+  return '#f59e0b'
 }
 
 export function GitPulseWidget() {
@@ -181,59 +200,94 @@ export function GitPulseWidget() {
     setEditingPath(false)
   }
 
-  const statusTone = (status: string, staged: boolean) => {
-    if (status === '?') return 'text-[#38bdf8] bg-[#38bdf8]/15 border-[#38bdf8]/30'
-    if (status === 'D') return 'text-[#f0504f] bg-[#f0504f]/15 border-[#f0504f]/30'
-    if (staged) return 'text-[#3fd07a] bg-[#3fd07a]/15 border-[#3fd07a]/30'
-    return 'text-[#f59e0b] bg-[#f59e0b]/15 border-[#f59e0b]/30'
+  const statusMeta = (status: string, staged: boolean) => {
+    if (status === '?') return { label: 'NEW', cls: 'text-[#38bdf8] bg-[#38bdf8]/15 border-[#38bdf8]/30' }
+    if (status === 'D') return { label: 'DEL', cls: 'text-[#f0504f] bg-[#f0504f]/15 border-[#f0504f]/30' }
+    if (status === 'A') return { label: 'ADD', cls: 'text-[#3fd07a] bg-[#3fd07a]/15 border-[#3fd07a]/30' }
+    if (staged) return { label: 'STG', cls: 'text-[#3fd07a] bg-[#3fd07a]/15 border-[#3fd07a]/30' }
+    return { label: 'MOD', cls: 'text-[#f59e0b] bg-[#f59e0b]/15 border-[#f59e0b]/30' }
   }
 
   const dirtyCount = data?.dirtyCount ?? 0
   const commitCount = data?.commits?.length ?? 0
+  const ahead = data?.ahead ?? 0
+  const behind = data?.behind ?? 0
+
+  const glowRgba =
+    data?.ok === false
+      ? 'rgba(240,80,79,0.14)'
+      : dirtyCount > 0
+        ? 'rgba(245,158,11,0.14)'
+        : ahead > 0
+          ? 'rgba(63,208,122,0.14)'
+          : behind > 0
+            ? 'rgba(56,189,248,0.14)'
+            : 'rgba(249,115,22,0.12)'
 
   return (
     <Widget
-      className="flex flex-col overflow-hidden bg-[#12141c] p-4"
-      style={{ backgroundImage: 'radial-gradient(circle at 85% 10%, rgba(249,115,22,0.14), transparent 55%)' }}
+      className="flex flex-col overflow-hidden bg-[#101219] p-4 sm:p-5"
+      style={{
+        backgroundImage: `radial-gradient(circle at 88% 8%, ${glowRgba}, transparent 52%), radial-gradient(circle at 12% 95%, rgba(249,115,22,0.06), transparent 45%)`,
+      }}
     >
       <div className="@container flex-1 flex flex-col min-h-0">
-        {/* Top Row: Repo + Branch + Utility Icons */}
-        <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#f97316]/15 border border-[#f97316]/30 flex items-center justify-center shrink-0">
-              <GitBranch className="w-5 h-5 text-[#f97316]" />
+        {/* Top Identity & Sync Header */}
+        <div className="flex items-start justify-between gap-3 pb-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative w-11 h-11 rounded-2xl bg-gradient-to-br from-[#f97316]/25 to-[#f97316]/5 border border-[#f97316]/35 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(249,115,22,0.15)]">
+              <GitBranch className="w-5 h-5 text-[#fb923c]" />
+              {dirtyCount === 0 && data?.ok !== false && (
+                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#3fd07a] ring-2 ring-[#101219]" />
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[16px] font-semibold text-white truncate">
-                  {data?.repoName || 'Git Pulse'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !editingPath
+                    setEditingPath(next)
+                    if (next) void loadRepos()
+                  }}
+                  title="Switch local repository"
+                  className="inline-flex items-center gap-1.5 text-[17px] font-bold tracking-tight text-white hover:text-[#fb923c] transition-colors min-w-0"
+                >
+                  <span className="truncate">{data?.repoName || 'Git Pulse'}</span>
+                  <ChevronDown className={cn('w-4 h-4 text-white/45 shrink-0 transition-transform', editingPath && 'rotate-180')} />
+                </button>
                 {data?.latestTag && (
-                  <span className="hidden @[420px]:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.08] text-[11px] font-mono text-white/85 shrink-0">
-                    <Tag className="w-3 h-3 text-white/55" />
+                  <span className="hidden @[420px]:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.07] border border-white/[0.08] text-[11px] font-mono text-white/80 shrink-0">
+                    <Tag className="w-3 h-3 text-[#f97316]" />
                     {data.latestTag}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 mt-0.5 text-[13px] text-white/65">
-                <span className="font-mono text-[#fb923c] truncate max-w-[180px]">{data?.branch || '…'}</span>
-                {(data?.ahead ?? 0) > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[#3fd07a] font-semibold tabular-nums">
-                    <ArrowUp className="w-3.5 h-3.5" />
-                    {data?.ahead}
+
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#f97316]/12 border border-[#f97316]/25 font-mono text-[12px] font-medium text-[#fb923c] truncate max-w-[180px]">
+                  {data?.branch || '…'}
+                </span>
+                {ahead > 0 && (
+                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-[#3fd07a]/15 border border-[#3fd07a]/30 text-[#3fd07a] text-[11px] font-bold tabular-nums">
+                    <ArrowUp className="w-3 h-3" />
+                    {ahead} ahead
                   </span>
                 )}
-                {(data?.behind ?? 0) > 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[#38bdf8] font-semibold tabular-nums">
-                    <ArrowDown className="w-3.5 h-3.5" />
-                    {data?.behind}
+                {behind > 0 && (
+                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-[#38bdf8]/15 border border-[#38bdf8]/30 text-[#38bdf8] text-[11px] font-bold tabular-nums">
+                    <ArrowDown className="w-3 h-3" />
+                    {behind} behind
                   </span>
+                )}
+                {ahead === 0 && behind === 0 && data?.ok !== false && (
+                  <span className="text-[11px] text-white/45 font-medium">in sync</span>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -243,10 +297,10 @@ export function GitPulseWidget() {
               }}
               title="Switch repository"
               className={cn(
-                'w-10 h-10 rounded-xl flex items-center justify-center transition-colors border',
+                'w-9 h-9 rounded-xl flex items-center justify-center transition-colors border',
                 editingPath
                   ? 'bg-[#f97316]/20 border-[#f97316]/45 text-[#fb923c]'
-                  : 'bg-white/[0.06] border-white/[0.09] text-white/75 hover:text-white hover:bg-white/[0.1]',
+                  : 'bg-white/[0.05] border-white/[0.08] text-white/65 hover:text-white hover:bg-white/[0.1]',
               )}
             >
               <FolderGit2 className="w-4 h-4" />
@@ -255,7 +309,7 @@ export function GitPulseWidget() {
               type="button"
               onClick={load}
               title="Refresh git status"
-              className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.09] flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.1] transition-colors"
+              className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white/65 hover:text-white hover:bg-white/[0.1] transition-colors"
             >
               <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
             </button>
@@ -264,7 +318,7 @@ export function GitPulseWidget() {
 
         {/* Repo Switcher Drawer */}
         {(editingPath || data?.ok === false) && (
-          <div className="flex flex-col gap-2.5 shrink-0 mb-3 p-3 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+          <div className="flex flex-col gap-2.5 shrink-0 mb-3 p-3 rounded-2xl bg-black/30 border border-white/[0.08]">
             {repos.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {repos.map((r) => {
@@ -280,10 +334,10 @@ export function GitPulseWidget() {
                       }}
                       title={r.path}
                       className={cn(
-                        'px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-colors',
+                        'px-3 py-1.5 rounded-xl text-[12px] font-semibold border transition-colors',
                         active
                           ? 'bg-[#f97316]/20 border-[#f97316]/45 text-[#fb923c]'
-                          : 'bg-white/[0.04] border-white/[0.07] text-white/80 hover:bg-white/[0.09] hover:text-white',
+                          : 'bg-white/[0.04] border-white/[0.07] text-white/75 hover:bg-white/[0.09] hover:text-white',
                       )}
                     >
                       {r.name}
@@ -297,11 +351,11 @@ export function GitPulseWidget() {
                 value={draftPath}
                 onChange={(e) => setDraftPath(e.target.value)}
                 placeholder="Any local repo path (blank = auto-detect)"
-                className="flex-1 min-w-0 h-10 px-3 rounded-lg bg-white/[0.06] border border-white/[0.1] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#f97316]/60"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#f97316]/60"
               />
               <button
                 type="submit"
-                className="h-10 px-4 rounded-lg bg-[#f97316] text-black text-[13px] font-semibold hover:brightness-110 transition"
+                className="h-9 px-4 rounded-xl bg-[#f97316] text-black text-[12px] font-bold hover:brightness-110 transition"
               >
                 Use
               </button>
@@ -309,14 +363,14 @@ export function GitPulseWidget() {
           </div>
         )}
 
-        {/* Sync Action Bar: Status + Fetch / Pull / Push */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0 mb-3 px-3 py-2.5 rounded-xl bg-white/[0.045] border border-white/[0.08]">
+        {/* Unified Sync Control Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0 mb-3 px-3 py-2.5 rounded-2xl bg-white/[0.035] border border-white/[0.07]">
           <div className="flex items-center gap-2 min-w-0 text-[13px] font-medium">
             {banner ? (
               <span
                 className={cn(
-                  'px-2.5 py-1 rounded-lg break-words',
-                  banner.ok ? 'bg-[#3fd07a]/15 text-[#3fd07a]' : 'bg-[#f0504f]/15 text-[#f0504f]',
+                  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[12px] font-semibold break-words',
+                  banner.ok ? 'bg-[#3fd07a]/15 text-[#3fd07a] border border-[#3fd07a]/25' : 'bg-[#f0504f]/15 text-[#f0504f] border border-[#f0504f]/25',
                 )}
               >
                 {banner.text}
@@ -324,79 +378,79 @@ export function GitPulseWidget() {
             ) : data?.ok === false ? (
               <span className="text-[#f0504f] truncate">{data.error || 'Select a repository'}</span>
             ) : dirtyCount === 0 ? (
-              <span className="inline-flex items-center gap-1.5 text-[#3fd07a]">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Clean tree</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#3fd07a]/10 border border-[#3fd07a]/20 text-[#3fd07a] text-[12px] font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Clean working tree</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-[#f59e0b]">
-                <FileDiff className="w-4 h-4 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#f59e0b]/12 border border-[#f59e0b]/25 text-[#f59e0b] text-[12px] font-semibold">
+                <FileDiff className="w-3.5 h-3.5 shrink-0" />
                 <span className="tabular-nums">
-                  {dirtyCount} {dirtyCount === 1 ? 'change' : 'changes'}
+                  {dirtyCount} {dirtyCount === 1 ? 'uncommitted file' : 'uncommitted files'}
                 </span>
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 rounded-xl bg-black/25 p-1 border border-white/[0.05]">
             <button
               type="button"
               onClick={() => void runAction('fetch')}
               disabled={busyAction !== null || data?.ok === false}
-              title="git fetch --all --prune (check remote updates safely without changing local files)"
-              className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#f97316]/18 hover:bg-[#f97316]/28 border border-[#f97316]/45 text-[13px] font-semibold text-[#fb923c] transition-colors disabled:opacity-40"
+              title="git fetch --all --prune (check remote updates without modifying local files)"
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#f97316]/16 hover:bg-[#f97316]/28 text-[12.5px] font-semibold text-[#fb923c] transition-colors disabled:opacity-40"
             >
-              <CloudDownload className={cn('w-4 h-4', busyAction === 'fetch' && 'animate-bounce')} />
+              <CloudDownload className={cn('w-3.5 h-3.5', busyAction === 'fetch' && 'animate-bounce')} />
               <span>{busyAction === 'fetch' ? 'Fetching…' : 'Fetch'}</span>
             </button>
             <button
               type="button"
               onClick={() => void runAction('pull')}
               disabled={busyAction !== null || data?.ok === false}
-              title="git pull --ff-only (download and merge remote commits into current branch)"
+              title="git pull --ff-only (download and merge remote commits)"
               className={cn(
-                'h-10 inline-flex items-center gap-1.5 px-3.5 rounded-xl border text-[13px] font-semibold transition-colors disabled:opacity-40',
-                (data?.behind ?? 0) > 0
-                  ? 'bg-[#38bdf8]/20 hover:bg-[#38bdf8]/30 border-[#38bdf8]/45 text-[#38bdf8]'
-                  : 'bg-white/[0.07] hover:bg-white/[0.13] border-white/[0.11] text-white/90',
+                'h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-[12.5px] font-semibold transition-colors disabled:opacity-40',
+                behind > 0
+                  ? 'bg-[#38bdf8]/22 hover:bg-[#38bdf8]/32 text-[#38bdf8]'
+                  : 'bg-white/[0.05] hover:bg-white/[0.11] text-white/85',
               )}
             >
-              <ArrowDown className={cn('w-4 h-4 text-[#38bdf8]', busyAction === 'pull' && 'animate-bounce')} />
+              <ArrowDown className={cn('w-3.5 h-3.5 text-[#38bdf8]', busyAction === 'pull' && 'animate-bounce')} />
               <span>{busyAction === 'pull' ? 'Pulling…' : 'Pull'}</span>
             </button>
             <button
               type="button"
               onClick={() => void runAction('push')}
               disabled={busyAction !== null || data?.ok === false}
-              title="git push (upload local commits to remote)"
+              title="git push (upload committed changes to remote)"
               className={cn(
-                'h-10 inline-flex items-center gap-1.5 px-3.5 rounded-xl border text-[13px] font-semibold transition-colors disabled:opacity-40',
-                (data?.ahead ?? 0) > 0
-                  ? 'bg-[#3fd07a]/20 hover:bg-[#3fd07a]/30 border-[#3fd07a]/45 text-[#3fd07a]'
-                  : 'bg-white/[0.07] hover:bg-white/[0.13] border-white/[0.11] text-white/90',
+                'h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-[12.5px] font-semibold transition-colors disabled:opacity-40',
+                ahead > 0
+                  ? 'bg-[#3fd07a]/22 hover:bg-[#3fd07a]/32 text-[#3fd07a]'
+                  : 'bg-white/[0.05] hover:bg-white/[0.11] text-white/85',
               )}
             >
-              <ArrowUp className={cn('w-4 h-4 text-[#3fd07a]', busyAction === 'push' && 'animate-bounce')} />
+              <ArrowUp className={cn('w-3.5 h-3.5 text-[#3fd07a]', busyAction === 'push' && 'animate-bounce')} />
               <span>{busyAction === 'push' ? 'Pushing…' : 'Push'}</span>
             </button>
           </div>
         </div>
 
-        {/* Quick Commit & Push Bar (shown when working tree has uncommitted changes) */}
+        {/* Sleek Inline Commit & Push Bar (when working tree has edits) */}
         {dirtyCount > 0 && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0 mb-3 px-3 py-2.5 rounded-xl bg-[#f59e0b]/[0.08] border border-[#f59e0b]/25">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 mb-3 p-2.5 rounded-2xl bg-[#161923] border border-[#f59e0b]/25">
             <input
               value={commitMsg}
               onChange={(e) => setCommitMsg(e.target.value)}
-              placeholder="Commit message (e.g. update config)…"
-              className="flex-1 min-w-[160px] h-9 px-3 rounded-lg bg-black/35 border border-white/[0.1] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#f97316]/60"
+              placeholder="Commit message (e.g. feat: update widget)…"
+              className="flex-1 min-w-[160px] h-9 px-3 rounded-xl bg-black/40 border border-white/[0.08] text-[13px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#f97316]/60"
             />
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => void runAction('commit')}
                 disabled={busyAction !== null}
-                className="h-9 px-3 rounded-lg bg-white/[0.1] hover:bg-white/[0.18] text-[12px] font-semibold text-white transition-colors disabled:opacity-40"
+                className="h-9 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-[12px] font-semibold text-white transition-colors disabled:opacity-40"
               >
                 {busyAction === 'commit' ? 'Committing…' : 'Commit'}
               </button>
@@ -404,9 +458,10 @@ export function GitPulseWidget() {
                 type="button"
                 onClick={() => void runAction('commit_push')}
                 disabled={busyAction !== null}
-                className="h-9 px-3 rounded-lg bg-[#3fd07a] text-black text-[12px] font-semibold hover:brightness-110 transition disabled:opacity-40"
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-gradient-to-r from-[#3fd07a] to-[#2fc4a8] text-[#051812] text-[12px] font-bold hover:brightness-110 transition disabled:opacity-40"
               >
-                {busyAction === 'commit_push' ? 'Pushing…' : 'Commit & Push'}
+                <Send className="w-3.5 h-3.5" />
+                <span>{busyAction === 'commit_push' ? 'Pushing…' : 'Commit & Push'}</span>
               </button>
             </div>
           </div>
@@ -419,67 +474,88 @@ export function GitPulseWidget() {
             onClick={() => setMobileTab('commits')}
             className={cn(
               'h-9 rounded-lg text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5',
-              mobileTab === 'commits' ? 'bg-white/[0.12] text-white' : 'text-white/60 hover:text-white/85',
+              mobileTab === 'commits' ? 'bg-white/[0.12] text-white' : 'text-white/55 hover:text-white/85',
             )}
           >
             <GitCommitHorizontal className="w-4 h-4 text-[#f97316]" />
             <span>Commits</span>
-            <span className="text-[12px] text-white/55 tabular-nums">({commitCount})</span>
+            <span className="text-[12px] text-white/50 tabular-nums">({commitCount})</span>
           </button>
           <button
             type="button"
             onClick={() => setMobileTab('changes')}
             className={cn(
               'h-9 rounded-lg text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5',
-              mobileTab === 'changes' ? 'bg-white/[0.12] text-white' : 'text-white/60 hover:text-white/85',
+              mobileTab === 'changes' ? 'bg-white/[0.12] text-white' : 'text-white/55 hover:text-white/85',
             )}
           >
             <FileDiff className="w-4 h-4 text-[#f59e0b]" />
             <span>Changes</span>
-            <span className="text-[12px] text-white/55 tabular-nums">({dirtyCount})</span>
+            <span className="text-[12px] text-white/50 tabular-nums">({dirtyCount})</span>
           </button>
         </div>
 
-        {/* Content Panels: Single-tab full height on narrow containers, 2-col on >= 560px */}
+        {/* Content Panels: Commit Timeline + Working Tree */}
         <div className="flex-1 min-h-0 grid grid-cols-1 @[560px]:grid-cols-2 gap-3 overflow-hidden">
-          {/* Recent Commits */}
+          {/* Recent Commits Timeline */}
           <div
             className={cn(
-              'flex-col min-h-0 rounded-xl bg-white/[0.03] border border-white/[0.06] p-3',
+              'flex-col min-h-0 rounded-2xl bg-white/[0.025] border border-white/[0.06] p-3.5',
               mobileTab === 'commits' ? 'flex' : 'hidden @[560px]:flex',
             )}
           >
-            <div className="flex items-center justify-between mb-2.5 shrink-0">
-              <span className="text-[12px] font-semibold uppercase tracking-wider text-white/55">
-                Recent Commits
+            <div className="flex items-center justify-between mb-3 shrink-0">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">
+                Commit History
               </span>
-              <span className="text-[12px] text-white/50 tabular-nums">{commitCount} latest</span>
+              <span className="text-[11px] font-mono text-white/40 tabular-nums">{commitCount} recent</span>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+            <div className="tc-noscroll flex-1 min-h-0 overflow-y-auto pr-0.5">
               {commitCount === 0 ? (
-                <div className="h-full flex items-center justify-center text-[14px] text-white/45 py-6">
+                <div className="h-full flex items-center justify-center text-[13px] text-white/40 py-6">
                   No commits found
                 </div>
               ) : (
-                data?.commits?.map((c) => (
-                  <div
-                    key={c.hash}
-                    className="p-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.05] transition-colors"
-                  >
-                    <div className="text-[14px] font-medium text-white/95 leading-snug line-clamp-2">
-                      {c.subject}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-[12px] text-white/55 mt-1.5">
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-[#fb923c] bg-[#f97316]/15 px-1.5 py-0.5 rounded">
-                          {c.hash}
-                        </span>
-                        <span className="truncate">{c.author}</span>
-                      </span>
-                      <span className="shrink-0">{c.relativeTime}</span>
-                    </div>
-                  </div>
-                ))
+                <div className="relative pl-4 space-y-2.5 before:content-[''] before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-[1.5px] before:bg-white/[0.08]">
+                  {data?.commits?.map((c, idx) => {
+                    const dotColor = commitBadgeColor(c.subject)
+                    const isHead = idx === 0
+                    return (
+                      <div
+                        key={c.hash}
+                        className={cn(
+                          'relative p-2.5 rounded-xl border transition-colors',
+                          isHead
+                            ? 'bg-white/[0.055] border-white/[0.1]'
+                            : 'bg-white/[0.025] hover:bg-white/[0.055] border-white/[0.04]',
+                        )}
+                      >
+                        <span
+                          className="absolute -left-[14.5px] top-3.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#101219]"
+                          style={{
+                            backgroundColor: dotColor,
+                            boxShadow: isHead ? `0 0 10px ${dotColor}` : undefined,
+                          }}
+                        />
+                        <div className="text-[13.5px] font-medium text-white/95 leading-snug line-clamp-2">
+                          {c.subject}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11.5px] text-white/50 mt-1.5">
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <span
+                              className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-md"
+                              style={{ color: dotColor, backgroundColor: `${dotColor}18` }}
+                            >
+                              {c.hash}
+                            </span>
+                            <span className="truncate">{c.author}</span>
+                          </span>
+                          <span className="shrink-0 text-white/40">{c.relativeTime}</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </div>
           </div>
@@ -487,40 +563,51 @@ export function GitPulseWidget() {
           {/* Working Tree */}
           <div
             className={cn(
-              'flex-col min-h-0 rounded-xl bg-white/[0.03] border border-white/[0.06] p-3',
+              'flex-col min-h-0 rounded-2xl bg-white/[0.025] border border-white/[0.06] p-3.5',
               mobileTab === 'changes' ? 'flex' : 'hidden @[560px]:flex',
             )}
           >
-            <div className="flex items-center justify-between mb-2.5 shrink-0">
-              <span className="text-[12px] font-semibold uppercase tracking-wider text-white/55">
+            <div className="flex items-center justify-between mb-3 shrink-0">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">
                 Working Tree
               </span>
-              <span className="text-[12px] text-white/50 tabular-nums">
+              <span className="text-[11px] font-mono text-white/40 tabular-nums">
                 {dirtyCount} {dirtyCount === 1 ? 'file' : 'files'}
               </span>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+            <div className="tc-noscroll flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
               {(data?.changedFiles?.length ?? 0) === 0 ? (
-                <div className="h-full flex items-center justify-center text-[14px] text-white/45 py-6">
-                  Everything committed
+                <div className="h-full flex flex-col items-center justify-center gap-2 text-center py-6">
+                  <div className="w-10 h-10 rounded-full bg-[#3fd07a]/10 border border-[#3fd07a]/20 flex items-center justify-center">
+                    <CheckCircle2 className="w-5 h-5 text-[#3fd07a]" />
+                  </div>
+                  <div className="text-[13px] font-semibold text-white/75">Everything committed</div>
+                  <div className="text-[11.5px] text-white/40">No local modifications pending</div>
                 </div>
               ) : (
-                data?.changedFiles?.map((item, idx) => (
-                  <div
-                    key={`${item.file}-${idx}`}
-                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
-                  >
-                    <span
-                      className={cn(
-                        'w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-[12px] font-bold border',
-                        statusTone(item.status, item.staged),
-                      )}
+                data?.changedFiles?.map((item, idx) => {
+                  const meta = statusMeta(item.status, item.staged)
+                  const { dir, name } = splitFilePath(item.file)
+                  return (
+                    <div
+                      key={`${item.file}-${idx}`}
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.04] transition-colors"
                     >
-                      {item.status}
-                    </span>
-                    <span className="text-[13px] text-white/90 font-mono truncate">{item.file}</span>
-                  </div>
-                ))
+                      <span
+                        className={cn(
+                          'px-1.5 py-0.5 shrink-0 rounded-md flex items-center justify-center text-[10px] font-bold tracking-wider border',
+                          meta.cls,
+                        )}
+                      >
+                        {meta.label}
+                      </span>
+                      <div className="min-w-0 font-mono text-[12.5px] truncate">
+                        {dir && <span className="text-white/40">{dir}</span>}
+                        <span className="text-white/95 font-medium">{name}</span>
+                      </div>
+                    </div>
+                  )
+                })
               )}
             </div>
           </div>
