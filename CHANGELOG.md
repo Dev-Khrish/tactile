@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.1] — 2026-12-08
+### Performance
+- **Compositor-Only Pill & Pico Glows (`globals.css`)**: Replaced Dynamic Island `max-width`/`padding` layout animations (`tc-pill-stretch`/`tc-pill-shrink`) with `scaleX` + `opacity`, removed per-frame `box-shadow` repaints from `tc-pico-single`/`tc-pico-double`/`tc-pico-hold-pulse`, and promoted `tc-shimmer-bar::after`, `tc-flow-up`, `tc-flow-down`, `tc-page-next`, and `tc-page-prev` with `will-change`.
+- **Waypoints SVG & Height Reflow Elimination (`waypoints-card.tsx`)**: Removed `article` CSS `height` WAAPI animation, throttled `#motionFrame` SVG `#trail()` updates to ~30fps, and added `will-change: transform` on the orbiting step ring.
+- **Off-Screen Page Freeze (`device.tsx`)**: Paused animations (`tc-page-paused`) and skipped off-screen layout/paint (`contentVisibility: hidden`) on non-adjacent pages/slides, and replaced `transition-all` on root/slot/ring elements (`device.tsx`, `todo.tsx`).
+
 ## [1.13.0] — 2026-12-08
 ### Performance (Hybrid Pre-Rendered Engine)
 - **Pre-Rendered Hardware-Decoded Ambient Loops (`public/assets/aurora-loop.mp4`, `earth-loop.mp4`)**: Pre-rendered 720p30 H.264 Ken Burns loops on PC via `ffmpeg` and wired `<video>` playback in `HomeWidget` and `DisplayModeBackdrop` (`device.tsx`, with `.mp4` MIME support in `server/index.mjs`) so ambient motion runs on the device's hardware video decoder instead of CSS transforms over PNGs.
