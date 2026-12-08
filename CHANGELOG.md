@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.4] — 2026-12-08
+### Fixed & Improved
+- **Git Pulse Push/Pull/Fetch Reliability (`server/lib/git.mjs`, `git-pulse.tsx`)**: Added `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never` to `runGit` so git commands never hang waiting for interactive prompts, added automatic `git push -u origin HEAD` fallback when a branch has no upstream, extracted crisp error messages, prevented banner timer collisions, and removed banner text truncation.
+- **Agents & Waypoints Small-Device Readability (`agents.tsx`, `waypoints-card.tsx`)**: Scaled up Waypoints Shadow DOM typography (`15px` base, `22px` step nodes, larger kind/code/detail badges, `38px` touch buttons) and `AgentsWidget` header/tab pills (`40px` height, `13px–18px` labels).
+
 ## [1.13.3] — 2026-12-08
 ### Fixed & Improved (Agents App)
 - **Persistent Agent State & Auto-Init (`server/lib/agents.mjs`)**: Persisted `agentsStore` to `server/data/agents.json` so active/recent runs survive server restarts, added `ensureActiveRun` so `step`/`log`/`progress`/`confirm`/`ask` events never get silently dropped if `begin` was skipped, and dynamically extended `steps` when jumping indices.

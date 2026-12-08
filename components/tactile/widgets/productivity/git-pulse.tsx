@@ -69,6 +69,7 @@ export function GitPulseWidget() {
   const [editingPath, setEditingPath] = useState(false)
   const [draftPath, setDraftPath] = useState(repoPath)
   const [mobileTab, setMobileTab] = useState<'commits' | 'changes'>('commits')
+  const bannerTimerRef = useRef<number | null>(null)
   const apiBaseRef = useRef<string | null>(null)
 
   const loadRepos = useCallback(async () => {
@@ -119,8 +120,12 @@ export function GitPulseWidget() {
   }, [load])
 
   const showBanner = (text: string, ok: boolean) => {
+    if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current)
     setBanner({ text, ok })
-    window.setTimeout(() => setBanner(null), 4500)
+    bannerTimerRef.current = window.setTimeout(() => {
+      bannerTimerRef.current = null
+      setBanner(null)
+    }, 5000)
   }
 
   const runAction = async (action: 'fetch' | 'pull' | 'push') => {
@@ -302,7 +307,7 @@ export function GitPulseWidget() {
             {banner ? (
               <span
                 className={cn(
-                  'px-2.5 py-1 rounded-lg truncate max-w-[240px]',
+                  'px-2.5 py-1 rounded-lg break-words',
                   banner.ok ? 'bg-[#3fd07a]/15 text-[#3fd07a]' : 'bg-[#f0504f]/15 text-[#f0504f]',
                 )}
               >

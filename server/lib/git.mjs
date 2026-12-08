@@ -5,13 +5,24 @@ import path from 'node:path'
 
 function runGit(cwd, args, timeout = 8000) {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd, timeout, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
-      resolve({
-        ok: !err,
-        stdout: String(stdout || '').trimEnd(),
-        stderr: String(stderr || '').trim(),
-      })
-    })
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        timeout,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      },
+      (err, stdout, stderr) => {
+        resolve({
+          ok: !err,
+          stdout: String(stdout || '').trimEnd(),
+          stderr: String(stderr || '').trim(),
+        })
+      },
+    )
   })
 }
 
@@ -201,13 +212,17 @@ export async function runGitPulseAction({ action, path: inputPath = '' } = {}) {
   }
 
   if (action === 'push') {
-    const res = await runGit(repoPath, ['push'], 20000)
+    let res = await runGit(repoPath, ['push'], 20000)
+    if (!res.ok && /has no upstream branch/i.test(res.stderr)) {
+      res = await runGit(repoPath, ['push', '-u', 'origin', 'HEAD'], 20000)
+    }
     const state = await getGitPulseState(repoPath)
     const upToDate = res.stderr.includes('Everything up-to-date') || res.stdout.includes('Everything up-to-date')
+    const errLine = res.stderr.split(/\r?\n/).find((l) => /fatal:|error:|rejected/i.test(l)) || res.stderr
     return {
       ...state,
       actionOk: res.ok,
-      actionMessage: res.ok ? (upToDate ? 'Up to date' : 'Pushed to remote') : res.stderr || 'Push failed',
+      actionMessage: res.ok ? (upToDate ? 'Up to date' : 'Pushed to remote') : errLine || 'Push failed',
     }
   }
 

@@ -400,29 +400,29 @@ export function AgentsWidget() {
   }
 
   return (
-    <Widget className="flex flex-col px-[20px] pb-[18px] pt-[18px]">
+    <Widget className="flex flex-col p-3.5 sm:px-[20px] sm:pb-[18px] sm:pt-[18px]">
       {/* Header + Agent Switcher */}
       <div className="flex items-center justify-between gap-[10px]">
-        <div className="flex items-center gap-[8px]">
-          <div className="flex size-[36px] shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
-            <Bot className="size-[18px]" style={{ color: activeMeta.color }} />
+        <div className="flex items-center gap-[10px]">
+          <div className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
+            <Bot className="size-[20px]" style={{ color: activeMeta.color }} />
           </div>
           <div>
             <div className="flex items-center gap-[6px]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/40">AI Waypoints</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/45">AI Waypoints</span>
               <span
                 className={cn(
-                  'inline-flex items-center gap-[4px] rounded-full px-[6px] py-[1px] text-[9px] font-semibold',
+                  'inline-flex items-center gap-[4px] rounded-full px-[7px] py-[2px] text-[10px] font-semibold',
                   sseStatus === 'live'
                     ? 'bg-[#3fd07a]/15 text-[#3fd07a]'
                     : 'bg-[#f2b53a]/15 text-[#f2b53a]',
                 )}
               >
-                <span className={cn('size-[5px] rounded-full', sseStatus === 'live' ? 'bg-[#3fd07a]' : 'bg-[#f2b53a] animate-pulse')} />
+                <span className={cn('size-[6px] rounded-full', sseStatus === 'live' ? 'bg-[#3fd07a]' : 'bg-[#f2b53a] animate-pulse')} />
                 {sseStatus === 'live' ? 'Live' : 'Syncing'}
               </span>
             </div>
-            <div className="text-[17px] font-bold leading-tight text-white">Agents</div>
+            <div className="text-[18px] font-bold leading-tight text-white">Agents</div>
           </div>
         </div>
 
@@ -431,19 +431,19 @@ export function AgentsWidget() {
             type="button"
             aria-label="Refresh agents"
             onClick={() => void loadSnapshot(true)}
-            className="flex size-[34px] items-center justify-center rounded-full bg-white/[0.06] text-white/60 hover:bg-white/[0.12] hover:text-white"
+            className="flex size-[38px] items-center justify-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white"
           >
-            <RefreshCw className={cn('size-[14px]', refreshing && 'animate-spin')} />
+            <RefreshCw className={cn('size-[16px]', refreshing && 'animate-spin')} />
           </button>
           <button
             type="button"
             onClick={() => setShowConnect((v) => !v)}
             className={cn(
-              'flex h-[34px] items-center gap-[6px] rounded-full px-[12px] text-[12px] font-bold transition-colors',
-              showConnect ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.07] text-white/85 hover:bg-white/[0.14]',
+              'flex h-[38px] items-center gap-[6px] rounded-full px-[14px] text-[13px] font-bold transition-colors',
+              showConnect ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.07] text-white/90 hover:bg-white/[0.14]',
             )}
           >
-            <Link2 className="size-[13px]" />
+            <Link2 className="size-[14px]" />
             Connect AI
           </button>
           {activeAgent && activeAgent.state !== 'idle' && (
@@ -454,9 +454,9 @@ export function AgentsWidget() {
                 clearDemoTimers()
                 void postAgent('/api/agents/reply', { agent: selectedId, action: 'reset' })
               }}
-              className="flex size-[34px] items-center justify-center rounded-full bg-white/[0.06] text-white/60 hover:bg-white/[0.12] hover:text-white"
+              className="flex size-[38px] items-center justify-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white"
             >
-              <RotateCcw className="size-[14px]" />
+              <RotateCcw className="size-[16px]" />
             </button>
           )}
         </div>
@@ -485,17 +485,17 @@ export function AgentsWidget() {
               type="button"
               onClick={() => setSelectedId(tab.id)}
               className={cn(
-                'flex h-[34px] items-center justify-center gap-[6px] rounded-[10px] px-[8px] text-[12px] font-bold transition-colors',
-                active ? 'bg-[#1f222d] text-white shadow-sm' : 'text-white/55 hover:text-white/85',
+                'flex h-[40px] items-center justify-center gap-[6px] rounded-[10px] px-[8px] text-[13px] font-bold transition-colors',
+                active ? 'bg-[#1f222d] text-white shadow-sm' : 'text-white/60 hover:text-white/90',
               )}
             >
               <span
-                className={cn('size-[7px] shrink-0 rounded-full', st === 'running' && 'animate-pulse')}
+                className={cn('size-[8px] shrink-0 rounded-full', st === 'running' && 'animate-pulse')}
                 style={{ background: dotColor }}
               />
               <span className="truncate">{tab.name}</span>
               {badge && (
-                <span className="shrink-0 rounded bg-white/[0.08] px-[5px] py-[1px] font-mono text-[9px] font-semibold text-white/75">
+                <span className="shrink-0 rounded bg-white/[0.1] px-[5px] py-[1px] font-mono text-[10px] font-semibold text-white/85">
                   {badge}
                 </span>
               )}
