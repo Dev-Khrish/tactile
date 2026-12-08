@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.8.2] — 2026-12-08
+
+### Added & Improved
+- **Colorful & Kinetic `eul` System Monitor** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx), [globals.css](file:///C:/Users/Khrish/Downloads/Deck/app/globals.css)):
+  - Added color-coded ambient section themes (`Cyan/Blue` CPU, `Emerald` Memory, `Violet/Sky` Network, `Teal/Amber/Coral` Disks, `Amber/Orange` GPU) with dynamic load-based threshold colors and temperature badges.
+  - Added smooth `requestAnimationFrame` number interpolation (`useAnimatedValue`), glowing gradient sparklines with pulsing live cursor dots, shimmering progress bars (`tc-shimmer-bar`), animated network flow arrows (`tc-flow-up` / `tc-flow-down`), and process memory heat bars.
+
+---
+
 ## [1.8.1] — 2026-12-08
 
 ### Improved
