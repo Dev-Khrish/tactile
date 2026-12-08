@@ -313,7 +313,7 @@ export function TodoWidget() {
               strokeWidth="5"
               strokeLinecap="round"
               strokeDasharray={`${ringPct * 113} 113`}
-              className="transition-[stroke-dasharray] duration-500"
+              className="transition-all duration-500"
             />
           </svg>
           <div className="leading-tight">

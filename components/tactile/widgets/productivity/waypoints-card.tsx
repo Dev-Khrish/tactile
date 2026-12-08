@@ -97,7 +97,7 @@ const BASE_SETTINGS = {
 
 const WAYPOINTS_CSS = `
 :host{display:block;width:100%;--wp-card:#141417;--wp-border:rgba(255,255,255,.08);--wp-text:#f0f0f2;--wp-secondary:#929297;--wp-line:#44444c;--wp-accent:#42aaff;--wp-warning:#ffac4a;--wp-error:#ff827b;--wp-font:13.5px;--wp-leading:19px;--wp-indent:38px;--wp-inset:14px;--wp-radius:14px;--wp-gap:34px;--wp-bubble:10px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--wp-text)}
-*{box-sizing:border-box}article{position:relative;overflow:hidden;contain:layout style;border:1px solid var(--wp-border);border-radius:var(--wp-radius);background:var(--wp-card);padding:var(--wp-inset);font-size:var(--wp-font);line-height:var(--wp-leading)}
+*{box-sizing:border-box}article{position:relative;overflow:hidden;border:1px solid var(--wp-border);border-radius:var(--wp-radius);background:var(--wp-card);padding:var(--wp-inset);font-size:var(--wp-font);line-height:var(--wp-leading)}
 article.light{color-scheme:light;--panel:#e9e9ed;--action:#f6f6f8;color:#222}article:not(.light){--panel:#202024;--action:#19191b}
 header{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;line-height:1.3}
 h1{font-size:1.05em;font-weight:690;line-height:1.2;letter-spacing:-.03em;margin:0}
@@ -842,9 +842,11 @@ function registerWaypointsElement() {
       const track = this.shadowRoot?.querySelector('.progress') as HTMLElement | null
       const bars = track && [...track.querySelectorAll('.segment')]
       if (!track || !bars?.length || !track.clientWidth) return
+      const box = track.getBoundingClientRect()
+      const scale = box.width / track.clientWidth
       const segments = bars.map((el) => {
-        const htmlEl = el as HTMLElement
-        return { x: htmlEl.offsetLeft, w: htmlEl.offsetWidth, bar: htmlEl.firstElementChild as HTMLElement }
+        const rect = el.getBoundingClientRect()
+        return { x: (rect.left - box.left) / scale, w: rect.width / scale, bar: el.firstElementChild as HTMLElement }
       })
       const active = segments[this.#current] || segments.at(-1)!
       const target = this.#state === 'done' ? segments.at(-1)!.x + segments.at(-1)!.w : active.x + active.w * this.#fill

@@ -9,15 +9,6 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
-## [1.12.1] — 2026-12-08
-### Performance
-- **Zero-Visual-Change Animation & Compositor Optimization**:
-  - Removed expensive per-frame `filter: blur(3px)` rasterization from `@keyframes tc-widget-enter` (`app/globals.css`), switching to pure GPU-composited `translate3d` + `will-change: transform, opacity`.
-  - Promoted `.tc-page-next`, `.tc-page-prev`, `.tc-shimmer-bar::after`, `.tc-flow-up`, `.tc-flow-down`, and `tc-kenburns` onto GPU compositor layers via `translate3d` and targeted `will-change`.
-  - Isolated widget paint/layout invalidation with `contain: layout paint style` in `<Widget>` (`ui.tsx`) and `contain: layout style` on Waypoints cards (`waypoints-card.tsx`).
-  - Eliminated 60fps `getBoundingClientRect()` layout thrashing inside `WaypointsCard.#renderProgress` by switching to `offsetLeft` / `offsetWidth`.
-  - Replaced `transition-all` on root/toast/slot containers (`device.tsx`, `todo.tsx`) with explicit property transitions.
-
 ## [1.12.0] — 2026-12-08
 ### Fixed & Improved
 - **Per-Agent Bridge Isolation (`server/lib/agents.mjs`)**: Expanded `normalizeAgentId` for Claude Code (`claude_code`, `claude-code`, `claudecode`) and Codex (`codex-cli`, `openai-codex`) aliases so CLI agents never fall back to `antigravity`, and isolated `stop` status updates cleanly per agent.

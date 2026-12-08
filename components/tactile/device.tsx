@@ -318,7 +318,7 @@ export function Device() {
             }}
           >
             <div
-              className={`absolute inset-0 will-change-[opacity,transform] transition-[opacity,transform] duration-500 ${compact ? 'flex flex-col px-[10px] pt-[max(12px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))]' : 'px-[16px] py-[12px]'}`}
+              className={`absolute inset-0 transition-all duration-500 ${compact ? 'flex flex-col px-[10px] pt-[max(12px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))]' : 'px-[16px] py-[12px]'}`}
               style={{
                 opacity: device.displayMode ? 0 : 1,
                 transform: device.displayMode ? 'scale(0.97)' : 'scale(1)',
@@ -464,7 +464,7 @@ export function Device() {
                                         type="button"
                                         aria-label={`Add widget to slot ${i + 1}`}
                                         onClick={() => device.set({ activeSlot: i, controlCentreSection: 'widgets', controlCentre: true })}
-                                        className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-[border-color,background-color,color] duration-300 hover:border-[#46d4bb]/60 hover:bg-[#46d4bb]/[0.06] hover:text-[#46d4bb]"
+                                        className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-all duration-300 hover:border-[#46d4bb]/60 hover:bg-[#46d4bb]/[0.06] hover:text-[#46d4bb]"
                                       >
                                         <Plus className="size-[38px]" />
                                         <span className="text-[18px] font-medium">Add a widget</span>
@@ -491,7 +491,7 @@ export function Device() {
                                           onClick={() => {
                                             device.set({ activeSlot: i, controlCentreSection: 'widgets', controlCentre: true })
                                           }}
-                                          className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-[border-color,background-color,color] duration-300 hover:border-[#46d4bb]/60 hover:bg-[#46d4bb]/[0.06] hover:text-[#46d4bb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46d4bb]"
+                                          className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-all duration-300 hover:border-[#46d4bb]/60 hover:bg-[#46d4bb]/[0.06] hover:text-[#46d4bb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46d4bb]"
                                         >
                                           <Plus className="size-[38px]" />
                                           <span className="text-[18px] font-medium">Add a widget</span>
@@ -510,7 +510,7 @@ export function Device() {
                   </div>
                   {pages.length > 1 && (
                     <div
-                      className={`pointer-events-none absolute bottom-[14px] left-1/2 z-20 -translate-x-1/2 transition-[opacity,transform] duration-300 ${
+                      className={`pointer-events-none absolute bottom-[14px] left-1/2 z-20 -translate-x-1/2 transition-all duration-300 ${
                         showPageBar ? 'translate-y-0 opacity-100' : 'translate-y-[8px] opacity-0'
                       }`}
                     >
@@ -587,10 +587,7 @@ function Wallpaper() {
           src={src}
           alt=""
           className="size-full object-cover"
-          style={{
-          animation: displayMode ? 'tc-kenburns 36s ease-in-out infinite alternate' : undefined,
-          willChange: displayMode ? 'transform' : undefined,
-        }}
+          style={{ animation: displayMode ? 'tc-kenburns 36s ease-in-out infinite alternate' : undefined }}
           draggable={false}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/30" />

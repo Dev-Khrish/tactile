@@ -50,7 +50,7 @@ export function Widget({
 }) {
   return (
     <section
-      style={{ contain: 'layout paint style', ...style }}
+      style={{ contain: 'layout style', ...style }}
       className={cn(
         'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#121318] text-white transition-[border-color,box-shadow] duration-200 hover:border-white/[0.11]',
         className,
