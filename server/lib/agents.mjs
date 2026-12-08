@@ -39,8 +39,30 @@ const agentsStore = new Map([
 ])
 
 function normalizeAgentId(raw) {
-  const clean = String(raw || 'antigravity').trim().toLowerCase()
-  if (clean === 'claude code' || clean === 'claude-code') return 'claude'
+  const clean = String(raw || '').trim().toLowerCase()
+  if (!clean) return 'antigravity'
+  if (
+    clean === 'claude' ||
+    clean === 'claude code' ||
+    clean === 'claude-code' ||
+    clean === 'claude_code' ||
+    clean === 'claudecode'
+  ) {
+    return 'claude'
+  }
+  if (
+    clean === 'codex' ||
+    clean === 'codex cli' ||
+    clean === 'codex-cli' ||
+    clean === 'codex_cli' ||
+    clean === 'openai-codex' ||
+    clean === 'openai codex'
+  ) {
+    return 'codex'
+  }
+  if (clean === 'antigravity' || clean === 'agy' || clean === 'gemini') {
+    return 'antigravity'
+  }
   if (agentsStore.has(clean)) return clean
   return 'antigravity'
 }
@@ -148,7 +170,13 @@ export function updateAgentFromBridge(body = {}) {
     if (step && body.message) {
       step.logs = [
         ...step.logs,
-        { message: String(body.message), path: String(body.path || ''), ts: now },
+        {
+          message: String(body.message),
+          path: String(body.path || ''),
+          detail: String(body.detail || ''),
+          kind: String(body.kind || ''),
+          ts: now,
+        },
       ].slice(-25)
     }
   } else if (action === 'ask' || action === 'confirm') {
@@ -177,6 +205,10 @@ export function updateAgentFromBridge(body = {}) {
   } else if (action === 'stop') {
     a.state = 'stopped'
     a.notice = String(body.message || 'Stopped by user.')
+    if (a.steps[a.currentStep]) {
+      a.steps[a.currentStep].statusText = 'Stopped'
+      a.steps[a.currentStep].endedAt = a.steps[a.currentStep].endedAt || now
+    }
   } else if (action === 'resume') {
     a.state = a.query?.kind || 'running'
     a.notice = ''
@@ -278,6 +310,28 @@ export function getAgentsRuleStatus() {
   return { ok: true, installed, paths }
 }
 
+function buildRuleBlock(id, name, base) {
+  const winCmd = `Invoke-RestMethod -Uri "${base}/api/agents" -Method Post -ContentType "application/json" -Body '<JSON>'`
+  const shCmd = `curl -sS -X POST "${base}/api/agents" -H "Content-Type: application/json" -d '<JSON>'`
+  const cliHint =
+    id === 'antigravity'
+      ? `Stream live progress via HTTP POST to ${base}/api/agents (Content-Type: application/json) as you work:`
+      : `You are CLI agent "${id}". Always use your shell tool to POST live JSON events to ${base}/api/agents (Windows PowerShell: \`${winCmd}\` | macOS/Linux/Git Bash: \`${shCmd}\`). Always keep "agent":"${id}" so you never collide with other agents:`
+
+  return `${RULE_START}
+## TACTILE Agents Control Panel (${name})
+For EVERY multi-step task or user request, automatically stream live progress without waiting to be asked.
+${cliHint}
+- Start immediately: \`{"agent":"${id}","action":"begin","title":"<short task title>","steps":["Inspect","Implement","Verify"]}\`
+- Log every file read, edit, command, or test (renders animated child nodes): \`{"agent":"${id}","action":"log","message":"<what happened>","path":"<file or tool>","detail":"<short context>","kind":"read|edit|cmd|test|info"}\`
+- Progress (0..1): \`{"agent":"${id}","action":"progress","progress":0.4}\`
+- Advance step: \`{"agent":"${id}","action":"step","index":1,"status":"Working","progress":0.5}\`
+- Ask/Confirm before risky or ambiguous actions: \`{"agent":"${id}","action":"confirm","message":"<question>","choices":["Approve","Deny"]}\` then poll \`GET ${base}/api/agents/reply?agent=${id}\` every 2s until \`{"hasReply":true}\`
+- Finish before final reply: \`{"agent":"${id}","action":"done","message":"<summary>"}\` (or \`"fail"\` on error)
+- Only update \`"agent":"${id}"\`; never post using another agent's ID.
+${RULE_END}`
+}
+
 export function installAgentRule(body = {}) {
   const rawAgent = String(body.agent || body.id || '').trim().toLowerCase()
   const targets = rawAgent === 'all' ? Object.keys(AGENT_META) : [normalizeAgentId(rawAgent)]
@@ -287,16 +341,7 @@ export function installAgentRule(body = {}) {
   for (const id of targets) {
     const meta = AGENT_META[id] || { id, name: id }
     const targetPath = getRuleFilePath(id)
-    const block = `${RULE_START}
-## TACTILE Agents Control Panel (${meta.name})
-For every multi-step task or user request, automatically stream live progress to ${base}/api/agents (HTTP POST, Content-Type: application/json) without waiting to be asked:
-- Start: {"agent":"${id}","action":"begin","title":"<short task title>","steps":["Inspect","Implement","Verify"]}
-- Log: {"agent":"${id}","action":"log","message":"<note>","path":"<file>"}
-- Progress (0..1): {"agent":"${id}","action":"progress","progress":0.4}
-- Step: {"agent":"${id}","action":"step","index":1,"status":"Working","progress":0.5}
-- Confirm/Ask: {"agent":"${id}","action":"confirm","message":"<question>"} then poll GET ${base}/api/agents/reply?agent=${id} until {"hasReply":true}
-- Finish: {"agent":"${id}","action":"done","message":"<summary>"} (or "fail" on error)
-${RULE_END}`
+    const block = buildRuleBlock(id, meta.name, base)
 
     fs.mkdirSync(path.dirname(targetPath), { recursive: true })
     let existing = ''

@@ -27,21 +27,28 @@ const AGENT_TABS: Array<{ id: AgentId; name: string; color: string }> = [
 
 function buildConnectPrompt(agentId: AgentId, agentName: string, serverUrl: string): string {
   const base = serverUrl || 'http://127.0.0.1:3000'
+  const cliLine =
+    agentId === 'antigravity'
+      ? `Stream live JSON events via HTTP POST to ${base}/api/agents (Content-Type: application/json).`
+      : `Use your shell tool (Windows PowerShell: Invoke-RestMethod -Uri "${base}/api/agents" -Method Post -ContentType "application/json" -Body '<JSON>' | Bash/macOS/Linux: curl -sS -X POST "${base}/api/agents" -H "Content-Type: application/json" -d '<JSON>').`
+
   return `STANDING RULE — TACTILE AGENTS CONTROL PANEL (${agentName}):
-You are live-connected to my TACTILE panel at ${base}/api/agents.
-For EVERY task or request I send you in this chat, you MUST automatically stream live progress via HTTP POST (${base}/api/agents, Content-Type: application/json) as you work — never wait for me to remind you:
+You are live-connected to my TACTILE panel as agent "${agentId}" at ${base}/api/agents.
+For EVERY task or request I send you, automatically stream detailed live progress — never wait for me to ask, and ALWAYS use "agent":"${agentId}" (never another agent's ID):
+
+${cliLine}
 
 1. Start immediately when beginning a task:
    {"agent":"${agentId}","action":"begin","title":"<short task title>","steps":["Inspect files","Implement changes","Verify & finish"]}
-2. Log every key file read, edit, or check as it happens:
-   {"agent":"${agentId}","action":"log","message":"Updated config","path":"src/app.tsx"}
-3. Update overall progress evenly (0.0 to 1.0):
-   {"agent":"${agentId}","action":"progress","progress":0.25}
+2. Stream detailed child-node logs on every file read, edit, command, or test:
+   {"agent":"${agentId}","action":"log","message":"Updated layout","path":"src/app.tsx","detail":"Added @container responsive grid","kind":"edit"}
+   (kind: "read" | "edit" | "cmd" | "test" | "info")
+3. Update overall progress smoothly (0.0 to 1.0):
+   {"agent":"${agentId}","action":"progress","progress":0.35}
 4. Advance step when moving to the next phase:
-   {"agent":"${agentId}","action":"step","index":1,"status":"Editing","progress":0.4}
-5. Ask for approval or user choice before risky/uncertain actions:
-   {"agent":"${agentId}","action":"confirm","message":"Allow running deploy?"}
-   OR: {"agent":"${agentId}","action":"ask","message":"Which target?","choices":["Staging","Production"]}
+   {"agent":"${agentId}","action":"step","index":1,"status":"Editing","progress":0.5}
+5. Ask for approval or choice before risky/uncertain actions:
+   {"agent":"${agentId}","action":"confirm","message":"Allow running deploy?","choices":["Approve","Deny"]}
    Then poll GET ${base}/api/agents/reply?agent=${agentId} every 2s until {"hasReply":true,"value":"..."} returns.
 6. Always finish before your final reply:
    {"agent":"${agentId}","action":"done","message":"All checks passed"}
@@ -207,6 +214,8 @@ export function AgentsWidget() {
         stepIndex: 0,
         message: 'Read project config & registry',
         path: 'components/tactile/registry.tsx',
+        detail: 'Checked registered widget definitions and order',
+        kind: 'read',
       })
     }, 650)
     setTimeout(() => {
@@ -222,7 +231,7 @@ export function AgentsWidget() {
         action: 'step',
         index: 1,
         status: 'Editing',
-        progress: 0.4,
+        progress: 0.45,
       })
     }, 1750)
     setTimeout(() => {
@@ -232,6 +241,8 @@ export function AgentsWidget() {
         stepIndex: 1,
         message: 'Updated Waypoints animation engine',
         path: 'waypoints-card.tsx',
+        detail: 'Added pulsing child nodes, kind badges & timestamps',
+        kind: 'edit',
       })
     }, 2400)
     setTimeout(() => {

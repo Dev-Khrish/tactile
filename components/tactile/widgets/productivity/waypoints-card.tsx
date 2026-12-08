@@ -5,6 +5,8 @@ import { useEffect, useRef } from 'react'
 export type WaypointsLog = {
   message: string
   path?: string
+  detail?: string
+  kind?: string
   ts: number
 }
 
@@ -102,13 +104,13 @@ h1{font-size:1.05em;font-weight:690;line-height:1.2;letter-spacing:-.03em;margin
 .clock,.status,.age{color:var(--wp-secondary);font-variant-numeric:tabular-nums}.clock{font-size:.9em}.status{font-size:.88em;margin-top:3px}
 .tools{display:flex;gap:10px;align-items:center;flex:none}.tools button{padding:0;width:20px;height:22px;border:none;background:none;color:var(--wp-secondary);font-size:.78em}
 button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--wp-accent);outline-offset:2px}
-.progress{position:relative;display:flex;gap:4px;margin-top:10px;height:3px}.segment{position:relative;flex:1;background:color-mix(in srgb,var(--wp-line) 26%,transparent);border-radius:9px;overflow:hidden;transition:background-color .23s ease}.segment[data-waiting]{background:color-mix(in srgb,var(--wp-warning) 31%,transparent)}.segment b{display:block;height:100%;width:var(--fill);border-radius:9px;background:var(--tone);transition:background-color .22s ease}.progress-head{position:absolute;top:50%;width:4px;height:4px;border-radius:50%;background:var(--wp-accent);box-shadow:0 0 5px color-mix(in srgb,var(--wp-accent) 48%,transparent);pointer-events:none;opacity:0;transition:opacity .24s ease,background-color .22s ease}.progress[data-moving] .progress-head{opacity:.9}.trail-head{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--wp-accent) 65%,transparent));transition:fill .22s ease,opacity .22s ease}.list[data-head-on-root] .row:is([data-state=active],[data-state=waiting],[data-state=approval]) .node i{opacity:0}.row[data-state=active] .node{position:relative;border-color:var(--wp-line)}.row[data-state=active] .node:after{content:'';position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(from 25deg,var(--wp-accent) 64%,transparent 77%);mask:radial-gradient(farthest-side,transparent calc(100% - 2px),black calc(100% - 1.4px));animation:wp-orbit 1.22s linear infinite;pointer-events:none}@keyframes wp-orbit{to{transform:rotate(360deg)}}.logs > * > i{visibility:hidden}.log[data-unreached] > span,.log[data-unreached] > code,.alert[data-unreached]{visibility:hidden}.trail-child{stroke-width:1.8}.trail-head,.trail-child{pointer-events:none}.wp-departing{position:absolute!important;pointer-events:none;overflow:hidden;margin:0!important;z-index:2}
+.progress{position:relative;display:flex;gap:4px;margin-top:10px;height:3px}.segment{position:relative;flex:1;background:color-mix(in srgb,var(--wp-line) 26%,transparent);border-radius:9px;overflow:hidden;transition:background-color .23s ease}.segment[data-waiting]{background:color-mix(in srgb,var(--wp-warning) 31%,transparent)}.segment b{display:block;height:100%;width:var(--fill);border-radius:9px;background:var(--tone);transition:background-color .22s ease}.progress-head{position:absolute;top:50%;width:4px;height:4px;border-radius:50%;background:var(--wp-accent);box-shadow:0 0 5px color-mix(in srgb,var(--wp-accent) 48%,transparent);pointer-events:none;opacity:0;transition:opacity .24s ease,background-color .22s ease}.progress[data-moving] .progress-head{opacity:.9}.trail-head{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--wp-accent) 65%,transparent));transition:fill .22s ease,opacity .22s ease}.list[data-head-on-root] .row:is([data-state=active],[data-state=waiting],[data-state=approval]) .node i{opacity:0}.row[data-state=active] .node{position:relative;border-color:var(--wp-line)}.row[data-state=active] .node:after{content:'';position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(from 25deg,var(--wp-accent) 64%,transparent 77%);mask:radial-gradient(farthest-side,transparent calc(100% - 2px),black calc(100% - 1.4px));animation:wp-orbit 1.22s linear infinite;pointer-events:none}@keyframes wp-orbit{to{transform:rotate(360deg)}}@keyframes wp-child-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--wp-accent) 65%,transparent)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}@keyframes wp-child-in{from{opacity:0;transform:translateX(-6px) scale(.98)}to{opacity:1;transform:none}}.log[data-unreached] > .log-main > span,.log[data-unreached] > .log-main > .log-meta,.log[data-unreached] > .log-detail{visibility:hidden}.alert[data-unreached]{visibility:hidden}.trail-child{stroke-width:1.8}.trail-head,.trail-child{pointer-events:none}.wp-departing{position:absolute!important;pointer-events:none;overflow:hidden;margin:0!important;z-index:2}
 .list{position:relative;margin:8px 0 -2px;padding:0;list-style:none}.list>svg{position:absolute;inset:0;overflow:visible;pointer-events:none}.row{position:relative;display:flex;align-items:center;gap:12px;min-height:var(--wp-gap)}.node{flex:none;width:18px;height:18px;border-radius:100%;border:2px solid var(--wp-line);background:var(--wp-card);display:grid;place-items:center;padding:0;margin-left:2px;z-index:1;color:var(--wp-accent);font-size:12px;line-height:1}
 .node[data-state=active],.node[data-state=done]{border-color:var(--wp-accent)}.node[data-state=waiting],.node[data-state=approval],.node[data-state=failed]{border-color:var(--tag);color:var(--tag)}.node[data-asks]{border:2px dashed var(--wp-warning);color:var(--wp-warning)}.node[data-state=active] i,.node[data-state=waiting] i,.node[data-state=approval] i,.node[data-state=failed] i{background:currentColor;width:5px;height:5px;border-radius:50%}
 .row-name{flex:1;letter-spacing:-.015em;min-width:0;overflow-wrap:anywhere}.row[data-state=pending] .row-name{color:var(--wp-secondary)}.row[data-state=done] .row-name{color:color-mix(in srgb,var(--wp-text) 66%,var(--wp-card))}.row:not([data-state=pending]):not([data-state=done]) .row-name{font-weight:600}
 .tag{white-space:nowrap;font-size:.86em;font-weight:620;color:var(--tag,var(--wp-secondary))}.age{white-space:nowrap;font-size:.86em;min-width:30px;text-align:right;margin-right:10px}.age:empty{min-width:30px}
-.logs{position:relative;margin-left:var(--wp-indent);padding:4px 0 8px;display:grid;gap:3px}.logs:empty{display:none}
-.log{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:6px;line-height:1.35;padding:2px 8px 2px 10px;color:color-mix(in srgb,var(--wp-text) 72%,var(--wp-card));min-height:22px}.log:last-of-type{color:var(--wp-text);font-weight:560}.log span{overflow-wrap:anywhere}.log code,.alert code{font-size:.82em;color:var(--wp-secondary);font-family:ui-monospace,Consolas,monospace;font-weight:400;overflow-wrap:anywhere;text-align:right}.log i,.alert i{position:absolute;left:-9px;top:9px;width:7px;height:7px;background:var(--wp-card);border:2px solid var(--wp-accent);border-radius:50%}.alert i{background:var(--tag);border:0;box-shadow:0 0 8px var(--tag);top:13px}
+.logs{position:relative;margin-left:var(--wp-indent);padding:4px 0 10px;display:grid;gap:5px}.logs:empty{display:none}
+.log{position:relative;display:grid;gap:3px;line-height:1.35;padding:6px 10px;border-radius:9px;background:color-mix(in srgb,var(--panel) 55%,transparent);border:1px solid color-mix(in srgb,var(--wp-border) 80%,transparent);color:color-mix(in srgb,var(--wp-text) 82%,var(--wp-card));min-height:28px;animation:wp-child-in .26s cubic-bezier(.22,.66,.32,1) both;transition:border-color .2s ease,background-color .2s ease}.log:last-of-type{color:var(--wp-text);font-weight:560;border-color:color-mix(in srgb,var(--wp-accent) 34%,transparent);background:color-mix(in srgb,var(--wp-accent) 8%,var(--panel))}.log-main{display:flex;align-items:center;justify-content:space-between;gap:8px}.log-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1}.log-left>span{overflow-wrap:anywhere}.log-kind{font-size:.68em;font-weight:750;letter-spacing:.04em;text-transform:uppercase;padding:1px 5px;border-radius:5px;flex:none;background:color-mix(in srgb,var(--kind-color,var(--wp-accent)) 18%,transparent);color:var(--kind-color,var(--wp-accent));border:1px solid color-mix(in srgb,var(--kind-color,var(--wp-accent)) 35%,transparent)}.log-meta{display:flex;align-items:center;gap:6px;flex:none;max-width:46%}.log-time{font-size:.74em;color:var(--wp-secondary);font-variant-numeric:tabular-nums}.log-detail{font-size:.82em;color:var(--wp-secondary);overflow-wrap:anywhere}.log code,.alert code{font-size:.8em;color:var(--wp-secondary);font-family:ui-monospace,Consolas,monospace;font-weight:400;overflow-wrap:anywhere;text-align:right;background:rgba(0,0,0,.22);padding:1px 5px;border-radius:4px}.log i,.alert i{position:absolute;left:-14px;top:12px;width:8px;height:8px;background:var(--wp-card);border:2px solid var(--wp-accent);border-radius:50%;transition:transform .2s ease,background-color .2s ease}.log:last-of-type i{background:var(--wp-accent);animation:wp-child-pulse 1.6s ease-out infinite}.alert i{background:var(--tag);border:0;box-shadow:0 0 8px var(--tag);top:13px}
 .alert{position:relative;border-radius:var(--wp-bubble);padding:10px 12px;background:var(--panel);color:var(--wp-secondary);overflow-wrap:anywhere}.alert strong{color:var(--wp-text);font-weight:560;letter-spacing:-.015em}.alert.ask{background:color-mix(in srgb,var(--wp-warning) 10%,var(--wp-card));color:var(--wp-text)}.alert.fail{background:color-mix(in srgb,var(--wp-error) 9%,var(--wp-card))}
 .buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.buttons button,.entry input{min-height:30px;padding:3px 10px;border-radius:9px;background:var(--action);border:1px solid var(--wp-border);color:var(--wp-text);font-weight:570;font-size:.88em}.buttons button:hover{border-color:var(--wp-secondary)}.ask .buttons button{border-color:color-mix(in srgb,var(--wp-warning) 35%,var(--wp-border))}.buttons .primary{background:var(--wp-text);color:var(--wp-card)}.ask-other{display:block;margin-top:6px}.ask-other button{font-weight:500;opacity:.85}.entry{display:flex;align-items:center;gap:6px;margin-top:8px}.entry input{width:0;flex:1;font-weight:400}.entry button{margin:0}.detail{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .wp-sweep{position:absolute;inset-inline:0;overflow:hidden;pointer-events:none;z-index:3;mix-blend-mode:screen}.wp-sweep i{position:absolute;top:1px;bottom:1px;width:94px;transform:translateX(-50%) skewX(-4deg);background:linear-gradient(90deg,transparent,#9a45e833,#237dff73,#70ffb469,#fff3a842,transparent);mask-image:radial-gradient(ellipse 58% 100% at center,black 24%,transparent 100%)}.wp-sweep i:before,.wp-sweep i:after{content:'';position:absolute;inset-inline:0;height:19px;background:radial-gradient(ellipse 60% 75% at center,#efffc8 0,#5af8c5 12%,#439aff 23%,#984adc 38%,transparent 75%);filter:blur(4px)}.wp-sweep i:before{top:-9px}.wp-sweep i:after{bottom:-9px}.wp-flash{position:absolute;pointer-events:none;z-index:3;mix-blend-mode:screen;background:radial-gradient(circle,currentColor 4%,#fffdf4 23%,#fff3dbe6 37%,#ffe7aa69 48%,#b5c7ff38 58%,transparent 72%)}.row[data-state=active] .tag{color:var(--wp-accent)}.by-you{color:var(--wp-warning)!important}.wp-caret{position:absolute;height:1em;border-left:1.5px solid var(--wp-accent);pointer-events:none}.ripple{position:absolute;pointer-events:none;left:var(--fx-x);top:var(--fx-y);width:10px;height:10px;border-radius:var(--fx-radius);border:1px solid var(--fx-tint);animation:ripple var(--fx-time) ease-out both;animation-delay:var(--fx-delay);opacity:0;z-index:2}
@@ -124,7 +126,7 @@ function registerWaypointsElement() {
       id: string
       label: string
       asks: boolean
-      logs: Array<{ message: string; path: string; arrived?: boolean; arrivedAt?: number }>
+      logs: Array<{ message: string; path: string; detail?: string; kind?: string; ts?: number; arrived?: boolean; arrivedAt?: number }>
       start: number
       end: number
       status: string
@@ -313,11 +315,17 @@ function registerWaypointsElement() {
       return this
     }
 
-    log(message: string, path = '') {
+    log(message: string, path = '', meta?: { detail?: string; kind?: string; ts?: number }) {
       const row = this.#data[this.#current]
       if (!row) return this
       this.#trailGrowth = { step: this.#current, at: performance.now(), from: this.#trailDistance }
-      row.logs.push({ message: String(message), path: String(path) })
+      row.logs.push({
+        message: String(message),
+        path: String(path),
+        detail: meta?.detail ? String(meta.detail) : '',
+        kind: meta?.kind ? String(meta.kind) : '',
+        ts: meta?.ts || Date.now(),
+      })
       this.#draw()
       return this
     }
@@ -588,23 +596,52 @@ function registerWaypointsElement() {
               ? 'Asks first'
               : ''
           const age = u.showTime && row.start && state !== 'pending' ? Math.max(0, Math.floor(((row.end || Date.now()) - row.start) / 1000)) + 's' : ''
+          const inferKind = (log: { message: string; kind?: string }) => {
+            const raw = (log.kind || '').trim().toLowerCase()
+            if (raw === 'read' || raw === 'edit' || raw === 'cmd' || raw === 'test' || raw === 'info') return raw
+            const m = log.message.toLowerCase()
+            if (/\b(read|inspect|scan|search|list|check)\b/.test(m)) return 'read'
+            if (/\b(edit|write|update|create|patch|fix|save|bump)\b/.test(m)) return 'edit'
+            if (/\b(test|verify|typecheck|lint|build)\b/.test(m)) return 'test'
+            if (/\b(run|exec|commit|push|pull|fetch|restart)\b/.test(m)) return 'cmd'
+            return 'info'
+          }
+          const kindStyle: Record<string, { label: string; color: string }> = {
+            read: { label: 'READ', color: '#38bdf8' },
+            edit: { label: 'EDIT', color: '#3fd07a' },
+            cmd: { label: 'CMD', color: '#f59e0b' },
+            test: { label: 'TEST', color: '#a78bfa' },
+            info: { label: 'STEP', color: '#46d4bb' },
+          }
           const logs =
             active || (done && !this.#collapsed.has(i))
               ? row.logs
-                  .map(
-                    (log, logIndex) =>
+                  .map((log, logIndex) => {
+                    const kind = inferKind(log)
+                    const meta = kindStyle[kind] || kindStyle.info
+                    const relSec = log.ts && row.start ? Math.max(0, Math.round((log.ts - row.start) / 1000)) : 0
+                    const relLabel = log.ts && row.start ? `+${relSec}s` : ''
+                    return (
                       '<div class="log" data-log="' +
                       logIndex +
                       '"' +
                       (log.arrived || done ? '' : ' data-unreached') +
-                      '><i></i><span>' +
+                      '><i></i><div class="log-main"><div class="log-left"><span class="log-kind" style="--kind-color:' +
+                      meta.color +
+                      '">' +
+                      meta.label +
+                      '</span><span>' +
                       esc(log.message) +
-                      '</span><code' +
-                      (log.path === 'you' ? ' class="by-you"' : '') +
-                      '>' +
-                      esc(log.path) +
-                      '</code></div>'
-                  )
+                      '</span></div><div class="log-meta">' +
+                      (log.path
+                        ? '<code' + (log.path === 'you' ? ' class="by-you"' : '') + '>' + esc(log.path) + '</code>'
+                        : '') +
+                      (relLabel ? '<span class="log-time">' + relLabel + '</span>' : '') +
+                      '</div></div>' +
+                      (log.detail ? '<div class="log-detail">' + esc(log.detail) + '</div>' : '') +
+                      '</div>'
+                    )
+                  })
                   .join('')
               : ''
           const alert = active ? this.#bubble(this.#state) : ''
@@ -1014,7 +1051,7 @@ function registerWaypointsElement() {
     }
 
     #typeLog(entry: HTMLElement, elapsed = 0) {
-      const text = entry.querySelector('span')
+      const text = entry.querySelector('.log-left > span:last-child') || entry.querySelector('span')
       const code = entry.querySelector('code')
       const value = text?.textContent
       if (!text || !value || elapsed >= 770 || text.childElementCount) return
@@ -1167,7 +1204,7 @@ type WaypointsElementHandle = HTMLElement & {
   finishStep: () => number
   step: (index: number, status?: string, animate?: boolean) => void
   progress: (value: number) => void
-  log: (message: string, path?: string) => void
+  log: (message: string, path?: string, meta?: { detail?: string; kind?: string; ts?: number }) => void
   ask: (message: string, choices?: string[]) => Promise<string | null>
   confirm: (message: string, approve?: string, deny?: string) => Promise<string | null>
   fail: (message?: string) => void
@@ -1297,7 +1334,7 @@ export function WaypointsCard({
         }
         const stepLogs = agent.steps[i]?.logs || []
         for (const l of stepLogs) {
-          wp.log(l.message, l.path || '')
+          wp.log(l.message, l.path || '', { detail: l.detail, kind: l.kind, ts: l.ts })
         }
       }
       wp.progress(fill)
@@ -1312,11 +1349,11 @@ export function WaypointsCard({
           logs.forEach((l, idx) => {
             if (animateStep) {
               const t = setTimeout(() => {
-                wp.log(l.message, l.path || '')
+                wp.log(l.message, l.path || '', { detail: l.detail, kind: l.kind, ts: l.ts })
               }, 220 + idx * 140)
               logTimersRef.current.push(t)
             } else {
-              wp.log(l.message, l.path || '')
+              wp.log(l.message, l.path || '', { detail: l.detail, kind: l.kind, ts: l.ts })
             }
           })
         }
@@ -1328,10 +1365,10 @@ export function WaypointsCard({
             const logItem = curLogs[j]
             const offset = j - prevCount
             if (offset === 0) {
-              wp.log(logItem.message, logItem.path || '')
+              wp.log(logItem.message, logItem.path || '', { detail: logItem.detail, kind: logItem.kind, ts: logItem.ts })
             } else {
               const t = setTimeout(() => {
-                wp.log(logItem.message, logItem.path || '')
+                wp.log(logItem.message, logItem.path || '', { detail: logItem.detail, kind: logItem.kind, ts: logItem.ts })
               }, offset * 140)
               logTimersRef.current.push(t)
             }

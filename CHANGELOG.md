@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.12.0] — 2026-12-08
+### Fixed & Improved
+- **Per-Agent Bridge Isolation (`server/lib/agents.mjs`)**: Expanded `normalizeAgentId` for Claude Code (`claude_code`, `claude-code`, `claudecode`) and Codex (`codex-cli`, `openai-codex`) aliases so CLI agents never fall back to `antigravity`, and isolated `stop` status updates cleanly per agent.
+- **Claude Code & Codex Standing Prompts (`agents.mjs`, `agents.tsx`)**: Upgraded installed rules (`~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) and `buildConnectPrompt` with shell-ready PowerShell/`curl` snippets, explicit `agent` ID locking, and rich child-node logging schemas.
+- **Detailed Animated Child Nodes (`waypoints-card.tsx`)**: Unhid child node markers, added pulsing ring animations (`wp-child-pulse`) and slide-in entrances (`wp-child-in`), auto-inferred/explicit `kind` badges (`READ`, `EDIT`, `CMD`, `TEST`, `STEP`), relative `+Ns` timestamps, and optional `detail` subtitles.
+
 ## [1.11.4] — 2026-12-08
 ### Fixed
 - **Git Pulse Pull & Error Feedback (`gitpulse`)**: Removed `dirtyCount > 0` from disabling the **Pull** button so Fetch, Pull, and Push are all clickable whenever a valid repository is loaded, and surfaced HTTP/network failures cleanly in the status banner.
