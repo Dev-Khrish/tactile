@@ -9,6 +9,19 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.8.0] — 2026-12-08
+
+### Added & Changed
+- **`gao-sun/eul`-Style System Monitor** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx), [windows.mjs](file:///C:/Users/Khrish/Downloads/Deck/server/lib/windows.mjs)):
+  - Replicated the clean `eul` minimalist status monitor UI with translucent section cards:
+    - **CPU**: load `%`, crisp white filled silhouette graph, `System` / `User` / `Idle` / `Threads` breakdown, and top running processes.
+    - **Memory**: pill progress bar + `Usage` / `Free` / `Total` / `Used %` readouts.
+    - **Network**: live `↑ Out` and `↓ In` speeds (`KB/s` / `MB/s`).
+    - **Disk**: mounted drives with `U` (used) and `F` (free) GB readouts and thin progress bars.
+    - **GPU**: white silhouette graph, temperature `°C`, VRAM, and model name.
+
+---
+
 ## [1.7.2] — 2026-12-07
 
 ### Fixed

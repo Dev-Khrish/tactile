@@ -440,24 +440,72 @@ export async function listInstalledGames() {
   return games
 }
 
-function sampleCpuPct() {
+function sampleCpuBreakdown() {
   const cpus = os.cpus()
   let idle = 0
+  let user = 0
+  let sys = 0
   let total = 0
   for (const cpu of cpus) {
     const t = cpu.times
     idle += t.idle
+    user += t.user + t.nice
+    sys += t.sys + t.irq
     total += t.user + t.nice + t.sys + t.idle + t.irq
   }
   if (!prevCpuSample) {
-    prevCpuSample = { idle, total }
-    return 0
+    prevCpuSample = { idle, user, sys, total }
+    return { pct: 0, userPct: 0, sysPct: 0, idlePct: 100 }
   }
-  const dIdle = idle - prevCpuSample.idle
-  const dTotal = total - prevCpuSample.total
-  prevCpuSample = { idle, total }
-  if (dTotal <= 0) return 0
-  return Math.max(0, Math.min(100, Math.round(((dTotal - dIdle) / dTotal) * 100)))
+  const dIdle = Math.max(0, idle - prevCpuSample.idle)
+  const dUser = Math.max(0, user - prevCpuSample.user)
+  const dSys = Math.max(0, sys - prevCpuSample.sys)
+  const dTotal = Math.max(0, total - prevCpuSample.total)
+  prevCpuSample = { idle, user, sys, total }
+  if (dTotal <= 0) return { pct: 0, userPct: 0, sysPct: 0, idlePct: 100 }
+  const round1 = (v) => Math.round(v * 10) / 10
+  return {
+    pct: Math.max(0, Math.min(100, Math.round(((dTotal - dIdle) / dTotal) * 100))),
+    userPct: round1((dUser / dTotal) * 100),
+    sysPct: round1((dSys / dTotal) * 100),
+    idlePct: round1((dIdle / dTotal) * 100),
+  }
+}
+
+let netCache = { ts: 0, rxBytes: 0, txBytes: 0, rxKbps: 0, txKbps: 0 }
+let netInFlight = null
+function refreshNetworkStatsBg() {
+  const now = Date.now()
+  if (netInFlight || now - netCache.ts < 2500 || process.platform !== 'win32') return
+  netInFlight = execFileAsync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      '$s = Get-NetAdapterStatistics | Where-Object { $_.ReceivedBytes -gt 0 -or $_.SentBytes -gt 0 } | Measure-Object ReceivedBytes,SentBytes -Sum; "$($s[0].Sum),$($s[1].Sum)"',
+    ],
+    { timeout: 2200, windowsHide: true },
+  )
+    .then(({ stdout }) => {
+      const [rxRaw, txRaw] = String(stdout || '').trim().split(',')
+      const rxBytes = Number(rxRaw) || 0
+      const txBytes = Number(txRaw) || 0
+      const t = Date.now()
+      const dtSec = netCache.ts > 0 ? Math.max(0.5, (t - netCache.ts) / 1000) : 0
+      let rxKbps = 0
+      let txKbps = 0
+      if (dtSec > 0 && netCache.rxBytes > 0 && rxBytes >= netCache.rxBytes) {
+        rxKbps = Math.round(((rxBytes - netCache.rxBytes) / 1024 / dtSec) * 10) / 10
+      }
+      if (dtSec > 0 && netCache.txBytes > 0 && txBytes >= netCache.txBytes) {
+        txKbps = Math.round(((txBytes - netCache.txBytes) / 1024 / dtSec) * 10) / 10
+      }
+      netCache = { ts: t, rxBytes, txBytes, rxKbps, txKbps }
+    })
+    .catch(() => {})
+    .finally(() => {
+      netInFlight = null
+    })
 }
 
 async function sampleGpuStats() {
@@ -538,15 +586,21 @@ export async function getSystemStats() {
     const disks = listFixedDisks()
     const primary = disks[0] || { drive: 'C:', totalGb: 0, usedGb: 0, freeGb: 0, pct: 0 }
     const gpu = await sampleGpuStats()
+    const cpu = sampleCpuBreakdown()
+    refreshNetworkStatsBg()
 
     const parsed = {
       ok: true,
       hostname: os.hostname(),
-      cpuPct: sampleCpuPct(),
+      cpuPct: cpu.pct,
+      cpuUserPct: cpu.userPct,
+      cpuSysPct: cpu.sysPct,
+      cpuIdlePct: cpu.idlePct,
       cpuCores: cpus.length,
       cpuModel: (cpus[0]?.model || 'CPU').replace(/\s+/g, ' ').trim(),
       ramUsedGb: usedGb,
       ramTotalGb: totalGb,
+      ramFreeGb: freeGb,
       ramPct,
       diskPct: primary.pct,
       diskFreeGb: Math.round(primary.freeGb),
@@ -554,6 +608,7 @@ export async function getSystemStats() {
       diskUsedGb: primary.usedGb,
       disks,
       gpu,
+      net: { rxKbps: netCache.rxKbps, txKbps: netCache.txKbps },
       uptimeHours: Math.floor(os.uptime() / 3600),
       uptimeSec: Math.floor(os.uptime()),
     }
