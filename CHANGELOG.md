@@ -9,6 +9,15 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.8.3] — 2026-12-08
+
+### Improved
+- **60fps Continuous Canvas Waveforms & Radial Gauges** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Replaced muddy tinted card backgrounds with sleek uniform dark glass cards (`bg-white/[0.03]`) paired with crisp cyan, emerald, violet, teal, and orange accents.
+  - Added continuous 60fps interpolated Canvas waveforms (`LiveWaveCanvas`) with pulsing live head dots and animated SVG `RadialGauge` rings on CPU, Memory, and GPU.
+
+---
+
 ## [1.8.2] — 2026-12-08
 
 ### Added & Improved
