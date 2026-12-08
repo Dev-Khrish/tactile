@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.9.3] — 2026-12-08
+
+### Fixed
+- **Show Only Visible Open Apps in Memory List** ([system-monitor.tsx](file:///C:/Users/Khrish/Downloads/Deck/components/tactile/widgets/system/system-monitor.tsx)):
+  - Filtered `/api/processes` to entries with an active window `title`, excluding background services (`CrossDeviceService`, `PhoneExperienceHost`, etc.).
+
+---
+
 ## [1.9.2] — 2026-12-08
 
 ### Fixed

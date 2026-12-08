@@ -43,6 +43,7 @@ type SystemPayload = {
 
 type ProcessItem = {
   name: string
+  title?: string | null
   memoryMb: number
   count: number
 }
@@ -249,7 +250,10 @@ export function SystemMonitorWidget() {
           if (procRes.ok) {
             const pData = await procRes.json()
             if (!closed && Array.isArray(pData?.processes)) {
-              setProcs((pData.processes as ProcessItem[]).slice(0, 25))
+              const visibleApps = (pData.processes as ProcessItem[])
+                .filter((p) => Boolean(p.title && p.title.trim()))
+                .slice(0, 25)
+              setProcs(visibleApps)
             }
           }
           return
