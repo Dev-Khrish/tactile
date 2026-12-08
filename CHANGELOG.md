@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.11.0] — 2026-12-08
+### Added
+- **Git & Repo Pulse Widget (`gitpulse`)**: Live repository branch, latest tag, ahead/behind counts, staged/modified/untracked file badges, recent commit feed, inline repo path switcher, and quick Fetch / Pull / Refresh controls backed by `GET /api/git` and `POST /api/git/action` (`server/lib/git.mjs`).
+- **Quick Scratchpad Widget (`scratchpad`)**: Color-coded multi-tab sticky notes with instant live cross-device sync via profile state (`scratchpadNotes`, `scratchpadActiveId`), copy-to-clipboard, word/character counter, and note creation/deletion.
+
 ## [1.10.0] — 2026-12-08
 ### Added
 - **Weather & Forecast Widget (`weather`)**: Dedicated weather and forecast widget with live temperature, feels-like, humidity, wind speed, inline city editor, next-12h hourly forecast strip, and 7-day min/max temperature range bars.

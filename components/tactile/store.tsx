@@ -33,6 +33,8 @@ export type WidgetId =
   | 'hackernews'
   | 'sysmon'
   | 'weather'
+  | 'gitpulse'
+  | 'scratchpad'
 
 export const LAYOUTS = [
   { id: 'full', cols: [1] },
@@ -135,6 +137,13 @@ export type NewsViewState = {
   selectedId: string | null
 }
 
+export type ScratchpadNote = {
+  id: string
+  text: string
+  color: string
+  updatedAt: number
+}
+
 export type DecisionSyncState = {
   title: string
   options: string[]
@@ -182,6 +191,9 @@ export type DeviceState = {
   obsPort?: number
   obsPassword?: string
   cacheClipsInTab?: boolean
+  gitRepoPath?: string
+  scratchpadNotes?: ScratchpadNote[]
+  scratchpadActiveId?: string
 }
 
 type DeviceApi = DeviceState & {

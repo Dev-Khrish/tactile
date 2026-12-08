@@ -7,11 +7,13 @@ import {
   Clock,
   CloudSun,
   Dices,
+  GitBranch,
   History,
   ListChecks,
   MessageSquare,
   Music2,
   SlidersHorizontal,
+  StickyNote,
   Timer,
   TrendingUp,
   Volume2,
@@ -30,6 +32,8 @@ import { SpotifyWidget } from './widgets/media/spotify'
 import { CatalogWidget } from './widgets/catalog/catalog'
 import { TodoWidget } from './widgets/productivity/todo'
 import { AgentsWidget } from './widgets/productivity/agents'
+import { GitPulseWidget } from './widgets/productivity/git-pulse'
+import { ScratchpadWidget } from './widgets/productivity/scratchpad'
 import { ClockWidget } from './widgets/time/clock'
 import { CalendarWidget } from './widgets/time/calendar'
 import { CountdownWidget } from './widgets/time/countdown'
@@ -70,6 +74,8 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   hackernews: { id: 'hackernews', name: 'News', categories: ['Social', 'Info'], color: '#ff884d', icon: AlignLeft, component: () => <CatalogWidget id="hackernews" /> },
   sysmon: { id: 'sysmon', name: 'System Monitor', categories: ['System', 'Info'], color: '#53a6ff', icon: Activity, component: SystemMonitorWidget },
   weather: { id: 'weather', name: 'Weather', categories: ['Info'], color: '#38bdf8', icon: CloudSun, component: WeatherWidget },
+  gitpulse: { id: 'gitpulse', name: 'Git Pulse', categories: ['Tools', 'System'], color: '#f97316', icon: GitBranch, component: GitPulseWidget },
+  scratchpad: { id: 'scratchpad', name: 'Scratchpad', categories: ['Tools'], color: '#f59e0b', icon: StickyNote, component: ScratchpadWidget },
 }
 
 export const CURRENT_ORDER: WidgetId[] = ['obs', 'chat', 'mixer', 'soundboard', 'spotify', 'clips']
@@ -77,6 +83,8 @@ export const ALL_ORDER: WidgetId[] = [
   'agents',
   'sysmon',
   'weather',
+  'gitpulse',
+  'scratchpad',
   'calendar',
   'clock',
   'countdown',

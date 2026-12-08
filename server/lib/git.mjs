@@ -1,0 +1,142 @@
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+
+function runGit(cwd, args, timeout = 8000) {
+  return new Promise((resolve) => {
+    execFile('git', args, { cwd, timeout, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      resolve({
+        ok: !err,
+        stdout: String(stdout || '').trimEnd(),
+        stderr: String(stderr || '').trim(),
+      })
+    })
+  })
+}
+
+function resolveRepoDir(inputPath) {
+  const candidate = String(inputPath || '').trim()
+  if (!candidate) return process.cwd()
+  const resolved = path.resolve(candidate)
+  return fs.existsSync(resolved) ? resolved : process.cwd()
+}
+
+export async function getGitPulseState(inputPath = '') {
+  const cwd = resolveRepoDir(inputPath)
+  const rootRes = await runGit(cwd, ['rev-parse', '--show-toplevel'])
+  if (!rootRes.ok || !rootRes.stdout) {
+    return {
+      ok: false,
+      repoPath: cwd,
+      repoName: path.basename(cwd) || 'Repository',
+      error: rootRes.stderr || 'Not a git repository',
+      checkedAt: Date.now(),
+    }
+  }
+
+  const repoPath = rootRes.stdout
+  const repoName = path.basename(repoPath)
+
+  const [statusRes, logRes, remoteRes, tagRes] = await Promise.all([
+    runGit(repoPath, ['status', '--porcelain=v2', '--branch']),
+    runGit(repoPath, ['log', '-n', '10', '--pretty=format:%h%x09%s%x09%an%x09%cr']),
+    runGit(repoPath, ['remote', 'get-url', 'origin']),
+    runGit(repoPath, ['describe', '--tags', '--abbrev=0']),
+  ])
+
+  let branch = 'HEAD'
+  let upstream = null
+  let ahead = 0
+  let behind = 0
+  const changedFiles = []
+  let stagedCount = 0
+  let unstagedCount = 0
+  let untrackedCount = 0
+
+  for (const line of statusRes.stdout.split(/\r?\n/)) {
+    if (!line) continue
+    if (line.startsWith('# branch.head ')) {
+      branch = line.slice('# branch.head '.length).trim()
+    } else if (line.startsWith('# branch.upstream ')) {
+      upstream = line.slice('# branch.upstream '.length).trim()
+    } else if (line.startsWith('# branch.ab ')) {
+      const m = line.match(/\+(\d+)\s+-(\d+)/)
+      if (m) {
+        ahead = Number(m[1] || 0)
+        behind = Number(m[2] || 0)
+      }
+    } else if (line.startsWith('? ')) {
+      untrackedCount++
+      if (changedFiles.length < 25) {
+        changedFiles.push({ status: '?', file: line.slice(2).trim(), staged: false })
+      }
+    } else if (line.startsWith('1 ') || line.startsWith('2 ')) {
+      const parts = line.split(' ')
+      const xy = parts[1] || '..'
+      const x = xy[0]
+      const y = xy[1]
+      if (x && x !== '.') stagedCount++
+      if (y && y !== '.') unstagedCount++
+      const file = line.startsWith('2 ')
+        ? parts.slice(9).join(' ').split('\t')[0]
+        : parts.slice(8).join(' ')
+      if (changedFiles.length < 25) {
+        const status = x !== '.' ? x : y
+        changedFiles.push({ status, file, staged: x !== '.' })
+      }
+    }
+  }
+
+  const commits = logRes.ok && logRes.stdout
+    ? logRes.stdout
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          const [hash = '', subject = '', author = '', relativeTime = ''] = line.split('\t')
+          return { hash, subject, author, relativeTime }
+        })
+    : []
+
+  return {
+    ok: true,
+    repoPath,
+    repoName,
+    branch,
+    upstream,
+    ahead,
+    behind,
+    remoteUrl: remoteRes.ok ? remoteRes.stdout : null,
+    latestTag: tagRes.ok ? tagRes.stdout : null,
+    dirtyCount: stagedCount + unstagedCount + untrackedCount,
+    stagedCount,
+    unstagedCount,
+    untrackedCount,
+    changedFiles,
+    commits,
+    checkedAt: Date.now(),
+  }
+}
+
+export async function runGitPulseAction({ action, path: inputPath = '' } = {}) {
+  const cwd = resolveRepoDir(inputPath)
+  const rootRes = await runGit(cwd, ['rev-parse', '--show-toplevel'])
+  if (!rootRes.ok || !rootRes.stdout) {
+    return { ok: false, error: rootRes.stderr || 'Not a git repository' }
+  }
+  const repoPath = rootRes.stdout
+
+  if (action === 'fetch') {
+    const res = await runGit(repoPath, ['fetch', '--all', '--prune'], 15000)
+    const state = await getGitPulseState(repoPath)
+    return { ...state, actionOk: res.ok, actionMessage: res.ok ? 'Fetched remotes' : res.stderr }
+  }
+
+  if (action === 'pull') {
+    const res = await runGit(repoPath, ['pull', '--ff-only'], 15000)
+    const state = await getGitPulseState(repoPath)
+    return { ...state, actionOk: res.ok, actionMessage: res.ok ? (res.stdout || 'Up to date') : res.stderr }
+  }
+
+  const state = await getGitPulseState(repoPath)
+  return { ...state, actionOk: true, actionMessage: 'Refreshed' }
+}
