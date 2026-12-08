@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.11.2] — 2026-12-08
+### Changed
+- **Git Pulse Mobile-First Redesign (`gitpulse`)**: Replaced cramped micro-text layout with a readable `12px–15px` hierarchy, `36px` (`h-9`) touch targets, a prominent highlighted **Fetch** button alongside **Pull** in a dedicated sync bar, and a segmented **Commits / Changes** tab switcher on smaller screens (preserving the two-column view on `md:`+ screens).
+
 ## [1.11.1] — 2026-12-08
 ### Changed
 - **Global Location Auto-Detection (`auto`)**: Replaced hardcoded `'New Delhi'` default with `'auto'` across `store.tsx`, `WeatherWidget`, `AirQualityWidget`, `CalendarWidget`, `Home`, and `server/lib/feeds.mjs` (`resolvePlaceQuery` using IP geolocation + `Intl` timezone fallback) with a one-tap `Auto` reset in Weather.
