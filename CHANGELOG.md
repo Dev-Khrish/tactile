@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.14.3] — 2026-12-09
+### Fixed
+- **FFmpeg 9+ Audio Input Flags & Startup Verification (`server/lib/clips.mjs`)**: Removed `-thread_queue_size` from `tcp://` and `dshow` audio inputs (which caused FFmpeg 9+ to exit with `cannot be applied to input url`), and made `startClipBuffer()` verify the recorder remains alive before reporting `buffering: true`.
+
 ## [1.14.2] — 2026-12-09
 ### Fixed
 - **FFmpeg 9.1 Input Flag Compatibility (`server/lib/clips.mjs`)**: Removed unsupported `-thread_queue_size` from desktop capture inputs (`gdigrab` / `ddagrab`) so background replay starts cleanly on FFmpeg 9+.

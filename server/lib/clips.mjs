@@ -236,7 +236,6 @@ export async function startClipBuffer() {
     '-loglevel', 'warning',
     '-y',
     ...videoInputArgs,
-    '-thread_queue_size', '512',
     '-f', 's16le',
     '-ar', '48000',
     '-ac', '2',
@@ -250,7 +249,7 @@ export async function startClipBuffer() {
       : "[0:v]scale=-2:'min(ih,1080)':flags=fast_bilinear,format=yuv420p[vout];"
 
   if (mic) {
-    args.push('-thread_queue_size', '512', '-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
+    args.push('-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
     args.push(
       '-filter_complex',
       `${vFilter}[1:a]aresample=async=1:first_pts=0[desk];[2:a]aresample=async=1:first_pts=0[mic];[desk][mic]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]`,
@@ -303,7 +302,23 @@ export async function startClipBuffer() {
     })
   }, 250)
 
-  return { ok: true, buffering: true, startedAt: bufferStartedAt, micDevice: mic }
+  await new Promise((r) => setTimeout(r, 950))
+  if (ffmpegProc !== ff) {
+    return {
+      ok: false,
+      buffering: false,
+      error: bufferError || 'Background recorder exited immediately',
+    }
+  }
+
+  return {
+    ok: true,
+    buffering: true,
+    startedAt: bufferStartedAt,
+    micDevice: mic,
+    encoder: hw.encoder,
+    capture: hw.capture,
+  }
 }
 
 function getCachedDuration(filePath, mtimeMs) {
