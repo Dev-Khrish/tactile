@@ -393,22 +393,18 @@ export function getAgentsRuleStatus() {
 function buildRuleBlock(id, name, base) {
   const winCmd = `Invoke-RestMethod -Uri "${base}/api/agents" -Method Post -ContentType "application/json" -Body '<JSON>'`
   const shCmd = `curl -sS -X POST "${base}/api/agents" -H "Content-Type: application/json" -d '<JSON>'`
-  const cliHint =
-    id === 'antigravity'
-      ? `Stream live progress via HTTP POST to ${base}/api/agents (Content-Type: application/json) as you work:`
-      : `You are CLI agent "${id}". Always use your shell tool to POST live JSON events to ${base}/api/agents (Windows PowerShell: \`${winCmd}\` | macOS/Linux/Git Bash: \`${shCmd}\`). Always keep "agent":"${id}" so you never collide with other agents:`
 
   return `${RULE_START}
 ## TACTILE Agents Control Panel (${name})
-For EVERY multi-step task or user request, automatically stream live progress without waiting to be asked.
-${cliHint}
+For EVERY multi-step task or user request, automatically stream live progress as agent "${id}" without waiting to be asked.
+Use your shell/command tool to POST live JSON events to ${base}/api/agents (Windows PowerShell: \`${winCmd}\` | macOS/Linux/Git Bash: \`${shCmd}\`).
 - Start immediately: \`{"agent":"${id}","action":"begin","title":"<short task title>","steps":["Inspect","Implement","Verify"]}\`
-- Log every file read, edit, command, or test (renders animated child nodes): \`{"agent":"${id}","action":"log","message":"<what happened>","path":"<file or tool>","detail":"<short context>","kind":"read|edit|cmd|test|info"}\`
+- REQUIRED child branches — call \`log\` on EVERY file read, edit, command, or test BEFORE advancing steps or finishing (renders the animated child nodes under the active step): \`{"agent":"${id}","action":"log","message":"<what happened>","path":"<file or tool>","detail":"<short context>","kind":"read|edit|cmd|test|info"}\`
 - Progress (0..1): \`{"agent":"${id}","action":"progress","progress":0.4}\`
 - Advance step: \`{"agent":"${id}","action":"step","index":1,"status":"Working","progress":0.5}\`
 - Ask/Confirm before risky or ambiguous actions: \`{"agent":"${id}","action":"confirm","message":"<question>","choices":["Approve","Deny"]}\` then poll \`GET ${base}/api/agents/reply?agent=${id}\` every 2s until \`{"hasReply":true}\`
 - Finish before final reply: \`{"agent":"${id}","action":"done","message":"<summary>"}\` (or \`"fail"\` on error)
-- Only update \`"agent":"${id}"\`; never post using another agent's ID.
+- Always keep \`"agent":"${id}"\`; never post using another agent's ID and never skip \`log\` child nodes.
 ${RULE_END}`
 }
 

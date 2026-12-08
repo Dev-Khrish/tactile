@@ -28,10 +28,7 @@ const AGENT_TABS: Array<{ id: AgentId; name: string; color: string }> = [
 
 function buildConnectPrompt(agentId: AgentId, agentName: string, serverUrl: string): string {
   const base = serverUrl || 'http://127.0.0.1:3000'
-  const cliLine =
-    agentId === 'antigravity'
-      ? `Stream live JSON events via HTTP POST to ${base}/api/agents (Content-Type: application/json).`
-      : `Use your shell tool (Windows PowerShell: Invoke-RestMethod -Uri "${base}/api/agents" -Method Post -ContentType "application/json" -Body '<JSON>' | Bash/macOS/Linux: curl -sS -X POST "${base}/api/agents" -H "Content-Type: application/json" -d '<JSON>').`
+  const cliLine = `Use your shell/command tool to POST JSON to ${base}/api/agents (Windows PowerShell: Invoke-RestMethod -Uri "${base}/api/agents" -Method Post -ContentType "application/json" -Body '<JSON>' | Bash/macOS/Linux: curl -sS -X POST "${base}/api/agents" -H "Content-Type: application/json" -d '<JSON>').`
 
   return `STANDING RULE — TACTILE AGENTS CONTROL PANEL (${agentName}):
 You are live-connected to my TACTILE panel as agent "${agentId}" at ${base}/api/agents.
@@ -41,7 +38,7 @@ ${cliLine}
 
 1. Start immediately when beginning a task:
    {"agent":"${agentId}","action":"begin","title":"<short task title>","steps":["Inspect files","Implement changes","Verify & finish"]}
-2. Stream detailed child-node logs on every file read, edit, command, or test:
+2. REQUIRED child branches — stream \`log\` on EVERY file read, edit, command, or test BEFORE advancing steps or finishing:
    {"agent":"${agentId}","action":"log","message":"Updated layout","path":"src/app.tsx","detail":"Added @container responsive grid","kind":"edit"}
    (kind: "read" | "edit" | "cmd" | "test" | "info")
 3. Update overall progress smoothly (0.0 to 1.0):

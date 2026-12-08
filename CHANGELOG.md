@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.13.7] — 2026-12-08
+### Fixed (Antigravity Child Branches)
+- **Unified Child-Node Rule (`server/lib/agents.mjs`, `agents.tsx`)**: Updated `buildRuleBlock` and `buildConnectPrompt` so `antigravity` receives the same shell-ready POST template and mandatory `action: "log"` child-branch requirement on every read/edit/command/test as `claude` and `codex`.
+
 ## [1.13.6] — 2026-12-08
 ### Improved (Git Pulse UI)
 - **Panel-Worthy Visual Polish (`git-pulse.tsx`)**: Added adaptive atmospheric hero glow (sync/dirty/ahead/behind/error states), clickable repository dropdown title (`Deck ▾`), segmented Fetch/Pull/Push pill control strip, vertical commit history timeline with conventional-commit color nodes & HEAD glow, and directory/filename contrast in Working Tree.
