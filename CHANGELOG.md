@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.14.2] — 2026-12-09
+### Fixed
+- **FFmpeg 9.1 Input Flag Compatibility (`server/lib/clips.mjs`)**: Removed unsupported `-thread_queue_size` from desktop capture inputs (`gdigrab` / `ddagrab`) so background replay starts cleanly on FFmpeg 9+.
+
 ## [1.14.1] — 2026-12-09
 ### Fixed
 - **Top Bar Buffer Toggle Endpoint (`top-bar.tsx`)**: Fixed `toggleClipBuffer` to post `{ action: 'start' | 'stop' }` to `POST /api/clips/buffer` matching `server/index.mjs`.

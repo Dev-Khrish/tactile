@@ -228,8 +228,8 @@ export async function startClipBuffer() {
 
   const videoInputArgs =
     hw.capture === 'ddagrab'
-      ? ['-thread_queue_size', '512', '-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1']
-      : ['-thread_queue_size', '512', '-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-i', 'desktop']
+      ? ['-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1']
+      : ['-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-i', 'desktop']
 
   const args = [
     '-hide_banner',
