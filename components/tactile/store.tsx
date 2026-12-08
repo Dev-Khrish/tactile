@@ -32,6 +32,7 @@ export type WidgetId =
   | 'focus'
   | 'hackernews'
   | 'sysmon'
+  | 'weather'
 
 export const LAYOUTS = [
   { id: 'full', cols: [1] },

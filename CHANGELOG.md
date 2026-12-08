@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.10.0] — 2026-12-08
+### Added
+- **Weather & Forecast Widget (`weather`)**: Dedicated weather and forecast widget with live temperature, feels-like, humidity, wind speed, inline city editor, next-12h hourly forecast strip, and 7-day min/max temperature range bars.
+- **Extended Weather Feed (`server/lib/feeds.mjs`)**: Extended `getWeatherState` Open-Meteo query with `apparent_temperature`, `relative_humidity_2m`, `wind_speed_10m`, 12-hour `hourly`, and 7-day `daily` forecast arrays.
+
 ## [1.9.4] — 2026-12-08
 
 ### Removed

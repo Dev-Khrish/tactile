@@ -5,6 +5,7 @@ import {
   Bot,
   CalendarDays,
   Clock,
+  CloudSun,
   Dices,
   History,
   ListChecks,
@@ -34,6 +35,7 @@ import { CalendarWidget } from './widgets/time/calendar'
 import { CountdownWidget } from './widgets/time/countdown'
 import { CryptoWidget } from './widgets/info/crypto'
 import { DecisionWidget } from './widgets/info/decision'
+import { WeatherWidget } from './widgets/info/weather'
 import { SystemMonitorWidget } from './widgets/system/system-monitor'
 
 export type Category = 'Time' | 'Info' | 'Media' | 'Tools' | 'System' | 'Social'
@@ -67,12 +69,14 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   focus: { id: 'focus', name: 'Focus', categories: ['Time', 'Tools'], color: '#43c7b0', icon: Timer, component: () => <CatalogWidget id="focus" /> },
   hackernews: { id: 'hackernews', name: 'News', categories: ['Social', 'Info'], color: '#ff884d', icon: AlignLeft, component: () => <CatalogWidget id="hackernews" /> },
   sysmon: { id: 'sysmon', name: 'System Monitor', categories: ['System', 'Info'], color: '#53a6ff', icon: Activity, component: SystemMonitorWidget },
+  weather: { id: 'weather', name: 'Weather', categories: ['Info'], color: '#38bdf8', icon: CloudSun, component: WeatherWidget },
 }
 
 export const CURRENT_ORDER: WidgetId[] = ['obs', 'chat', 'mixer', 'soundboard', 'spotify', 'clips']
 export const ALL_ORDER: WidgetId[] = [
   'agents',
   'sysmon',
+  'weather',
   'calendar',
   'clock',
   'countdown',

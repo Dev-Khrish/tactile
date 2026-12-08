@@ -218,6 +218,20 @@ export async function getCryptoState(idsParam = '', vs = 'usd', force = false) {
   return cached?.data || { live: false, currency, updatedAt: now, coins: [] }
 }
 
+function weatherConditionLabel(code) {
+  return code === 0
+    ? 'Clear skies'
+    : code <= 3
+      ? 'Partly cloudy'
+      : code <= 48
+        ? 'Foggy'
+        : code <= 67
+          ? 'Rainy'
+          : code <= 77
+            ? 'Snow'
+            : 'Stormy'
+}
+
 export async function getWeatherState(place = 'New Delhi') {
   const q = String(place || 'New Delhi').trim() || 'New Delhi'
   const key = q.toLowerCase()
@@ -236,15 +250,65 @@ export async function getWeatherState(place = 'New Delhi') {
     if (!hit) return cached?.data || { ok: false, place: q }
 
     const wRes = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}&current=temperature_2m,weather_code&timezone=auto`,
-      { signal: AbortSignal.timeout(4000) },
+      `https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto`,
+      { signal: AbortSignal.timeout(4500) },
     )
     if (!wRes.ok) throw new Error('weather failed')
     const w = await wRes.json()
     const code = Number(w?.current?.weather_code ?? 0)
     const temp = Math.round(Number(w?.current?.temperature_2m ?? 20))
-    const condition =
-      code === 0 ? 'Clear skies' : code <= 3 ? 'Partly cloudy' : code <= 48 ? 'Foggy' : code <= 67 ? 'Rainy' : code <= 77 ? 'Snow' : 'Stormy'
+    const feelsLike = Math.round(Number(w?.current?.apparent_temperature ?? temp))
+    const humidity = Math.round(Number(w?.current?.relative_humidity_2m ?? 0))
+    const windKmh = Math.round(Number(w?.current?.wind_speed_10m ?? 0))
+    const condition = weatherConditionLabel(code)
+
+    // Next 12 hours starting from current local hour
+    const currentTimeStr = String(w?.current?.time || '')
+    const hTimes = Array.isArray(w?.hourly?.time) ? w.hourly.time : []
+    const hTemps = Array.isArray(w?.hourly?.temperature_2m) ? w.hourly.temperature_2m : []
+    const hPops = Array.isArray(w?.hourly?.precipitation_probability) ? w.hourly.precipitation_probability : []
+    const hCodes = Array.isArray(w?.hourly?.weather_code) ? w.hourly.weather_code : []
+    let startIdx = hTimes.findIndex((t) => t >= currentTimeStr)
+    if (startIdx < 0) startIdx = 0
+    const hourly = []
+    for (let i = startIdx; i < Math.min(hTimes.length, startIdx + 12); i++) {
+      const iso = String(hTimes[i] || '')
+      const hr = iso.slice(11, 16) || iso
+      const hc = Number(hCodes[i] ?? 0)
+      hourly.push({
+        time: hr,
+        temp: Math.round(Number(hTemps[i] ?? temp)),
+        pop: Math.round(Number(hPops[i] ?? 0)),
+        code: hc,
+        condition: weatherConditionLabel(hc),
+      })
+    }
+
+    // 7-day forecast
+    const dTimes = Array.isArray(w?.daily?.time) ? w.daily.time : []
+    const dHighs = Array.isArray(w?.daily?.temperature_2m_max) ? w.daily.temperature_2m_max : []
+    const dLows = Array.isArray(w?.daily?.temperature_2m_min) ? w.daily.temperature_2m_min : []
+    const dPops = Array.isArray(w?.daily?.precipitation_probability_max) ? w.daily.precipitation_probability_max : []
+    const dCodes = Array.isArray(w?.daily?.weather_code) ? w.daily.weather_code : []
+    const daily = dTimes.map((dt, idx) => {
+      const dc = Number(dCodes[idx] ?? 0)
+      const parsed = new Date(`${dt}T12:00:00`)
+      const dayLabel =
+        idx === 0
+          ? 'Today'
+          : Number.isNaN(parsed.getTime())
+            ? dt
+            : parsed.toLocaleDateString('en-US', { weekday: 'short' })
+      return {
+        date: dt,
+        day: dayLabel,
+        high: Math.round(Number(dHighs[idx] ?? temp)),
+        low: Math.round(Number(dLows[idx] ?? temp)),
+        pop: Math.round(Number(dPops[idx] ?? 0)),
+        code: dc,
+        condition: weatherConditionLabel(dc),
+      }
+    })
 
     const payload = {
       ok: true,
@@ -252,7 +316,13 @@ export async function getWeatherState(place = 'New Delhi') {
       country: hit.country || '',
       timezone: w.timezone || hit.timezone || 'auto',
       temp,
+      feelsLike,
+      humidity,
+      windKmh,
+      code,
       condition,
+      hourly,
+      daily,
     }
     weatherCache.set(key, { ts: now, data: payload })
     return payload
