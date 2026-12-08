@@ -64,7 +64,7 @@ export function GitPulseWidget() {
   const [data, setData] = useState<GitPulsePayload | null>(null)
   const [repos, setRepos] = useState<DiscoveredRepo[]>([])
   const [loading, setLoading] = useState(true)
-  const [busyAction, setBusyAction] = useState<'fetch' | 'pull' | null>(null)
+  const [busyAction, setBusyAction] = useState<'fetch' | 'pull' | 'push' | null>(null)
   const [banner, setBanner] = useState<{ text: string; ok: boolean } | null>(null)
   const [editingPath, setEditingPath] = useState(false)
   const [draftPath, setDraftPath] = useState(repoPath)
@@ -118,7 +118,7 @@ export function GitPulseWidget() {
     return () => window.clearInterval(id)
   }, [load])
 
-  const runAction = async (action: 'fetch' | 'pull') => {
+  const runAction = async (action: 'fetch' | 'pull' | 'push') => {
     setBusyAction(action)
     setBanner(null)
     const bases = apiBaseRef.current !== null ? [apiBaseRef.current] : getApiCandidates()
@@ -324,8 +324,23 @@ export function GitPulseWidget() {
             title={dirtyCount > 0 ? 'Commit or stash changes before pulling' : 'git pull --ff-only'}
             className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[12px] font-semibold text-white/85 transition-colors disabled:opacity-40"
           >
-            <ArrowDown className="w-4 h-4 text-[#3fd07a]" />
+            <ArrowDown className="w-4 h-4 text-[#38bdf8]" />
             <span>{busyAction === 'pull' ? 'Pulling…' : 'Pull'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void runAction('push')}
+            disabled={busyAction !== null || data?.ok === false}
+            title="git push"
+            className={cn(
+              'h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-[12px] font-semibold transition-colors disabled:opacity-40',
+              (data?.ahead ?? 0) > 0
+                ? 'bg-[#3fd07a]/18 hover:bg-[#3fd07a]/28 border-[#3fd07a]/45 text-[#3fd07a]'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-white/85',
+            )}
+          >
+            <ArrowUp className={cn('w-4 h-4 text-[#3fd07a]', busyAction === 'push' && 'animate-bounce')} />
+            <span>{busyAction === 'push' ? 'Pushing…' : 'Push'}</span>
           </button>
         </div>
       </div>

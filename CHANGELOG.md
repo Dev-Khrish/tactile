@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.11.3] — 2026-12-08
+### Added
+- **Git Pulse Push Action (`git push`)**: Added `push` support in `runGitPulseAction` (`server/lib/git.mjs`) and a **Push** button in `GitPulseWidget` (highlighted in emerald when the current branch is ahead of remote).
+
 ## [1.11.2] — 2026-12-08
 ### Changed
 - **Git Pulse Mobile-First Redesign (`gitpulse`)**: Replaced cramped micro-text layout with a readable `12px–15px` hierarchy, `36px` (`h-9`) touch targets, a prominent highlighted **Fetch** button alongside **Pull** in a dedicated sync bar, and a segmented **Commits / Changes** tab switcher on smaller screens (preserving the two-column view on `md:`+ screens).

@@ -200,6 +200,17 @@ export async function runGitPulseAction({ action, path: inputPath = '' } = {}) {
     return { ...state, actionOk: res.ok, actionMessage: res.ok ? (res.stdout || 'Up to date') : res.stderr }
   }
 
+  if (action === 'push') {
+    const res = await runGit(repoPath, ['push'], 20000)
+    const state = await getGitPulseState(repoPath)
+    const upToDate = res.stderr.includes('Everything up-to-date') || res.stdout.includes('Everything up-to-date')
+    return {
+      ...state,
+      actionOk: res.ok,
+      actionMessage: res.ok ? (upToDate ? 'Up to date' : 'Pushed to remote') : res.stderr || 'Push failed',
+    }
+  }
+
   const state = await getGitPulseState(repoPath)
   return { ...state, actionOk: true, actionMessage: 'Refreshed' }
 }
