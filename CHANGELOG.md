@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.14.4] — 2026-12-09
+### Fixed (Smooth 60fps Clip Recording)
+- **Zero-Copy CUDA / Direct-BGRA GPU Pipeline (`server/lib/clips.mjs`)**: Removed CPU `scale` and CPU `format=yuv420p` bottlenecks from hardware-encoded `ddagrab` capture (`ddagrab_cuda` zero-copy on NVENC or direct `bgra` hardware conversion on AMF/QSV/NVENC).
+- **60fps Constant Frame Rate & Segment Alignment**: Upgraded hardware capture to `60fps` with `dup_frames=1`, `-fps_mode cfr -r 60`, aligned 3s IDR keyframes (`-g 180 -force_key_frames expr:gte(t,n_forced*3)`), `12M` VBR bitrate, `-fflags +genpts` + `-avoid_negative_ts make_zero` concat, and bypassed redundant CPU preview re-encoding for `clip_*.mp4` files.
+
 ## [1.14.3] — 2026-12-09
 ### Fixed
 - **FFmpeg 9+ Audio Input Flags & Startup Verification (`server/lib/clips.mjs`)**: Removed `-thread_queue_size` from `tcp://` and `dshow` audio inputs (which caused FFmpeg 9+ to exit with `cannot be applied to input url`), and made `startClipBuffer()` verify the recorder remains alive before reporting `buffering: true`.

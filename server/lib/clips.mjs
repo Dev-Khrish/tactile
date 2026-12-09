@@ -156,22 +156,22 @@ function probeVideoProfile(ffmpeg) {
   }
 
   let encoder = 'libx264'
-  let encoderArgs = ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '26']
+  let encoderArgs = ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '24', '-pix_fmt', 'yuv420p']
   const candidates = [
     {
       name: 'h264_nvenc',
-      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
-      args: ['-c:v', 'h264_nvenc', '-preset', 'p1', '-tune', 'ull', '-rc', 'vbr', '-cq', '26', '-b:v', '6M', '-maxrate', '8M', '-bufsize', '8M'],
+      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=60', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
+      args: ['-c:v', 'h264_nvenc', '-preset', 'p1', '-tune', 'ull', '-rc', 'vbr', '-cq', '22', '-b:v', '12M', '-maxrate', '16M', '-bufsize', '16M'],
     },
     {
       name: 'h264_amf',
-      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_amf', '-f', 'null', '-'],
-      args: ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cqp', '-qp_i', '26', '-qp_p', '26'],
+      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=60', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_amf', '-f', 'null', '-'],
+      args: ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cqp', '-qp_i', '22', '-qp_p', '22'],
     },
     {
       name: 'h264_qsv',
-      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_qsv', '-f', 'null', '-'],
-      args: ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-global_quality', '26'],
+      test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=60', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_qsv', '-f', 'null', '-'],
+      args: ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-global_quality', '22'],
     },
   ]
 
@@ -183,12 +183,26 @@ function probeVideoProfile(ffmpeg) {
     }
   }
 
-  const useDdagrab = testRun([
-    '-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1',
-    '-frames:v', '1', '-vf', 'hwdownload,format=bgra', '-f', 'null', '-',
-  ])
+  const fps = encoder === 'libx264' ? 30 : 60
+  const useCudaDda =
+    encoder === 'h264_nvenc' &&
+    testRun([
+      '-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`,
+      '-frames:v', '1', '-vf', 'hwmap=derive_device=cuda', '-c:v', 'h264_nvenc', '-f', 'null', '-',
+    ])
+  const useDdagrab =
+    useCudaDda ||
+    testRun([
+      '-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`,
+      '-frames:v', '1', '-vf', 'hwdownload,format=bgra', '-f', 'null', '-',
+    ])
 
-  cachedHwProfile = { encoder, encoderArgs, capture: useDdagrab ? 'ddagrab' : 'gdigrab' }
+  cachedHwProfile = {
+    encoder,
+    encoderArgs,
+    fps,
+    capture: useCudaDda ? 'ddagrab_cuda' : useDdagrab ? 'ddagrab' : 'gdigrab',
+  }
   return cachedHwProfile
 }
 
@@ -226,10 +240,12 @@ export async function startClipBuffer() {
   const port = await findFreePort()
   const segPattern = path.join(BUFFER_DIR, 'seg_%02d.ts')
 
+  const fps = hw.fps || 30
+  const gop = fps * 3
   const videoInputArgs =
-    hw.capture === 'ddagrab'
-      ? ['-f', 'lavfi', '-i', 'ddagrab=framerate=30:draw_mouse=1']
-      : ['-f', 'gdigrab', '-framerate', '30', '-draw_mouse', '1', '-i', 'desktop']
+    hw.capture === 'ddagrab_cuda' || hw.capture === 'ddagrab'
+      ? ['-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`]
+      : ['-f', 'gdigrab', '-framerate', String(fps), '-draw_mouse', '1', '-i', 'desktop']
 
   const args = [
     '-hide_banner',
@@ -243,10 +259,17 @@ export async function startClipBuffer() {
     '-i', `tcp://127.0.0.1:${port}`,
   ]
 
+  // Keep GPU path zero-copy for CUDA, or feed BGRA directly to HW encoder without CPU yuv420p conversion
   const vFilter =
-    hw.capture === 'ddagrab'
-      ? "[0:v]hwdownload,format=bgra,scale=-2:'min(ih,1080)':flags=fast_bilinear,format=yuv420p[vout];"
-      : "[0:v]scale=-2:'min(ih,1080)':flags=fast_bilinear,format=yuv420p[vout];"
+    hw.capture === 'ddagrab_cuda'
+      ? '[0:v]hwmap=derive_device=cuda[vout];'
+      : hw.capture === 'ddagrab'
+        ? hw.encoder === 'libx264'
+          ? '[0:v]hwdownload,format=bgra,format=yuv420p[vout];'
+          : '[0:v]hwdownload,format=bgra[vout];'
+        : hw.encoder === 'libx264'
+          ? '[0:v]format=yuv420p[vout];'
+          : '[0:v]null[vout];'
 
   if (mic) {
     args.push('-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
@@ -262,9 +285,11 @@ export async function startClipBuffer() {
     '-map', '[vout]',
     '-map', '[aout]',
     ...hw.encoderArgs,
-    '-pix_fmt', 'yuv420p',
-    '-g', '30',
-    '-keyint_min', '30',
+    '-fps_mode', 'cfr',
+    '-r', String(fps),
+    '-g', String(gop),
+    '-keyint_min', String(gop),
+    '-force_key_frames', 'expr:gte(t,n_forced*3)',
     '-c:a', 'aac',
     '-b:a', '160k',
     '-f', 'segment',
@@ -434,12 +459,14 @@ export async function saveClip({ durationSec = 90, mode = 'auto' } = {}) {
       ffmpeg,
       [
         '-y',
+        '-fflags', '+genpts',
         '-f', 'concat',
         '-safe', '0',
         '-i', concatFile,
         '-t', String(durationSec),
         '-c', 'copy',
         '-bsf:a', 'aac_adtstoasc',
+        '-avoid_negative_ts', 'make_zero',
         '-movflags', '+faststart',
         outMp4,
       ],
@@ -650,6 +677,8 @@ export async function getOrCreateClipPreview(filename) {
   const reg = clipRegistry.get(id)
   const srcPath = reg?.fullPath || path.join(CLIPS_DIR, clean)
   if (!fs.existsSync(srcPath)) return ''
+
+  if (id.startsWith('clip_')) return srcPath
 
   try {
     if (fs.statSync(srcPath).size < 20 * 1024 * 1024) return srcPath
