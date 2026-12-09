@@ -1105,6 +1105,37 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 className="size-[16px] accent-[#3fd07a]"
               />
             </label>
+            <div className="mt-[10px] grid grid-cols-2 gap-[8px]">
+              <div>
+                <label htmlFor="settings-clip-res" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Clip Resolution</label>
+                <select
+                  id="settings-clip-res"
+                  value={d.clipResolution || 'native'}
+                  onChange={(e) => d.set({ clipResolution: e.target.value as 'native' | '2160p' | '1440p' | '1080p' | '720p' })}
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-[#1b1c22] px-[10px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                >
+                  <option value="native">Default (Screen Native)</option>
+                  <option value="2160p">4K (2160p)</option>
+                  <option value="1440p">1440p</option>
+                  <option value="1080p">1080p</option>
+                  <option value="720p">720p</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="settings-clip-fps" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Clip Frame Rate</label>
+                <select
+                  id="settings-clip-fps"
+                  value={d.clipFps || 'native'}
+                  onChange={(e) => d.set({ clipFps: e.target.value as 'native' | '120' | '60' | '30' })}
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-[#1b1c22] px-[10px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                >
+                  <option value="native">Default (Screen Hz)</option>
+                  <option value="120">120 FPS</option>
+                  <option value="60">60 FPS</option>
+                  <option value="30">30 FPS</option>
+                </select>
+              </div>
+            </div>
             <div className="mt-[10px] flex items-center justify-between gap-[12px] rounded-[12px] border border-white/10 bg-white/[0.03] px-[12px] py-[9px]">
               <div>
                 <div className="text-[13px] font-semibold text-white">Server</div>

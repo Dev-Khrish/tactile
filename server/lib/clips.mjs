@@ -12,6 +12,8 @@ const PREVIEWS_DIR = path.resolve('server/data/clips_previews')
 const ACTIVITY_PATH = path.resolve('server/data/clips_activity.json')
 const LOOPBACK_CS = path.resolve('server/bin/wasapi-loopback.cs')
 const LOOPBACK_EXE = path.resolve('server/bin/wasapi-loopback.exe')
+const DISPLAY_CS = path.resolve('server/bin/display-info.cs')
+const DISPLAY_EXE = path.resolve('server/bin/display-info.exe')
 
 let ffmpegProc = null
 let loopbackProc = null
@@ -19,6 +21,8 @@ let bufferError = ''
 let bufferStartedAt = 0
 let cachedMicName = null
 let cachedHwProfile = null
+let cachedDisplayInfo = { ts: 0, width: 1920, height: 1080, hz: 60 }
+let activeCaptureConfig = null
 let shadowplayCheck = { ts: 0, running: false }
 const durationCache = new Map()
 const clipRegistry = new Map() // safeId -> { fullPath, thumbPath, previewPath }
@@ -161,17 +165,17 @@ function probeVideoProfile(ffmpeg) {
     {
       name: 'h264_nvenc',
       test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=60', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
-      args: ['-c:v', 'h264_nvenc', '-preset', 'p1', '-tune', 'ull', '-rc', 'vbr', '-cq', '22', '-b:v', '12M', '-maxrate', '16M', '-bufsize', '16M'],
+      args: ['-c:v', 'h264_nvenc', '-preset', 'p1', '-tune', 'ull', '-rc', 'cbr', '-b:v', '32M', '-maxrate', '36M', '-bufsize', '32M', '-no-scenecut', '1'],
     },
     {
       name: 'h264_amf',
       test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=60', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_amf', '-f', 'null', '-'],
-      args: ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cqp', '-qp_i', '22', '-qp_p', '22'],
+      args: ['-c:v', 'h264_amf', '-usage', 'ultralowlatency', '-quality', 'speed', '-rc', 'cbr', '-b:v', '32M', '-maxrate', '36M', '-bufsize', '32M'],
     },
     {
       name: 'h264_qsv',
       test: ['-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=60', '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_qsv', '-f', 'null', '-'],
-      args: ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-global_quality', '22'],
+      args: ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-b:v', '32M', '-maxrate', '36M', '-bufsize', '32M'],
     },
   ]
 
@@ -220,7 +224,68 @@ function probeVideoProfile(ffmpeg) {
   return cachedHwProfile
 }
 
-export async function startClipBuffer() {
+function ensureDisplayExe() {
+  if (fs.existsSync(DISPLAY_EXE)) return DISPLAY_EXE
+  const csc = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe'
+  if (!fs.existsSync(csc) || !fs.existsSync(DISPLAY_CS)) return ''
+  try {
+    execFileSync(csc, ['/nologo', '/optimize', `/out:${DISPLAY_EXE}`, DISPLAY_CS], { windowsHide: true, timeout: 10000 })
+  } catch {}
+  return fs.existsSync(DISPLAY_EXE) ? DISPLAY_EXE : ''
+}
+
+function detectPrimaryDisplay() {
+  const now = Date.now()
+  if (now - cachedDisplayInfo.ts < 30000) return cachedDisplayInfo
+  if (process.platform !== 'win32') return cachedDisplayInfo
+  try {
+    const exe = ensureDisplayExe()
+    if (!exe) return cachedDisplayInfo
+    const out = execFileSync(exe, [], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 2000,
+    }).trim()
+    const m = out.match(/^(\d+)x(\d+)@(\d+)$/)
+    if (m) {
+      cachedDisplayInfo = {
+        ts: now,
+        width: Math.max(640, Number(m[1]) || 1920),
+        height: Math.max(360, Number(m[2]) || 1080),
+        hz: Math.max(30, Number(m[3]) || 60),
+      }
+    }
+  } catch {}
+  return cachedDisplayInfo
+}
+
+function resolveCaptureTarget(opts = {}, hw) {
+  const disp = detectPrimaryDisplay()
+  const resOpt = String(opts.resolution || 'native').toLowerCase()
+  const fpsOpt = String(opts.fps || 'native').toLowerCase()
+
+  let fps = disp.hz
+  if (fpsOpt !== 'native') {
+    const parsed = Number(fpsOpt)
+    if (Number.isFinite(parsed) && parsed >= 15 && parsed <= 360) fps = Math.round(parsed)
+  } else if (hw.encoder === 'libx264' && fps > 60) {
+    fps = 60
+  }
+
+  const targetHeights = { '2160p': 2160, '1440p': 1440, '1080p': 1080, '720p': 720 }
+  const reqH = targetHeights[resOpt]
+  let width = disp.width
+  let height = disp.height
+  let scale = false
+  if (reqH && reqH !== disp.height) {
+    height = reqH
+    width = Math.max(2, Math.round((reqH * disp.width) / disp.height / 2) * 2)
+    scale = true
+  }
+  return { width, height, fps, scale, resOpt, fpsOpt, display: disp }
+}
+
+export async function startClipBuffer(opts = {}) {
   if (ffmpegProc) {
     const prof = cachedHwProfile || { encoder: 'auto', capture: 'auto' }
     return {
@@ -230,6 +295,7 @@ export async function startClipBuffer() {
       micDevice: detectMicDevice(),
       encoder: prof.encoder,
       capture: prof.capture,
+      ...(activeCaptureConfig || {}),
     }
   }
   bufferError = ''
@@ -250,11 +316,19 @@ export async function startClipBuffer() {
   }
 
   const hw = probeVideoProfile(ffmpeg)
+  const target = resolveCaptureTarget(opts, hw)
+  activeCaptureConfig = {
+    width: target.width,
+    height: target.height,
+    fps: target.fps,
+    resolutionOpt: target.resOpt,
+    fpsOpt: target.fpsOpt,
+  }
   const mic = detectMicDevice()
   const port = await findFreePort()
   const segPattern = path.join(BUFFER_DIR, 'seg_%02d.ts')
 
-  const fps = hw.fps || 30
+  const fps = target.fps
   const gop = fps * 3
   const isDda = hw.capture === 'ddagrab_d3d11' || hw.capture === 'ddagrab_cuda' || hw.capture === 'ddagrab'
   const videoInputArgs = isDda
@@ -273,19 +347,22 @@ export async function startClipBuffer() {
     '-i', `tcp://127.0.0.1:${port}`,
   ]
 
-  // Keep GPU path zero-copy (D3D11 direct or CUDA hwmap) to avoid 884MB/s GPU->CPU->GPU copy
+  // Keep native path 100% zero-copy on GPU; when downscaling, use fast_bilinear to target size
+  const cpuScale = `hwdownload,format=bgra,scale=${target.width}:${target.height}:flags=fast_bilinear${hw.encoder === 'libx264' ? ',format=yuv420p' : ''}`
   const vFilter =
     hw.capture === 'ddagrab_d3d11'
-      ? '[0:v]null[vout];'
+      ? target.scale
+        ? `[0:v]${cpuScale}[vout];`
+        : '[0:v]null[vout];'
       : hw.capture === 'ddagrab_cuda'
-        ? '[0:v]hwmap=derive_device=cuda[vout];'
+        ? target.scale
+          ? `[0:v]${cpuScale}[vout];`
+          : '[0:v]hwmap=derive_device=cuda[vout];'
         : hw.capture === 'ddagrab'
-          ? hw.encoder === 'libx264'
-            ? '[0:v]hwdownload,format=bgra,format=yuv420p[vout];'
-            : '[0:v]hwdownload,format=bgra[vout];'
-          : hw.encoder === 'libx264'
-            ? '[0:v]format=yuv420p[vout];'
-            : '[0:v]null[vout];'
+          ? target.scale
+            ? `[0:v]${cpuScale}[vout];`
+            : `[0:v]hwdownload,format=bgra${hw.encoder === 'libx264' ? ',format=yuv420p' : ''}[vout];`
+          : `[0:v]${target.scale ? `scale=${target.width}:${target.height}:flags=fast_bilinear,` : ''}${hw.encoder === 'libx264' ? 'format=yuv420p' : 'null'}[vout];`
 
   if (mic) {
     args.push('-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
@@ -305,7 +382,6 @@ export async function startClipBuffer() {
     '-r', String(fps),
     '-g', String(gop),
     '-keyint_min', String(gop),
-    '-force_key_frames', 'expr:gte(t,n_forced*3)',
     '-c:a', 'aac',
     '-b:a', '160k',
     '-f', 'segment',
@@ -359,6 +435,8 @@ export async function startClipBuffer() {
     micDevice: mic,
     encoder: hw.encoder,
     capture: hw.capture,
+    ...activeCaptureConfig,
+    display: target.display,
   }
 }
 
@@ -791,6 +869,8 @@ export function getClipsState() {
     bufferedSec: bufferStartedAt ? Math.min(90, Math.floor((Date.now() - bufferStartedAt) / 1000)) : 0,
     encoder: cachedHwProfile?.encoder || 'auto',
     capture: cachedHwProfile?.capture || 'auto',
+    activeConfig: activeCaptureConfig,
+    display: detectPrimaryDisplay(),
     micDevice: detectMicDevice(),
     shadowplay: isShadowPlayRunning(),
     shadowplayDir: getShadowPlayDir(),
