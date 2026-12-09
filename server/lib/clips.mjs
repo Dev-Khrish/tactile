@@ -184,13 +184,21 @@ function probeVideoProfile(ffmpeg) {
   }
 
   const fps = encoder === 'libx264' ? 30 : 60
+  const useD3d11Dda =
+    encoder !== 'libx264' &&
+    testRun([
+      '-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`,
+      '-frames:v', '1', '-c:v', encoder, '-f', 'null', '-',
+    ])
   const useCudaDda =
+    !useD3d11Dda &&
     encoder === 'h264_nvenc' &&
     testRun([
       '-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`,
       '-frames:v', '1', '-vf', 'hwmap=derive_device=cuda', '-c:v', 'h264_nvenc', '-f', 'null', '-',
     ])
   const useDdagrab =
+    useD3d11Dda ||
     useCudaDda ||
     testRun([
       '-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`,
@@ -201,7 +209,13 @@ function probeVideoProfile(ffmpeg) {
     encoder,
     encoderArgs,
     fps,
-    capture: useCudaDda ? 'ddagrab_cuda' : useDdagrab ? 'ddagrab' : 'gdigrab',
+    capture: useD3d11Dda
+      ? 'ddagrab_d3d11'
+      : useCudaDda
+        ? 'ddagrab_cuda'
+        : useDdagrab
+          ? 'ddagrab'
+          : 'gdigrab',
   }
   return cachedHwProfile
 }
@@ -242,10 +256,10 @@ export async function startClipBuffer() {
 
   const fps = hw.fps || 30
   const gop = fps * 3
-  const videoInputArgs =
-    hw.capture === 'ddagrab_cuda' || hw.capture === 'ddagrab'
-      ? ['-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`]
-      : ['-f', 'gdigrab', '-framerate', String(fps), '-draw_mouse', '1', '-i', 'desktop']
+  const isDda = hw.capture === 'ddagrab_d3d11' || hw.capture === 'ddagrab_cuda' || hw.capture === 'ddagrab'
+  const videoInputArgs = isDda
+    ? ['-f', 'lavfi', '-i', `ddagrab=framerate=${fps}:draw_mouse=1:dup_frames=1`]
+    : ['-f', 'gdigrab', '-framerate', String(fps), '-draw_mouse', '1', '-i', 'desktop']
 
   const args = [
     '-hide_banner',
@@ -259,17 +273,19 @@ export async function startClipBuffer() {
     '-i', `tcp://127.0.0.1:${port}`,
   ]
 
-  // Keep GPU path zero-copy for CUDA, or feed BGRA directly to HW encoder without CPU yuv420p conversion
+  // Keep GPU path zero-copy (D3D11 direct or CUDA hwmap) to avoid 884MB/s GPU->CPU->GPU copy
   const vFilter =
-    hw.capture === 'ddagrab_cuda'
-      ? '[0:v]hwmap=derive_device=cuda[vout];'
-      : hw.capture === 'ddagrab'
-        ? hw.encoder === 'libx264'
-          ? '[0:v]hwdownload,format=bgra,format=yuv420p[vout];'
-          : '[0:v]hwdownload,format=bgra[vout];'
-        : hw.encoder === 'libx264'
-          ? '[0:v]format=yuv420p[vout];'
-          : '[0:v]null[vout];'
+    hw.capture === 'ddagrab_d3d11'
+      ? '[0:v]null[vout];'
+      : hw.capture === 'ddagrab_cuda'
+        ? '[0:v]hwmap=derive_device=cuda[vout];'
+        : hw.capture === 'ddagrab'
+          ? hw.encoder === 'libx264'
+            ? '[0:v]hwdownload,format=bgra,format=yuv420p[vout];'
+            : '[0:v]hwdownload,format=bgra[vout];'
+          : hw.encoder === 'libx264'
+            ? '[0:v]format=yuv420p[vout];'
+            : '[0:v]null[vout];'
 
   if (mic) {
     args.push('-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
