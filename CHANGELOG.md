@@ -9,28 +9,6 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
-## [1.14.4] — 2026-12-09
-### Fixed (Smooth 60fps Clip Recording)
-- **Zero-Copy CUDA / Direct-BGRA GPU Pipeline (`server/lib/clips.mjs`)**: Removed CPU `scale` and CPU `format=yuv420p` bottlenecks from hardware-encoded `ddagrab` capture (`ddagrab_cuda` zero-copy on NVENC or direct `bgra` hardware conversion on AMF/QSV/NVENC).
-- **60fps Constant Frame Rate & Segment Alignment**: Upgraded hardware capture to `60fps` with `dup_frames=1`, `-fps_mode cfr -r 60`, aligned 3s IDR keyframes (`-g 180 -force_key_frames expr:gte(t,n_forced*3)`), `12M` VBR bitrate, `-fflags +genpts` + `-avoid_negative_ts make_zero` concat, and bypassed redundant CPU preview re-encoding for `clip_*.mp4` files.
-
-## [1.14.3] — 2026-12-09
-### Fixed
-- **FFmpeg 9+ Audio Input Flags & Startup Verification (`server/lib/clips.mjs`)**: Removed `-thread_queue_size` from `tcp://` and `dshow` audio inputs (which caused FFmpeg 9+ to exit with `cannot be applied to input url`), and made `startClipBuffer()` verify the recorder remains alive before reporting `buffering: true`.
-
-## [1.14.2] — 2026-12-09
-### Fixed
-- **FFmpeg 9.1 Input Flag Compatibility (`server/lib/clips.mjs`)**: Removed unsupported `-thread_queue_size` from desktop capture inputs (`gdigrab` / `ddagrab`) so background replay starts cleanly on FFmpeg 9+.
-
-## [1.14.1] — 2026-12-09
-### Fixed
-- **Top Bar Buffer Toggle Endpoint (`top-bar.tsx`)**: Fixed `toggleClipBuffer` to post `{ action: 'start' | 'stop' }` to `POST /api/clips/buffer` matching `server/index.mjs`.
-
-## [1.14.0] — 2026-12-09
-### Added & Improved (Lightweight Cross-GPU Clipping)
-- **Hardware-Accelerated Rolling Buffer (`server/lib/clips.mjs`)**: Added `probeVideoProfile` to auto-detect NVIDIA (`h264_nvenc`), AMD (`h264_amf`), and Intel (`h264_qsv`) hardware encoders plus `ddagrab` Desktop Duplication capture (with `gdigrab`/`libx264` fallback) and 1080p fast-bilinear scaling cap for low-bloat 90s background recording.
-- **Global Background Rec & Clip Anywhere (`top-bar.tsx`)**: Added a `Start Rec` / `Rec` toggle pill right beside `Clip` in `WidgetsTopBar` (always available on desktop, tablet, and phone `compact` mode via `getApiCandidates()`).
-
 ## [1.13.7] — 2026-12-08
 ### Fixed (Antigravity Child Branches)
 - **Unified Child-Node Rule (`server/lib/agents.mjs`, `agents.tsx`)**: Updated `buildRuleBlock` and `buildConnectPrompt` so `antigravity` receives the same shell-ready POST template and mandatory `action: "log"` child-branch requirement on every read/edit/command/test as `claude` and `codex`.

@@ -439,11 +439,7 @@ export function ClipsWidget() {
 
   const toggleBuffer = async () => {
     const action = shadowplay && !buffering ? 'shadowplay_toggle' : buffering ? 'stop' : 'start'
-    await postClipApi('/api/clips/buffer', {
-      action,
-      resolution: d.clipResolution || 'native',
-      fps: d.clipFps || 'native',
-    })
+    await postClipApi('/api/clips/buffer', { action })
     void fetchState()
   }
 

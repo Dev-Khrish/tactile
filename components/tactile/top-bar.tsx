@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Bell, CheckCircle2, Info, MicOff, Radio, Scissors, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useDevice } from './store'
 import { useTick } from './ui'
-import { getApiCandidates } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export type DeckNotificationTone = 'success' | 'info' | 'twitch' | 'alert'
@@ -64,81 +63,8 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const [phase, setPhase] = useState<AnimPhase>('idle')
   const [openHistory, setOpenHistory] = useState(false)
   const [unread, setUnread] = useState(0)
-  const [clipBuffering, setClipBuffering] = useState(false)
-  const [clipBusy, setClipBusy] = useState(false)
   const nextId = useRef(1)
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
-  const apiBaseRef = useRef<string | null>(null)
-
-  const requestClipsApi = async (endpoint: string, init?: RequestInit) => {
-    const bases = apiBaseRef.current !== null ? [apiBaseRef.current, ...getApiCandidates()] : getApiCandidates()
-    for (const base of bases) {
-      try {
-        const res = await fetch(`${base}${endpoint}`, {
-          ...init,
-          signal: AbortSignal.timeout(6000),
-        })
-        if (!res.ok) continue
-        apiBaseRef.current = base
-        return await res.json()
-      } catch {}
-    }
-    return null
-  }
-
-  useEffect(() => {
-    let closed = false
-    const checkClipStatus = async () => {
-      if (document.hidden) return
-      const d = await requestClipsApi('/api/clips', { cache: 'no-store' })
-      if (!closed && d) setClipBuffering(Boolean(d.buffering))
-    }
-    void checkClipStatus()
-    const id = setInterval(() => void checkClipStatus(), 8000)
-    return () => {
-      closed = true
-      clearInterval(id)
-    }
-  }, [])
-
-  const toggleClipBuffer = async () => {
-    if (clipBusy) return
-    setClipBusy(true)
-    const action = clipBuffering ? 'stop' : 'start'
-    const d = await requestClipsApi('/api/clips/buffer', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
-    })
-    setClipBusy(false)
-    if (d?.ok) {
-      const next = Boolean(d.buffering)
-      setClipBuffering(next)
-      pushDeckNotification({
-        title: next ? 'Background Replay ON' : 'Background Replay OFF',
-        body: next ? `Recording 90s loop (${d.encoder || 'hardware'})` : 'Buffer stopped',
-        tone: next ? 'success' : 'info',
-      })
-    } else {
-      pushDeckNotification({ title: 'Buffer error', body: String(d?.error || 'Could not reach server'), tone: 'alert' })
-    }
-  }
-
-  const triggerQuickClip = async () => {
-    if (clipBusy) return
-    setClipBusy(true)
-    const d = await requestClipsApi('/api/clips/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ durationSec: 90, mode: 'auto' }),
-    })
-    setClipBusy(false)
-    if (d?.ok) {
-      pushDeckNotification({ title: 'Clipped 1m 30s', body: d.clip?.name || d.message, tone: 'success', mode: 'process' })
-    } else {
-      pushDeckNotification({ title: 'Clip failed', body: String(d?.error || 'Turn on Background Replay first'), tone: 'alert' })
-    }
-  }
 
   const clearAnimTimers = () => {
     for (const t of timersRef.current) clearTimeout(t)
@@ -457,33 +383,34 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         )}
       </div>
 
-      {/* Right: Background Replay Toggle + Quick Clip (anywhere) + Control Centre */}
+      {/* Right: Quick Clip (single notification) + Control Centre */}
       <div className="flex shrink-0 items-center justify-end gap-[6px]">
-        <button
-          type="button"
-          disabled={clipBusy}
-          onClick={() => void toggleClipBuffer()}
-          className={cn(
-            'flex items-center gap-[5px] rounded-full border px-[9px] py-[5px] text-[11px] font-semibold transition-colors disabled:opacity-50',
-            clipBuffering
-              ? 'border-[#f04545]/45 bg-[#f04545]/15 text-[#ff7c7c] hover:bg-[#f04545]/25'
-              : 'border-white/[0.08] bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white',
-          )}
-          title={clipBuffering ? 'Stop background replay recording' : 'Start lightweight 90s background replay recording'}
-        >
-          <span className={cn('size-[6px] rounded-full', clipBuffering ? 'bg-[#f04545] animate-pulse' : 'bg-white/40')} />
-          <span>{clipBuffering ? 'Rec' : 'Start Rec'}</span>
-        </button>
-        <button
-          type="button"
-          disabled={clipBusy}
-          onClick={() => void triggerQuickClip()}
-          className="flex items-center gap-[5px] rounded-full bg-white/[0.06] px-[10px] py-[5px] text-[11px] font-semibold text-white/85 transition-colors hover:bg-[#3fd07a]/20 hover:text-[#3fd07a] disabled:opacity-50"
-          title="Clip last 1m 30s from anywhere"
-        >
-          <Scissors className="size-[12px]" />
-          <span>Clip</span>
-        </button>
+        {!compact && (
+          <button
+            type="button"
+            onClick={() => {
+              void fetch('/api/clips/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ durationSec: 90, mode: 'auto' }),
+              })
+                .then((r) => r.json())
+                .then((d) => {
+                  if (d?.ok) {
+                    pushDeckNotification({ title: 'Clipped 1m 30s', body: d.clip?.name, tone: 'success', mode: 'process' })
+                  } else if (d?.error) {
+                    pushDeckNotification({ title: 'Clip failed', body: String(d.error), tone: 'alert' })
+                  }
+                })
+                .catch(() => {})
+            }}
+            className="flex items-center gap-[5px] rounded-full bg-white/[0.06] px-[10px] py-[5px] text-[11px] font-semibold text-white/80 transition-colors hover:bg-[#3fd07a]/20 hover:text-[#3fd07a]"
+            title="Quick Clip 1m 30s"
+          >
+            <Scissors className="size-[12px]" />
+            <span>Clip</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={device.openControlCentre}

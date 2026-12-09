@@ -191,8 +191,6 @@ export type DeviceState = {
   obsPort?: number
   obsPassword?: string
   cacheClipsInTab?: boolean
-  clipResolution?: 'native' | '2160p' | '1440p' | '1080p' | '720p'
-  clipFps?: 'native' | '120' | '60' | '30'
   gitRepoPath?: string
   scratchpadNotes?: ScratchpadNote[]
   scratchpadActiveId?: string
@@ -353,8 +351,6 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     obsPort: 4455,
     obsPassword: '',
     cacheClipsInTab: true,
-  clipResolution: 'native',
-  clipFps: 'native',
   })
 
   const remoteUpdatedAtRef = useRef(0)

@@ -471,17 +471,12 @@ const server = http.createServer(async (req, res) => {
   }
   if (urlPath === '/api/clips/buffer' && req.method === 'POST') {
     try {
-      const { action, resolution, fps } = await readBody(req)
-      const savedState = getProfileRecord(profile)?.state || {}
-      const bufOpts = {
-        resolution: resolution || savedState.clipResolution || 'native',
-        fps: fps || savedState.clipFps || 'native',
-      }
+      const { action } = await readBody(req)
       if (action === 'shadowplay_toggle') return sendJson(res, 200, await toggleShadowPlayReplay())
       if (action === 'stop') return sendJson(res, 200, stopClipBuffer())
-      if (action === 'start') return sendJson(res, 200, await startClipBuffer(bufOpts))
+      if (action === 'start') return sendJson(res, 200, await startClipBuffer())
       const st = getClipsState()
-      return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer(bufOpts))
+      return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer())
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
