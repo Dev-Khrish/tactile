@@ -192,7 +192,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={cn(
-        'relative z-20 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-[10px] rounded-[16px] border border-white/[0.07] bg-[#101218]/90 px-[12px] backdrop-blur-md',
+        'relative z-20 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-[10px] rounded-[16px] border border-white/[0.07] bg-[#101218]/[0.96] px-[12px]',
         compact ? 'mb-[8px] h-[40px]' : 'mb-[12px] h-[44px]',
       )}
     >

@@ -451,7 +451,7 @@ export function Device() {
                         <div
                           key={pg.id}
                           className={`relative flex size-full shrink-0 flex-col${pageIdx !== activePageIndex ? ' tc-page-paused' : ''}`}
-                          style={{ contain: 'layout paint style', contentVisibility: isNear ? 'visible' : 'hidden' }}
+                          style={{ contain: 'strict', contentVisibility: isNear ? 'visible' : 'hidden' }}
                         >
                           {BENTO_LAYOUTS.has(pgLayoutId) ? (
                             <div
@@ -570,12 +570,13 @@ export function Device() {
 
             <Wallpaper />
 
-            {/* Night light warm filter */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-30 bg-[#ff9b3d]/[0.14] mix-blend-screen transition-opacity duration-500"
-              style={{ opacity: device.nightLight ? 1 : 0 }}
-            />
+            {/* Night light warm filter — only mounted when enabled */}
+            {device.nightLight && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-30 bg-[#ff9b3d]/[0.14] mix-blend-screen"
+              />
+            )}
 
             <ControlCentre shadeRef={shadeRef} />
           </div>

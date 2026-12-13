@@ -40,16 +40,20 @@ function formatDuration(sec: number): string {
   return `${m}:${rem.toString().padStart(2, '0')}`
 }
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 function formatAgo(ts: number): string {
   const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000))
   if (diff < 60) return 'just now'
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const d = new Date(ts)
+  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`
 }
 
 function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  const d = new Date(ts)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 function formatMb(bytes: number): string {
@@ -76,6 +80,7 @@ export function ClipsWidget() {
   const [cachedUrls, setCachedUrls] = useState<Record<string, string>>({})
   const [streamStatus, setStreamStatus] = useState('')
   const [videoReady, setVideoReady] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(25)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const blobCacheRef = useRef<Map<string, string>>(new Map())
@@ -126,12 +131,13 @@ export function ClipsWidget() {
     }
   }, [])
 
-  // Pre-cache the first ~10 seconds of the top 20 clips in the background for instant playback
-  const top20Key = clips.slice(0, 20).map((c) => c.id).join(',')
+  // Pre-cache the first ~10 seconds of top clips on capable devices; skip on <=3GB RAM tablets
+  const lowMemDevice = typeof navigator !== 'undefined' && 'deviceMemory' in navigator && Number((navigator as { deviceMemory?: number }).deviceMemory || 4) <= 3
+  const top20Key = lowMemDevice ? '' : clips.slice(0, 6).map((c) => c.id).join(',')
   useEffect(() => {
     if (!cacheInTab || !top20Key) return
     let cancelled = false
-    const queue = clips.slice(0, 20)
+    const queue = clips.slice(0, 6)
     let cursor = 0
 
     const worker = async () => {
@@ -697,7 +703,8 @@ export function ClipsWidget() {
             <div className="text-[11px] text-white/45">Click Clip that above to save the last 1m 30s.</div>
           </div>
         ) : (
-          clips.map((c) => {
+          <>
+          {clips.slice(0, visibleCount).map((c) => {
             const isCached = Boolean(cachedUrls[c.id])
             return (
               <div key={c.id} className="min-w-0" onMouseEnter={() => reportActivity(c.id, 'hover')}>
@@ -713,7 +720,9 @@ export function ClipsWidget() {
                     <img
                       src={`${base}${c.thumbUrl}`}
                       alt=""
-                      className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+                      loading="lazy"
+                      decoding="async"
+                      className="size-full object-cover"
                       draggable={false}
                     />
                   ) : (
@@ -744,7 +753,17 @@ export function ClipsWidget() {
                 </Pressable>
               </div>
             )
-          })
+          })}
+          {clips.length > visibleCount && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((n) => n + 25)}
+              className="col-span-4 rounded-[10px] border border-white/10 bg-white/[0.04] py-[8px] text-[11px] font-semibold text-white/75 hover:bg-white/[0.08] @min-[520px]:col-span-5 @max-[380px]:col-span-3"
+            >
+              Show more ({clips.length - visibleCount} remaining)
+            </button>
+          )}
+          </>
         )}
       </div>
     </Widget>

@@ -87,11 +87,10 @@ export function TodoWidget() {
   const apiBaseRef = useRef('')
 
   const todayLabel = useMemo(() => {
-    try {
-      return new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-    } catch {
-      return 'Today'
-    }
+    const d = new Date()
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`
   }, [])
 
   // Load & subscribe to live SSE sync from server
