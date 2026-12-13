@@ -104,10 +104,7 @@ export function AgentsWidget() {
     } catch {}
   }, [selectedId])
 
-  const serverOrigin =
-    typeof window !== 'undefined' && window.location.origin.startsWith('http')
-      ? window.location.origin
-      : 'http://127.0.0.1:3000'
+  const serverOrigin = 'http://127.0.0.1:3000'
 
   const applyList = useCallback((list: AgentState[]) => {
     const hash = JSON.stringify(list)
@@ -163,13 +160,16 @@ export function AgentsWidget() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let backoffMs = 1000
 
+    let candidateIdx = 0
     const connectSse = () => {
       if (closed) return
-      const base = apiBaseRef.current ?? getApiBase()
+      const candidates = getApiCandidates()
+      const base = apiBaseRef.current ?? candidates[candidateIdx % candidates.length] ?? getApiBase()
       setSseStatus((prev) => (prev === 'live' ? 'live' : 'connecting'))
       es = new EventSource(`${base}/api/agents/stream`)
       es.onopen = () => {
         if (closed) return
+        apiBaseRef.current = base
         backoffMs = 1000
         setSseStatus('live')
       }
@@ -185,6 +185,8 @@ export function AgentsWidget() {
         if (closed) return
         es?.close()
         es = null
+        apiBaseRef.current = null
+        candidateIdx += 1
         setSseStatus('reconnecting')
         if (reconnectTimer) clearTimeout(reconnectTimer)
         reconnectTimer = setTimeout(() => {
@@ -195,8 +197,11 @@ export function AgentsWidget() {
       }
     }
 
-    void loadSnapshot()
-    connectSse()
+    void loadSnapshot().then(() => {
+      if (!closed && (!es || es.readyState === EventSource.CLOSED)) {
+        connectSse()
+      }
+    })
 
     const pollId = setInterval(() => {
       if (!document.hidden) void loadSnapshot()
@@ -258,12 +263,12 @@ export function AgentsWidget() {
     }
   }, [showConnect, activeAgent?.state, activeAgent?.updatedAt])
 
-  // Fetch permanent rule installation status when Connect AI opens
+  // Fetch permanent rule installation status on mount and when Connect AI opens
   useEffect(() => {
-    if (!showConnect) return
     let cancelled = false
     const loadSetup = async () => {
-      for (const candidate of getApiCandidates()) {
+      const bases = apiBaseRef.current !== null ? [apiBaseRef.current, ...getApiCandidates()] : getApiCandidates()
+      for (const candidate of bases) {
         try {
           const res = await fetch(`${candidate}/api/agents/setup`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
           if (!res.ok) continue
@@ -528,24 +533,23 @@ export function AgentsWidget() {
             <div className="flex items-center justify-between gap-[8px]">
               <div className="min-w-0">
                 <div className="flex items-center gap-[6px] text-[12px] font-bold text-white">
-                  <span>Permanent Auto-Setup</span>
-                  {ruleStatus.installed[selectedId] && (
-                    <span className="rounded-full bg-[#3fd07a]/20 px-[7px] py-[1px] text-[10px] font-semibold text-[#3fd07a]">
-                      Installed ✓
-                    </span>
-                  )}
+                  <span>Auto-Connect Rules</span>
+                  <div className="flex items-center gap-[4px]">
+                    {AGENT_TABS.map((t) => (
+                      <span
+                        key={t.id}
+                        className={cn(
+                          'rounded-full px-[6px] py-[1px] text-[9px] font-semibold',
+                          ruleStatus.installed[t.id] ? 'bg-[#3fd07a]/15 text-[#3fd07a]' : 'bg-white/[0.06] text-white/40',
+                        )}
+                      >
+                        {t.id === 'antigravity' ? 'AGY' : t.id === 'claude' ? 'Claude' : 'Codex'} {ruleStatus.installed[t.id] ? '✓' : '·'}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div className="mt-[2px] text-[11px] text-white/50">
-                  Configures Antigravity, Claude Code &amp; Codex globally (
-                  <code className="font-mono text-white/75">
-                    {ruleStatus.paths[selectedId] ||
-                      (selectedId === 'claude'
-                        ? '~/.claude/CLAUDE.md'
-                        : selectedId === 'codex'
-                          ? '~/.codex/AGENTS.md'
-                          : '~/.gemini/GEMINI.md')}
-                  </code>
-                  ) so every new chat auto-connects.
+                <div className="mt-[3px] text-[11px] text-white/50">
+                  Target: <code className="font-mono text-white/75">{ruleStatus.paths[selectedId] || '~/.gemini/GEMINI.md'}</code>
                 </div>
                 {ruleError && <div className="mt-[4px] text-[11px] font-medium text-[#ff827b]">{ruleError}</div>}
               </div>
@@ -557,9 +561,9 @@ export function AgentsWidget() {
               >
                 {installingRule
                   ? 'Setting up…'
-                  : ruleStatus.installed[selectedId]
-                    ? 'Update All'
-                    : 'Install All'}
+                  : AGENT_TABS.every((t) => ruleStatus.installed[t.id])
+                    ? 'Sync All 3'
+                    : 'Install All 3'}
               </button>
             </div>
           </div>
@@ -593,9 +597,18 @@ export function AgentsWidget() {
             <Bot className="size-[24px]" />
           </div>
           <div>
-            <div className="text-[16px] font-bold text-white">{activeMeta.name} is idle</div>
+            <div className="flex items-center justify-center gap-[6px]">
+              <span className="text-[16px] font-bold text-white">{activeMeta.name} is idle</span>
+              {ruleStatus.installed[selectedId] && (
+                <span className="rounded-full bg-[#3fd07a]/15 px-[7px] py-[2px] text-[10px] font-semibold text-[#3fd07a]">
+                  Auto-linked
+                </span>
+              )}
+            </div>
             <div className="mt-[4px] max-w-[280px] text-[12px] text-white/45">
-              Tap Connect AI to copy the bridge prompt and send it to {activeMeta.name}, or run a live demo.
+              {ruleStatus.installed[selectedId]
+                ? `Auto-setup is active. Start any task in ${activeMeta.name} and live steps will appear here.`
+                : `Tap Connect to link ${activeMeta.name} automatically or run a live demo.`}
             </div>
           </div>
           <div className="flex items-center gap-[8px]">
@@ -619,9 +632,9 @@ export function AgentsWidget() {
           </div>
         </div>
       ) : (
-        /* Animated Waypoints Card */
+        /* Animated Waypoints Card (keyed per agent so trail state stays clean) */
         <div className="tc-noscroll mt-[12px] min-h-0 flex-1 overflow-y-auto">
-          <WaypointsCard agent={activeAgent} onAction={handleWaypointAction} />
+          <WaypointsCard key={selectedId} agent={activeAgent} onAction={handleWaypointAction} />
         </div>
       )}
     </Widget>

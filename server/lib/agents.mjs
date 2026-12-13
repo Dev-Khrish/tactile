@@ -241,15 +241,17 @@ export function updateAgentFromBridge(body = {}) {
     }
   } else if (action === 'log') {
     ensureActiveRun(a, now, body)
-    const idx = Math.max(0, Math.min(a.steps.length - 1, Number.isInteger(Number(body.stepIndex)) ? Number(body.stepIndex) : a.currentStep))
+    const rawStep = body.stepIndex ?? body.step
+    const idx = Math.max(0, Math.min(a.steps.length - 1, Number.isInteger(Number(rawStep)) ? Number(rawStep) : a.currentStep))
     const step = a.steps[idx]
-    if (step && body.message) {
+    const logMsg = String(body.message || body.text || body.title || '').trim()
+    if (step && logMsg) {
       step.logs = [
         ...step.logs,
         {
-          message: String(body.message),
-          path: String(body.path || ''),
-          detail: String(body.detail || ''),
+          message: logMsg,
+          path: String(body.path || body.file || body.tool || ''),
+          detail: String(body.detail || body.context || ''),
           kind: String(body.kind || ''),
           ts: now,
         },
@@ -272,6 +274,7 @@ export function updateAgentFromBridge(body = {}) {
     }
     a.lastReply = null
   } else if (action === 'fail') {
+    ensureActiveRun(a, now, body)
     a.state = 'failed'
     a.notice = String(body.message || 'This step could not be completed.')
     if (a.steps[a.currentStep]) a.steps[a.currentStep].status = 'failed'
@@ -291,6 +294,7 @@ export function updateAgentFromBridge(body = {}) {
     a.notice = ''
     a.retryAt = 0
   } else if (action === 'done') {
+    ensureActiveRun(a, now, body)
     a.state = 'done'
     a.progress = 1
     a.notice = String(body.message || 'Run complete')
@@ -410,8 +414,9 @@ ${RULE_END}`
 
 export function installAgentRule(body = {}) {
   const rawAgent = String(body.agent || body.id || '').trim().toLowerCase()
-  const targets = rawAgent === 'all' ? Object.keys(AGENT_META) : [normalizeAgentId(rawAgent)]
-  const base = String(body.serverUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '')
+  const targets = rawAgent === 'all' || !rawAgent ? Object.keys(AGENT_META) : [normalizeAgentId(rawAgent)]
+  // Always use PC-local loopback for CLI agents running on the host machine
+  const base = 'http://127.0.0.1:3000'
   const written = []
 
   for (const id of targets) {
