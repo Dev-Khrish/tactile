@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
+  Camera,
   GripVertical,
   Headphones,
   House,
@@ -28,6 +29,7 @@ import {
 } from 'lucide-react'
 import { DEFAULT_PAGES, LAYOUTS, PAGE_TEMPLATES, slotLabel, useDevice, useMusic, type LayoutId, type WidgetId } from './store'
 import { ALL_ORDER, CURRENT_ORDER, WIDGETS, type Category } from './registry'
+import { TempCamPanel } from './widgets/stream/temp-cam'
 import { Logo } from './ui'
 import { TwitchAuthPanel } from './widgets/stream/twitch-auth'
 import { cn } from '@/lib/utils'
@@ -94,6 +96,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
   const music = useMusic()
   const [filter, setFilter] = useState<'All' | Category>('All')
   const [restartingServer, setRestartingServer] = useState(false)
+  const [showTempCam, setShowTempCam] = useState(false)
 
   const handleRestartServer = async () => {
     if (restartingServer) return
@@ -571,6 +574,13 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             )}
           >
             <LayoutGrid className="size-[16px]" /> Widgets
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTempCam(true)}
+            className="flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors hover:bg-white/[0.07]"
+          >
+            <Camera className="size-[16px] text-[#46d4bb]" /> Temp Cam
           </button>
           <button
             type="button"
@@ -1122,6 +1132,30 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             </div>
           </div>
         </section>
+      )}
+      {showTempCam && (
+        <div
+          data-tc-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-[20px]"
+          onClick={() => setShowTempCam(false)}
+        >
+          <div
+            className="flex h-[min(560px,88vh)] w-[min(680px,94vw)] flex-col rounded-[24px] border border-white/10 bg-[#121318] p-[20px] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-[8px] flex items-center justify-end">
+              <button
+                type="button"
+                aria-label="Close Temp Camera"
+                onClick={() => setShowTempCam(false)}
+                className="flex size-[32px] items-center justify-center rounded-full bg-white/[0.07] text-white/70 hover:bg-white/[0.15] hover:text-white"
+              >
+                <X className="size-[16px]" />
+              </button>
+            </div>
+            <TempCamPanel />
+          </div>
+        </div>
       )}
       {dragOverlay && (() => {
         const w = WIDGETS[dragOverlay.widgetId]
