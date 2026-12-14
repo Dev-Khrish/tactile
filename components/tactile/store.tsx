@@ -26,7 +26,6 @@ export type WidgetId =
   | 'crypto'
   | 'decision'
   | 'clips'
-  | 'tempcam'
   | 'airquality'
   | 'clipboard'
   | 'endtask'

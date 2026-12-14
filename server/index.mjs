@@ -32,7 +32,6 @@ import {
   typeTextOnWindows,
 } from './lib/windows.mjs'
 import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
-import { getCamStatus, ingestCamFrame, serveCamJpeg, stopCam, subscribeCamMjpeg } from './lib/cam.mjs'
 import { getAgentsRuleStatus, getAgentsState, installAgentRule, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
 import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
@@ -114,7 +113,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Cam-Width, X-Cam-Height, X-Cam-Facing',
+      'Access-Control-Allow-Headers': 'Content-Type',
     })
     return res.end()
   }
@@ -467,23 +466,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
   }
-  // Temp Camera (Tablet -> Laptop MJPEG stream)
-  if (urlPath === '/api/cam/status' && req.method === 'GET') {
-    return sendJson(res, 200, getCamStatus())
-  }
-  if (urlPath === '/api/cam/frame' && req.method === 'POST') {
-    return ingestCamFrame(req, res)
-  }
-  if (urlPath === '/api/cam/stop' && req.method === 'POST') {
-    return sendJson(res, 200, stopCam())
-  }
-  if (urlPath === '/api/cam/frame.jpg' && req.method === 'GET') {
-    return serveCamJpeg(res)
-  }
-  if (urlPath === '/api/cam/mjpeg' && req.method === 'GET') {
-    return subscribeCamMjpeg(req, res)
-  }
-
   if (urlPath === '/api/clips' && req.method === 'GET') {
     return sendJson(res, 200, getClipsState())
   }
