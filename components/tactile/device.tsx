@@ -15,7 +15,7 @@ export function Device() {
   const outerRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const device = useDevice()
-  const compact = false
+  const [compact, setCompact] = useState(false)
   const [viewport, setViewport] = useState({ w: SCREEN_W, h: SCREEN_H, scale: 1 })
 
   useEffect(() => {
@@ -25,6 +25,7 @@ export function Device() {
       const w = el.clientWidth || window.innerWidth
       const h = el.clientHeight || window.innerHeight
       const aspect = w / Math.max(1, h)
+      setCompact(w < 900)
       if (aspect >= 2.3) {
         // Ultra-wide 32:9 display: keep native 2560x720 proportions
         setViewport({ w: SCREEN_W, h: SCREEN_H, scale: Math.min(w / SCREEN_W, h / SCREEN_H) })

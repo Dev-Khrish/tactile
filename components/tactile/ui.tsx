@@ -23,7 +23,7 @@ export function LogoMark({ className, size = 22 }: { className?: string; size?: 
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <div className={cn('flex items-center gap-[9px] text-white', className)}>
+    <div className={cn('flex items-center gap-[9px] text-foreground', className)}>
       <LogoMark size={20} />
       <span className="text-[22px] font-extrabold tracking-[0.08em]">TACTILE</span>
     </div>
@@ -52,7 +52,7 @@ export function Widget({
     <section
       style={{ contain: 'layout paint style', ...style }}
       className={cn(
-        'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#121318] text-white transition-[border-color,box-shadow] duration-200 hover:border-white/[0.11]',
+        'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[22px] border border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-200 hover:border-primary/25',
         className,
       )}
     >
@@ -76,7 +76,7 @@ export function WidgetHeader({
 }) {
   return (
     <header className="flex items-center gap-[12px]">
-      <div className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-white/60 [&_svg]:size-[19px]">
+      <div className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-[19px]">
         {icon}
       </div>
       <div className="min-w-0 flex-1">
@@ -86,7 +86,7 @@ export function WidgetHeader({
             <span className="truncate">{label}</span>
           </div>
         )}
-        <div className={cn('truncate text-[clamp(17px,2cqw,22px)] font-bold leading-tight tracking-[-0.01em]', label && 'mt-[4px]')}>{title}</div>
+        <div className={cn('truncate text-[clamp(17px,2cqw,22px)] font-semibold leading-tight tracking-[-0.02em] text-foreground', label && 'mt-[4px]')}>{title}</div>
       </div>
       {right}
     </header>
