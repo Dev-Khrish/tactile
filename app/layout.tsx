@@ -1,15 +1,13 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, JetBrains_Mono, Fraunces } from 'next/font/google'
+import { Inter, JetBrains_Mono } from 'next/font/google'
 import './globals.css'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono-tc' })
-const serif = Fraunces({ subsets: ['latin'], variable: '--font-serif-tc' })
-
 export const metadata: Metadata = {
-  title: 'TACTILE - Control Panel',
+  title: 'TACTILE — Desktop, within reach',
   description:
-    'TACTILE touch deck control panel: OBS, Twitch chat, live Windows audio mixer, stream deck, Spotify, to-do, crypto & Control Centre.',
+    'A thoughtfully designed control surface for your desktop, stream, audio, widgets and everyday workflow.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -18,7 +16,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#05060a',
+  themeColor: '#0a0c0f',
   colorScheme: 'dark',
   viewportFit: 'cover',
 }
@@ -29,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable} ${serif.variable} dark`}>
+    <html lang="en" className={`bg-background ${inter.variable} ${mono.variable} dark`}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   )

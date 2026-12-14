@@ -232,7 +232,7 @@ export function CalendarWidget() {
               onClick={() => setAdding((v) => !v)}
               className={cn(
                 'ml-[2px] flex size-[38px] items-center justify-center rounded-full transition-colors',
-                adding ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]',
+                adding ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]',
               )}
             >
               {adding ? <X className="size-[17px]" /> : <Plus className="size-[17px]" />}
@@ -277,7 +277,7 @@ export function CalendarWidget() {
             </div>
             <button
               type="submit"
-              className="ml-auto rounded-[9px] bg-[#46d4bb] px-[14px] py-[6px] text-[12px] font-bold text-[#071c18]"
+              className="ml-auto rounded-[9px] bg-[#d8ad78] px-[14px] py-[6px] text-[12px] font-bold text-[#071c18]"
             >
               Add
             </button>
@@ -311,9 +311,9 @@ export function CalendarWidget() {
                 className={cn(
                   'relative flex flex-col items-center justify-center rounded-[12px] text-[15px] font-semibold transition-colors',
                   isSelected
-                    ? 'bg-[#46d4bb] text-[#071c18]'
+                    ? 'bg-[#d8ad78] text-[#071c18]'
                     : isToday
-                      ? 'border border-[#46d4bb]/70 bg-[#46d4bb]/12 text-[#46d4bb]'
+                      ? 'border border-[#d8ad78]/70 bg-[#d8ad78]/12 text-[#d8ad78]'
                       : hasHoliday
                         ? 'bg-[#f2b53a]/10 text-[#f2b53a] hover:bg-[#f2b53a]/18'
                         : 'bg-white/[0.03] text-white/80 hover:bg-white/[0.08]',
@@ -326,7 +326,7 @@ export function CalendarWidget() {
                       <span className={cn('size-[4px] rounded-full', isSelected ? 'bg-[#071c18]' : 'bg-[#f2b53a]')} />
                     )}
                     {hasEvent && (
-                      <span className={cn('size-[4px] rounded-full', isSelected ? 'bg-[#071c18]' : 'bg-[#46d4bb]')} />
+                      <span className={cn('size-[4px] rounded-full', isSelected ? 'bg-[#071c18]' : 'bg-[#d8ad78]')} />
                     )}
                   </span>
                 )}

@@ -298,12 +298,12 @@ export function Device() {
   return (
     <div
       ref={outerRef}
-      className={`flex h-dvh w-full items-center justify-center overflow-hidden bg-[#08080b]${compact ? ' fixed inset-0 z-10' : ''}`}
+      className={`flex h-dvh w-full items-center justify-center overflow-hidden bg-background${compact ? ' fixed inset-0 z-10' : ''}`}
     >
       <div className="relative flex w-full items-center justify-center">
         <div
           ref={boxRef}
-          className={`tc-screen relative mx-auto overflow-hidden bg-[#08080b]${compact ? ' h-dvh w-full' : ''}`}
+          className={`tc-screen relative mx-auto overflow-hidden bg-background${compact ? ' h-dvh w-full' : ''}`}
           style={compact ? { height: '100dvh' } : {
             width: viewport.w * viewport.scale,
             height: viewport.h * viewport.scale,
@@ -387,7 +387,7 @@ export function Device() {
                       aria-label="Home"
                       aria-pressed={device.homeScreen}
                       onClick={() => device.set({ homeScreen: true, displayMode: false })}
-                      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[15px] text-[10px] font-semibold transition-colors ${device.homeScreen ? 'bg-[#46d4bb] text-[#071c18]' : 'text-white/60'}`}
+                      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[15px] text-[10px] font-semibold transition-colors ${device.homeScreen ? 'bg-[#d8ad78] text-[#071c18]' : 'text-white/60'}`}
                     >
                       <House className="size-[17px]" />
                       <span>Home</span>
@@ -410,7 +410,7 @@ export function Device() {
                             }
                             device.set({ activeSlot: i, homeScreen: false, displayMode: false })
                           }}
-                          className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[15px] px-[2px] text-[10px] font-semibold transition-colors ${active ? 'bg-white/[0.12] text-[#46d4bb]' : 'text-white/55'}`}
+                          className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[15px] px-[2px] text-[10px] font-semibold transition-colors ${active ? 'bg-white/[0.12] text-[#d8ad78]' : 'text-white/55'}`}
                         >
                           <Icon className="size-[17px] shrink-0" />
                           <span className="max-w-full truncate">{def?.name ?? `Slot ${i + 1}`}</span>
@@ -422,7 +422,7 @@ export function Device() {
                       aria-label="Open Control Centre"
                       aria-pressed={device.controlCentre}
                       onClick={device.openControlCentre}
-                      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[15px] text-[10px] font-semibold transition-colors ${device.controlCentre ? 'bg-white/[0.12] text-[#46d4bb]' : 'text-white/55'}`}
+                      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[15px] text-[10px] font-semibold transition-colors ${device.controlCentre ? 'bg-white/[0.12] text-[#d8ad78]' : 'text-white/55'}`}
                     >
                       <SlidersHorizontal className="size-[17px]" />
                       <span>Control</span>
@@ -489,7 +489,7 @@ export function Device() {
                                         type="button"
                                         aria-label={`Add widget to slot ${i + 1}`}
                                         onClick={() => device.set({ activeSlot: i, controlCentreSection: 'widgets', controlCentre: true })}
-                                        className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-[border-color,background-color,color] duration-300 hover:border-[#46d4bb]/60 hover:bg-[#46d4bb]/[0.06] hover:text-[#46d4bb]"
+                                        className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-[border-color,background-color,color] duration-300 hover:border-[#d8ad78]/60 hover:bg-[#d8ad78]/[0.06] hover:text-[#d8ad78]"
                                       >
                                         <Plus className="size-[38px]" />
                                         <span className="text-[18px] font-medium">Add a widget</span>
@@ -516,7 +516,7 @@ export function Device() {
                                           onClick={() => {
                                             device.set({ activeSlot: i, controlCentreSection: 'widgets', controlCentre: true })
                                           }}
-                                          className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-[border-color,background-color,color] duration-300 hover:border-[#46d4bb]/60 hover:bg-[#46d4bb]/[0.06] hover:text-[#46d4bb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46d4bb]"
+                                          className="flex size-full flex-col items-center justify-center gap-[14px] rounded-[28px] border border-dashed border-white/15 bg-white/[0.025] text-white/40 transition-[border-color,background-color,color] duration-300 hover:border-[#d8ad78]/60 hover:bg-[#d8ad78]/[0.06] hover:text-[#d8ad78] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#d8ad78]"
                                         >
                                           <Plus className="size-[38px]" />
                                           <span className="text-[18px] font-medium">Add a widget</span>
@@ -555,7 +555,7 @@ export function Device() {
                                 device.switchPage(idx)
                               }}
                               className={`rounded-full px-[12px] py-[4px] text-[12px] font-semibold transition-colors ${
-                                active ? 'bg-[#46d4bb] text-[#071c18]' : 'text-white/50 hover:text-white'
+                                active ? 'bg-[#d8ad78] text-[#071c18]' : 'text-white/50 hover:text-white'
                               }`}
                             >
                               {pg.name}

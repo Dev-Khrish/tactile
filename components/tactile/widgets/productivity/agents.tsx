@@ -21,7 +21,7 @@ type AgentId = 'antigravity' | 'claude' | 'codex'
 type AgentState = WaypointsAgentState
 
 const AGENT_TABS: Array<{ id: AgentId; name: string; color: string }> = [
-  { id: 'antigravity', name: 'Antigravity', color: '#46d4bb' },
+  { id: 'antigravity', name: 'Antigravity', color: '#d8ad78' },
   { id: 'claude', name: 'Claude Code', color: '#e8825a' },
   { id: 'codex', name: 'Codex', color: '#53a6ff' },
 ]
@@ -459,7 +459,7 @@ export function AgentsWidget() {
             onClick={() => setShowConnect((v) => !v)}
             className={cn(
               'flex h-[38px] items-center gap-[6px] rounded-full px-[14px] text-[13px] font-bold transition-colors',
-              showConnect ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.07] text-white/90 hover:bg-white/[0.14]',
+              showConnect ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.07] text-white/90 hover:bg-white/[0.14]',
             )}
           >
             <Link2 className="size-[14px]" />
@@ -589,7 +589,7 @@ export function AgentsWidget() {
             <button
               type="button"
               onClick={() => void copyConnectPrompt()}
-              className="flex h-[38px] flex-1 items-center justify-center gap-[6px] rounded-[11px] bg-[#46d4bb] text-[12px] font-bold text-[#071c18] active:scale-[0.98]"
+              className="flex h-[38px] flex-1 items-center justify-center gap-[6px] rounded-[11px] bg-[#d8ad78] text-[12px] font-bold text-[#071c18] active:scale-[0.98]"
             >
               {copiedPrompt ? <Check className="size-[14px]" /> : <Copy className="size-[14px]" />}
               {copiedPrompt ? 'Copied to Clipboard' : 'Copy Connect Prompt'}

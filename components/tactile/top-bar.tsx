@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Bell, CheckCircle2, Info, MicOff, Radio, Scissors, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { Bell, CheckCircle2, House, Info, LayoutGrid, MicOff, Radio, Scissors, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useDevice } from './store'
 import { useTick } from './ui'
 import { cn } from '@/lib/utils'
@@ -47,10 +47,10 @@ const TONE_STYLE: Record<DeckNotificationTone, { ring: string; stroke: string; d
     text: 'text-[#ff8585]',
   },
   info: {
-    ring: 'border-[#46d4bb]/55 bg-[#0e1c1f]/95 shadow-[0_0_24px_rgba(70,212,187,0.24)]',
-    stroke: '#46d4bb',
-    dot: 'bg-[#46d4bb]',
-    text: 'text-[#46d4bb]',
+    ring: 'border-[#d8ad78]/55 bg-[#0e1c1f]/95 shadow-[0_0_24px_rgba(216,173,120,0.24)]',
+    stroke: '#d8ad78',
+    dot: 'bg-[#d8ad78]',
+    text: 'text-[#d8ad78]',
   },
 }
 
@@ -180,7 +180,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
     prevSceneRef.current = device.obsScene
   }, [device.obsScene])
 
-  const now = new Date(tick || Date.now())
+  const now = new Date()
   const clockStr = now.toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
@@ -192,12 +192,24 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={cn(
-        'relative z-20 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-[10px] rounded-[16px] border border-white/[0.07] bg-[#101218]/[0.96] px-[12px]',
+        'relative z-20 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-[10px] rounded-[16px] border border-border bg-card/95 px-[14px] shadow-[0_8px_28px_rgba(0,0,0,.18)] backdrop-blur-xl',
         compact ? 'mb-[8px] h-[40px]' : 'mb-[12px] h-[44px]',
       )}
     >
       {/* Left: Active Stream Status Badges Only (No Page Bar) */}
       <div className="flex min-w-0 items-center gap-[6px]">
+        {!compact && (
+          <div className="mr-3 flex shrink-0 items-center gap-2 border-r border-white/10 pr-4">
+            <span className="grid size-[26px] place-items-center rounded-[8px] border border-brand/30 bg-brand/10 text-[10px] font-black tracking-tight text-brand">T</span>
+            <span className="mr-2 text-[10px] font-extrabold tracking-[0.17em] text-foreground/80">TACTILE</span>
+            <button type="button" onClick={() => device.set({ homeScreen: true, displayMode: false })} className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground">
+              <House className="size-3" /> Home
+            </button>
+            <button type="button" aria-current="page" onClick={() => device.set({ homeScreen: false, displayMode: false })} className="flex items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1.5 text-[10px] font-bold text-brand">
+              <LayoutGrid className="size-3" /> Widgets
+            </button>
+          </div>
+        )}
         {device.live && (
           <span className="flex shrink-0 items-center gap-[4px] rounded-full bg-[#f04545]/20 px-[8px] py-[3px] text-[10px] font-bold text-[#ff7b7b]">
             <Radio className="size-[10px] animate-pulse" />
@@ -318,11 +330,11 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
             style={{ animation: 'tc-idle-pill-in 340ms cubic-bezier(0.22,1,0.36,1) both' }}
             className="flex items-center gap-[8px] rounded-full border border-white/[0.06] bg-white/[0.04] px-[12px] py-[4px] text-[11px] font-semibold text-white/75 transition-all duration-200 hover:border-white/15 hover:bg-white/[0.08]"
           >
-            <Bell className="size-[12px] text-[#46d4bb]" />
+            <Bell className="size-[12px] text-[#d8ad78]" />
             <span>{clockStr}</span>
             {!compact && <span className="text-white/40">· {dateStr}</span>}
             {unread > 0 && (
-              <span className="rounded-full bg-[#46d4bb] px-[5px] py-[1px] text-[9px] font-extrabold text-[#071c18]">
+              <span className="rounded-full bg-[#d8ad78] px-[5px] py-[1px] text-[9px] font-extrabold text-[#071c18]">
                 {unread}
               </span>
             )}

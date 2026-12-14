@@ -37,7 +37,7 @@ export function DeckSlotModal({
   const [tab, setTab] = useState<Tab>(isNew ? 'presets' : 'customize')
   const [kind, setKind] = useState<'action' | 'game'>(initialSlot?.kind ?? 'action')
   const [label, setLabel] = useState(initialSlot?.label ?? 'New Key')
-  const [color, setColor] = useState(initialSlot?.kind === 'action' ? initialSlot.color : '#46d4bb')
+  const [color, setColor] = useState(initialSlot?.kind === 'action' ? initialSlot.color : '#d8ad78')
   const [iconName, setIconName] = useState(initialSlot?.kind === 'action' ? initialSlot.iconName : 'Sparkles')
   const [action, setAction] = useState<DeckActionType>(initialSlot?.kind === 'action' ? initialSlot.action : 'custom')
   const [payload, setPayload] = useState(initialSlot?.kind === 'action' ? initialSlot.payload ?? '' : '')
@@ -130,7 +130,7 @@ export function DeckSlotModal({
       >
         <div className="flex items-center justify-between border-b border-white/[0.07] px-[24px] py-[18px]">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#46d4bb]">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d8ad78]">
               Slot #{slotIndex + 1}
             </div>
             <h2 className="mt-[2px] text-[20px] font-bold">{isNew ? 'Add to Deck' : 'Customize Key'}</h2>
@@ -182,7 +182,7 @@ export function DeckSlotModal({
               onClick={() => setTab(t.id)}
               className={cn(
                 'rounded-full px-[14px] py-[7px] text-[13px] font-semibold transition-colors',
-                tab === t.id ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.05] text-white/65 hover:bg-white/[0.1]',
+                tab === t.id ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.05] text-white/65 hover:bg-white/[0.1]',
               )}
             >
               {t.label}
@@ -244,7 +244,7 @@ export function DeckSlotModal({
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
                     placeholder="Button label"
-                    className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[14px] text-[15px] font-semibold text-white outline-none focus:border-[#46d4bb]"
+                    className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[14px] text-[15px] font-semibold text-white outline-none focus:border-[#d8ad78]"
                   />
                 </div>
               </div>
@@ -257,7 +257,7 @@ export function DeckSlotModal({
                       <select
                         value={action}
                         onChange={(e) => setAction(e.target.value as DeckActionType)}
-                        className="h-[42px] rounded-[12px] border border-white/10 bg-[#1a1b21] px-[12px] text-[14px] font-medium text-white outline-none focus:border-[#46d4bb]"
+                        className="h-[42px] rounded-[12px] border border-white/10 bg-[#1a1b21] px-[12px] text-[14px] font-medium text-white outline-none focus:border-[#d8ad78]"
                       >
                         {DECK_ACTIONS.map((a) => (
                           <option key={a.id} value={a.id}>
@@ -273,7 +273,7 @@ export function DeckSlotModal({
                           value={payload}
                           onChange={(e) => setPayload(e.target.value)}
                           placeholder={actionMeta.payloadPlaceholder}
-                          className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[12px] text-[14px] text-white outline-none focus:border-[#46d4bb]"
+                          className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[12px] text-[14px] text-white outline-none focus:border-[#d8ad78]"
                         />
                       </label>
                     )}
@@ -283,7 +283,7 @@ export function DeckSlotModal({
                         <select
                           value={payload || 'lock'}
                           onChange={(e) => setPayload(e.target.value)}
-                          className="h-[42px] rounded-[12px] border border-white/10 bg-[#1a1b21] px-[12px] text-[14px] font-medium text-white outline-none focus:border-[#46d4bb]"
+                          className="h-[42px] rounded-[12px] border border-white/10 bg-[#1a1b21] px-[12px] text-[14px] font-medium text-white outline-none focus:border-[#d8ad78]"
                         >
                           <option value="lock">Lock PC</option>
                           <option value="hibernate">Hibernate</option>
@@ -301,7 +301,7 @@ export function DeckSlotModal({
                         value={payload}
                         onChange={(e) => setPayload(e.target.value)}
                         placeholder={actionMeta?.payloadPlaceholder}
-                        className="rounded-[12px] border border-white/10 bg-black/35 p-[12px] font-mono text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                        className="rounded-[12px] border border-white/10 bg-black/35 p-[12px] font-mono text-[13px] text-white outline-none focus:border-[#d8ad78]"
                       />
                     </label>
                   )}
@@ -315,7 +315,7 @@ export function DeckSlotModal({
                           onClick={() => setPayload(hk)}
                           className={cn(
                             'rounded-full border px-[10px] py-[4px] text-[11px] font-semibold transition-colors',
-                            payload === hk ? 'border-[#46d4bb] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.09]',
+                            payload === hk ? 'border-[#d8ad78] bg-[#0f2a27] text-[#d8ad78]' : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.09]',
                           )}
                         >
                           {hk}
@@ -332,7 +332,7 @@ export function DeckSlotModal({
                           value={appQuery}
                           onChange={(e) => setAppQuery(e.target.value)}
                           placeholder="Search apps..."
-                          className="h-[30px] w-[180px] rounded-[8px] border border-white/10 bg-black/40 px-[10px] text-[12px] text-white outline-none focus:border-[#46d4bb]"
+                          className="h-[30px] w-[180px] rounded-[8px] border border-white/10 bg-black/40 px-[10px] text-[12px] text-white outline-none focus:border-[#d8ad78]"
                         />
                       </div>
                       <div className="grid max-h-[140px] grid-cols-2 gap-[6px] overflow-y-auto sm:grid-cols-3">
@@ -349,7 +349,7 @@ export function DeckSlotModal({
                               }}
                               className={cn(
                                 'truncate rounded-[9px] border px-[10px] py-[6px] text-left text-[12px] font-medium transition-colors',
-                                payload === a.appId ? 'border-[#46d4bb] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/[0.06] bg-white/[0.03] text-white/75 hover:bg-white/[0.08]',
+                                payload === a.appId ? 'border-[#d8ad78] bg-[#0f2a27] text-[#d8ad78]' : 'border-white/[0.06] bg-white/[0.03] text-white/75 hover:bg-white/[0.08]',
                               )}
                               title={a.name}
                             >
@@ -367,7 +367,7 @@ export function DeckSlotModal({
                           onClick={() => setPayload('next')}
                           className={cn(
                             'rounded-full border px-[10px] py-[4px] text-[11px] font-semibold transition-colors',
-                            (payload || 'next') === 'next' ? 'border-[#46d4bb] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.09]',
+                            (payload || 'next') === 'next' ? 'border-[#d8ad78] bg-[#0f2a27] text-[#d8ad78]' : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.09]',
                           )}
                         >
                           Next available output
@@ -379,7 +379,7 @@ export function DeckSlotModal({
                             onClick={() => setPayload(out.id)}
                             className={cn(
                               'rounded-full border px-[10px] py-[4px] text-[11px] font-semibold transition-colors',
-                              payload === out.id ? 'border-[#46d4bb] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.09]',
+                              payload === out.id ? 'border-[#d8ad78] bg-[#0f2a27] text-[#d8ad78]' : 'border-white/10 bg-white/[0.04] text-white/70 hover:bg-white/[0.09]',
                             )}
                           >
                             {out.name}
@@ -431,7 +431,7 @@ export function DeckSlotModal({
                         <button
                           type="button"
                           onClick={() => setSteps((prev) => [...prev, { action: 'hotkey', payload: '' }])}
-                          className="flex items-center gap-[4px] rounded-[8px] bg-[#46d4bb]/15 px-[10px] py-[4px] text-[11px] font-bold text-[#46d4bb] hover:bg-[#46d4bb]/25"
+                          className="flex items-center gap-[4px] rounded-[8px] bg-[#d8ad78]/15 px-[10px] py-[4px] text-[11px] font-bold text-[#d8ad78] hover:bg-[#d8ad78]/25"
                         >
                           <Plus className="size-[12px]" /> Add Step
                         </button>
@@ -511,7 +511,7 @@ export function DeckSlotModal({
                             className={cn(
                               'flex h-[42px] items-center justify-center rounded-[12px] border transition-colors',
                               selected
-                                ? 'border-[#46d4bb] bg-[#46d4bb]/20 text-[#46d4bb]'
+                                ? 'border-[#d8ad78] bg-[#d8ad78]/20 text-[#d8ad78]'
                                 : 'border-white/[0.06] bg-white/[0.04] text-white/70 hover:bg-white/[0.1]',
                             )}
                           >
@@ -529,7 +529,7 @@ export function DeckSlotModal({
                     value={imageSrc}
                     onChange={(e) => setImageSrc(e.target.value)}
                     placeholder="/assets/cs2.png or https://..."
-                    className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[12px] text-[14px] text-white outline-none focus:border-[#46d4bb]"
+                    className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[12px] text-[14px] text-white outline-none focus:border-[#d8ad78]"
                   />
                 </label>
               )}
@@ -554,7 +554,7 @@ export function DeckSlotModal({
                               id: makeSlotId(p.id),
                             })
                           }
-                          className="flex items-center gap-[12px] rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[12px] text-left transition-colors hover:border-[#46d4bb]/50 hover:bg-white/[0.07]"
+                          className="flex items-center gap-[12px] rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[12px] text-left transition-colors hover:border-[#d8ad78]/50 hover:bg-white/[0.07]"
                         >
                           <span
                             className="flex size-[38px] shrink-0 items-center justify-center rounded-[11px]"
@@ -583,7 +583,7 @@ export function DeckSlotModal({
                   value={appQuery}
                   onChange={(e) => setAppQuery(e.target.value)}
                   placeholder="Search installed apps..."
-                  className="h-[36px] w-[220px] rounded-[10px] border border-white/10 bg-black/40 px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="h-[36px] w-[220px] rounded-[10px] border border-white/10 bg-black/40 px-[12px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 />
               </div>
               {appsList.length === 0 ? (
@@ -603,15 +603,15 @@ export function DeckSlotModal({
                             kind: 'action',
                             id: makeSlotId('app'),
                             label: a.name,
-                            color: '#46d4bb',
+                            color: '#d8ad78',
                             iconName: 'Monitor',
                             action: 'launch_app',
                             payload: a.appId,
                           })
                         }
-                        className="flex items-center gap-[10px] rounded-[14px] border border-white/[0.07] bg-white/[0.03] p-[10px] text-left transition-colors hover:border-[#46d4bb]/50 hover:bg-white/[0.07]"
+                        className="flex items-center gap-[10px] rounded-[14px] border border-white/[0.07] bg-white/[0.03] p-[10px] text-left transition-colors hover:border-[#d8ad78]/50 hover:bg-white/[0.07]"
                       >
-                        <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[#46d4bb]/15 text-[#46d4bb]">
+                        <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[#d8ad78]/15 text-[#d8ad78]">
                           <Monitor className="size-[17px]" />
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{a.name}</span>
@@ -633,7 +633,7 @@ export function DeckSlotModal({
                   value={gameQuery}
                   onChange={(e) => setGameQuery(e.target.value)}
                   placeholder="Search games..."
-                  className="h-[36px] w-[220px] rounded-[10px] border border-white/10 bg-black/40 px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="h-[36px] w-[220px] rounded-[10px] border border-white/10 bg-black/40 px-[12px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 />
               </div>
               {gamesList.length > 0 ? (
@@ -658,14 +658,14 @@ export function DeckSlotModal({
                               kind: 'action',
                               id: makeSlotId(g.id),
                               label: g.name,
-                              color: '#46d4bb',
+                              color: '#d8ad78',
                               iconName: 'Gamepad2',
                               action: 'launch_app',
                               payload: g.launchUri,
                             })
                           }
                         }}
-                        className="group flex flex-col overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#1a1b21] text-left transition-colors hover:border-[#46d4bb]"
+                        className="group flex flex-col overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#1a1b21] text-left transition-colors hover:border-[#d8ad78]"
                       >
                         {g.coverUrl ? (
                           <div className="aspect-[16/9] w-full overflow-hidden bg-black/40">
@@ -673,7 +673,7 @@ export function DeckSlotModal({
                             <img src={g.coverUrl} alt={g.name} className="size-full object-cover transition-transform group-hover:scale-105" />
                           </div>
                         ) : (
-                          <div className="flex aspect-[16/9] w-full items-center justify-center bg-white/[0.04] text-[#46d4bb]">
+                          <div className="flex aspect-[16/9] w-full items-center justify-center bg-white/[0.04] text-[#d8ad78]">
                             <Gamepad2 className="size-[32px]" />
                           </div>
                         )}
@@ -696,7 +696,7 @@ export function DeckSlotModal({
                           id: makeSlotId(g.id),
                         })
                       }
-                      className="group flex flex-col overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#1a1b21] text-left transition-colors hover:border-[#46d4bb]"
+                      className="group flex flex-col overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#1a1b21] text-left transition-colors hover:border-[#d8ad78]"
                     >
                       <div className="aspect-[16/10] w-full overflow-hidden">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -723,7 +723,7 @@ export function DeckSlotModal({
             <button
               type="button"
               onClick={handleSave}
-              className="rounded-[12px] bg-[#46d4bb] px-[20px] py-[10px] text-[14px] font-bold text-[#071c18] hover:brightness-110"
+              className="rounded-[12px] bg-[#d8ad78] px-[20px] py-[10px] text-[14px] font-bold text-[#071c18] hover:brightness-110"
             >
               {isNew ? 'Add Key' : 'Save Changes'}
             </button>

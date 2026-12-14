@@ -70,7 +70,7 @@ function commitBadgeColor(subject: string): string {
   const m = subject.match(/^(feat|fix|perf|ui|chore|refactor|docs|style|test)(\(|:)/i)
   if (!m) return '#f97316'
   const k = m[1].toLowerCase()
-  if (k === 'feat') return '#46d4bb'
+  if (k === 'feat') return '#d8ad78'
   if (k === 'fix') return '#f0504f'
   if (k === 'perf') return '#38bdf8'
   if (k === 'ui' || k === 'style') return '#a78bfa'

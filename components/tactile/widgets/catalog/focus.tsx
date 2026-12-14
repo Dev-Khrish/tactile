@@ -29,7 +29,7 @@ export function FocusTimer() {
       <button
         type="button"
         onClick={() => setRunning((value) => !value)}
-        className="mt-[14px] flex h-[68px] items-center justify-center gap-[10px] rounded-[18px] bg-[#46d4bb] text-[20px] font-bold text-[#071c18] transition-transform active:scale-[0.98]"
+        className="mt-[14px] flex h-[68px] items-center justify-center gap-[10px] rounded-[18px] bg-[#d8ad78] text-[20px] font-bold text-[#071c18] transition-transform active:scale-[0.98]"
       >
         {running ? <Pause /> : <Play />} {running ? 'Pause session' : 'Start focus'}
       </button>

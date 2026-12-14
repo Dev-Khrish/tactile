@@ -60,7 +60,7 @@ export const WIDGETS: Record<WidgetId, WidgetDef> = {
   spotify: { id: 'spotify', name: 'Spotify', categories: ['Media'], color: '#1ed760', icon: Music2, component: SpotifyWidget },
   soundboard: { id: 'soundboard', name: 'Soundboard', categories: ['Media', 'Tools'], color: '#f2812f', icon: Volume2, component: SoundboardWidget },
   clips: { id: 'clips', name: 'Clips', categories: ['Media', 'Social'], color: '#f0504f', icon: History, component: ClipsWidget },
-  agents: { id: 'agents', name: 'Agents', categories: ['Tools'], color: '#46d4bb', icon: Bot, component: AgentsWidget },
+  agents: { id: 'agents', name: 'Agents', categories: ['Tools'], color: '#d8ad78', icon: Bot, component: AgentsWidget },
   calendar: { id: 'calendar', name: 'Calendar', categories: ['Time', 'Info'], color: '#b9bcc4', icon: CalendarDays, component: CalendarWidget },
   todo: { id: 'todo', name: 'To-do', categories: ['Tools', 'Time'], color: '#2fc4a8', icon: ListChecks, component: TodoWidget },
   clock: { id: 'clock', name: 'Clock', categories: ['Time'], color: '#b9bcc4', icon: Clock, component: ClockWidget },

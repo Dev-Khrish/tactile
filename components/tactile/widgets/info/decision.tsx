@@ -94,7 +94,7 @@ export function DecisionWidget() {
             onClick={() => setEditing((v) => !v)}
             className={cn(
               'flex size-[42px] items-center justify-center rounded-full transition-colors',
-              editing ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]',
+              editing ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12]',
             )}
           >
             {editing ? <X className="size-[18px]" /> : <Pencil className="size-[18px]" />}
@@ -135,7 +135,7 @@ export function DecisionWidget() {
               placeholder="Add option (max 8)..."
               className="h-[38px] min-w-0 flex-1 rounded-[10px] bg-black/35 px-[12px] text-[14px] text-white outline-none"
             />
-            <button type="submit" className="rounded-[10px] bg-[#46d4bb] px-[14px] text-[13px] font-bold text-[#071c18]">
+            <button type="submit" className="rounded-[10px] bg-[#d8ad78] px-[14px] text-[13px] font-bold text-[#071c18]">
               Add
             </button>
           </form>

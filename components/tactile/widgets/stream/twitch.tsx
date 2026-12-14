@@ -68,7 +68,7 @@ type FollowedStream = {
   uptime?: string
 }
 
-const COLORS = ['#3fd07a', '#5b72ff', '#f59a3c', '#e0509a', '#46d4bb', '#f1f2f4']
+const COLORS = ['#3fd07a', '#5b72ff', '#f59a3c', '#e0509a', '#d8ad78', '#f1f2f4']
 const EMOTE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const EMOTE_CDN = 'https://static-cdn.jtvnw.net/emoticons/v2/'
 const RETRY_MS = [4000, 8000, 15000, 30000, 60000]
@@ -948,7 +948,7 @@ export function TwitchWidget() {
                 onClick={() => void toggleChatSetting({ slowMode: !cs?.slowMode, slowModeWait: 10 })}
                 className={cn(
                   'flex h-[40px] items-center justify-between rounded-[11px] px-[12px] text-[12px] font-bold transition-colors',
-                  cs?.slowMode ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
+                  cs?.slowMode ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
                 )}
               >
                 <span>Slow Mode</span>
@@ -959,7 +959,7 @@ export function TwitchWidget() {
                 onClick={() => void toggleChatSetting({ emoteMode: !cs?.emoteMode })}
                 className={cn(
                   'flex h-[40px] items-center justify-between rounded-[11px] px-[12px] text-[12px] font-bold transition-colors',
-                  cs?.emoteMode ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
+                  cs?.emoteMode ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
                 )}
               >
                 <span>Emote Only</span>
@@ -970,7 +970,7 @@ export function TwitchWidget() {
                 onClick={() => void toggleChatSetting({ followerMode: !cs?.followerMode })}
                 className={cn(
                   'flex h-[40px] items-center justify-between rounded-[11px] px-[12px] text-[12px] font-bold transition-colors',
-                  cs?.followerMode ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
+                  cs?.followerMode ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
                 )}
               >
                 <span>Followers Only</span>
@@ -981,7 +981,7 @@ export function TwitchWidget() {
                 onClick={() => void toggleChatSetting({ subscriberMode: !cs?.subscriberMode })}
                 className={cn(
                   'flex h-[40px] items-center justify-between rounded-[11px] px-[12px] text-[12px] font-bold transition-colors',
-                  cs?.subscriberMode ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
+                  cs?.subscriberMode ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.1]',
                 )}
               >
                 <span>Sub Only</span>

@@ -59,7 +59,7 @@ type PicoLayout = {
 }
 
 const GESTURE_TAGS = ['1×', '2×', 'Hold']
-const GESTURE_COLORS: readonly string[] = ['#46d4bb', '#4d8bff', '#f2b53a']
+const GESTURE_COLORS: readonly string[] = ['#d8ad78', '#4d8bff', '#f2b53a']
 type GestureKind = 'single' | 'double' | 'hold'
 
 let sharedAudioCtx: AudioContext | null = null
@@ -787,7 +787,7 @@ export function DeckWidget() {
                   setModalSlotIndex(null)
                   setAddingProfile(false)
                 }}
-                className={editing ? '!bg-[#46d4bb] !text-[#071c18]' : undefined}
+                className={editing ? '!bg-[#d8ad78] !text-[#071c18]' : undefined}
               >
                 <Pencil />
               </RoundButton>
@@ -803,8 +803,8 @@ export function DeckWidget() {
       />
 
       {!isPico && editing && activeProfile && (
-        <div className="mt-[14px] flex flex-wrap items-center gap-[8px] rounded-[16px] border border-[#46d4bb]/35 bg-[#0f2a27] px-[14px] py-[10px]">
-          <span className="mr-[4px] text-[12px] font-semibold text-[#46d4bb]">
+        <div className="mt-[14px] flex flex-wrap items-center gap-[8px] rounded-[16px] border border-[#d8ad78]/35 bg-[#0f2a27] px-[14px] py-[10px]">
+          <span className="mr-[4px] text-[12px] font-semibold text-[#d8ad78]">
             Drag keys to move/swap · Tap any slot to edit or add
           </span>
           <button
@@ -842,7 +842,7 @@ export function DeckWidget() {
               <button
                 type="button"
                 onClick={createProfile}
-                className="rounded-[8px] bg-[#46d4bb] px-[10px] py-[5px] text-[12px] font-bold text-[#071c18]"
+                className="rounded-[8px] bg-[#d8ad78] px-[10px] py-[5px] text-[12px] font-bold text-[#071c18]"
               >
                 Save
               </button>
@@ -886,7 +886,7 @@ export function DeckWidget() {
             }}
             placeholder="Auto-app (e.g. obs64)"
             title="Auto-switch to this profile when this Windows process is focused"
-            className="h-[30px] w-[145px] rounded-[8px] border border-white/10 bg-black/40 px-[9px] text-[12px] text-white outline-none focus:border-[#46d4bb]"
+            className="h-[30px] w-[145px] rounded-[8px] border border-white/10 bg-black/40 px-[9px] text-[12px] text-white outline-none focus:border-[#d8ad78]"
           />
           <button
             type="button"
@@ -895,7 +895,7 @@ export function DeckWidget() {
               setModalSlotIndex(null)
               setAddingProfile(false)
             }}
-            className="ml-auto rounded-[10px] bg-[#46d4bb] px-[14px] py-[6px] text-[12px] font-bold text-[#071c18]"
+            className="ml-auto rounded-[10px] bg-[#d8ad78] px-[14px] py-[6px] text-[12px] font-bold text-[#071c18]"
           >
             Done
           </button>
@@ -966,9 +966,9 @@ export function DeckWidget() {
                   className={cn(
                     'rounded-[22px] transition-all',
                     editing
-                      ? 'flex cursor-pointer flex-col items-center justify-center gap-[6px] border border-dashed border-white/15 bg-white/[0.02] text-white/35 hover:border-[#46d4bb]/60 hover:text-[#46d4bb]'
+                      ? 'flex cursor-pointer flex-col items-center justify-center gap-[6px] border border-dashed border-white/15 bg-white/[0.02] text-white/35 hover:border-[#d8ad78]/60 hover:text-[#d8ad78]'
                       : 'pointer-events-none opacity-0',
-                    isDropTarget && '!border-solid !border-[#46d4bb] !bg-[#46d4bb]/15 !text-[#46d4bb]',
+                    isDropTarget && '!border-solid !border-[#d8ad78] !bg-[#d8ad78]/15 !text-[#d8ad78]',
                   )}
                   onClick={() => editing && setModalSlotIndex(idx)}
                 >
@@ -994,7 +994,7 @@ export function DeckWidget() {
                     'relative h-full w-full overflow-hidden rounded-[22px] transition-all',
                     editing && 'touch-none cursor-grab select-none',
                     isDraggingThis && 'scale-95 opacity-30',
-                    isDropTarget && 'ring-2 ring-[#46d4bb] ring-offset-2 ring-offset-[#14151a]',
+                    isDropTarget && 'ring-2 ring-[#d8ad78] ring-offset-2 ring-offset-[#14151a]',
                   )}
                 >
                   <Pressable
@@ -1038,7 +1038,7 @@ export function DeckWidget() {
                   'relative h-full w-full rounded-[22px] transition-all',
                   editing && 'touch-none cursor-grab select-none',
                   isDraggingThis && 'scale-95 opacity-30',
-                  isDropTarget && 'ring-2 ring-[#46d4bb] ring-offset-2 ring-offset-[#14151a]',
+                  isDropTarget && 'ring-2 ring-[#d8ad78] ring-offset-2 ring-offset-[#14151a]',
                 )}
               >
                 <Pressable
@@ -1079,7 +1079,7 @@ export function DeckWidget() {
 
       {dragState?.dragging && (
         <div
-          className="pointer-events-none fixed z-50 flex h-[110px] w-[140px] -translate-x-1/2 -translate-y-1/2 flex-col justify-between overflow-hidden rounded-[20px] border-2 border-[#46d4bb] bg-[#1a1b21] p-[14px] shadow-2xl"
+          className="pointer-events-none fixed z-50 flex h-[110px] w-[140px] -translate-x-1/2 -translate-y-1/2 flex-col justify-between overflow-hidden rounded-[20px] border-2 border-[#d8ad78] bg-[#1a1b21] p-[14px] shadow-2xl"
           style={{ left: dragState.curX, top: dragState.curY }}
         >
           {dragState.slot.kind === 'game' ? (

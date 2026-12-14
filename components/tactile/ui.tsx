@@ -13,7 +13,7 @@ export function LogoMark({ className, size = 22 }: { className?: string; size?: 
       aria-hidden="true"
     >
       <rect x="2" y="2" width="8.5" height="8.5" rx="2.4" fill="#fff" fillOpacity="0.92" />
-      <rect x="13.5" y="2" width="8.5" height="8.5" rx="2.4" fill="#46d4bb" />
+      <rect x="13.5" y="2" width="8.5" height="8.5" rx="2.4" fill="#d8ad78" />
       <rect x="2" y="13.5" width="8.5" height="8.5" rx="2.4" fill="#fff" fillOpacity="0.22" />
       <rect x="13.5" y="13.5" width="8.5" height="8.5" rx="2.4" fill="#fff" fillOpacity="0.92" />
       <circle cx="17.75" cy="6.25" r="1.4" fill="#071c18" />
@@ -52,7 +52,7 @@ export function Widget({
     <section
       style={{ contain: 'layout paint style', ...style }}
       className={cn(
-        'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[22px] border border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-200 hover:border-primary/25',
+        'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[20px] border border-border bg-card text-card-foreground shadow-[0_18px_60px_rgba(0,0,0,.16)] transition-[border-color,box-shadow] duration-200 hover:border-primary/25',
         className,
       )}
     >
@@ -76,7 +76,7 @@ export function WidgetHeader({
 }) {
   return (
     <header className="flex items-center gap-[12px]">
-      <div className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-[19px]">
+      <div className="flex size-[38px] shrink-0 items-center justify-center rounded-[12px] border border-border bg-white/[0.035] text-brand [&_svg]:size-[18px]">
         {icon}
       </div>
       <div className="min-w-0 flex-1">
@@ -225,7 +225,7 @@ export function formatTime(total: number) {
  */
 export function TideLoader({
   size = 64,
-  color = '#46d4bb',
+  color = '#d8ad78',
   className,
 }: {
   size?: number

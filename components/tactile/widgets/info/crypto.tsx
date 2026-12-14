@@ -127,7 +127,7 @@ export function CryptoWidget() {
               onClick={() => setAdding((v) => !v)}
               className={cn(
                 'flex size-[44px] items-center justify-center rounded-full transition-colors active:scale-95',
-                adding ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.05] text-white/70 hover:bg-white/10',
+                adding ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.05] text-white/70 hover:bg-white/10',
               )}
             >
               {adding ? <X className="size-[18px]" /> : <Plus className="size-[18px]" />}
@@ -172,7 +172,7 @@ export function CryptoWidget() {
                     )}
                     <span className="font-bold text-white">{r.symbol}</span>
                     <span className="min-w-0 flex-1 truncate text-[13px] text-white/55">{r.name}</span>
-                    <span className="text-[12px] font-semibold text-[#46d4bb]">{added ? 'Added' : '+ Add'}</span>
+                    <span className="text-[12px] font-semibold text-[#d8ad78]">{added ? 'Added' : '+ Add'}</span>
                   </button>
                 )
               })}

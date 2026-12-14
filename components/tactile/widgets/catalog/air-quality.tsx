@@ -78,7 +78,7 @@ export function AirQualityWidget() {
               className="flex h-[38px] max-w-[160px] items-center gap-[5px] rounded-full bg-white/[0.06] px-[12px] text-[12px] font-semibold text-white/75 hover:bg-white/[0.12]"
               title="Change city in Settings"
             >
-              <MapPin className="size-[13px] shrink-0 text-[#46d4bb]" />
+              <MapPin className="size-[13px] shrink-0 text-[#d8ad78]" />
               <span className="truncate">{cityLabel}</span>
             </button>
             <button

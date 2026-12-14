@@ -153,7 +153,7 @@ export function CountdownWidget() {
               onClick={() => setEditing((v) => !v)}
               className={cn(
                 'flex size-[44px] items-center justify-center rounded-full transition-colors',
-                editing ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/70 hover:bg-white/[0.12]',
+                editing ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/70 hover:bg-white/[0.12]',
               )}
             >
               <Pencil className="size-[18px]" />
@@ -168,7 +168,7 @@ export function CountdownWidget() {
             value={cd.title}
             onChange={(e) => setCd({ title: e.target.value })}
             placeholder="Event or timer name"
-            className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[14px] text-[16px] font-semibold text-white outline-none focus:border-[#46d4bb]"
+            className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[14px] text-[16px] font-semibold text-white outline-none focus:border-[#d8ad78]"
           />
           <div className="flex gap-[8px]">
             <button
@@ -176,7 +176,7 @@ export function CountdownWidget() {
               onClick={() => setCd({ mode: 'duration', running: false, endAt: null })}
               className={cn(
                 'flex-1 rounded-[12px] py-[9px] text-[14px] font-semibold',
-                cd.mode === 'duration' ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/65',
+                cd.mode === 'duration' ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/65',
               )}
             >
               Duration Timer
@@ -186,7 +186,7 @@ export function CountdownWidget() {
               onClick={() => setCd({ mode: 'date', running: false, endAt: null })}
               className={cn(
                 'flex-1 rounded-[12px] py-[9px] text-[14px] font-semibold',
-                cd.mode === 'date' ? 'bg-[#46d4bb] text-[#071c18]' : 'bg-white/[0.06] text-white/65',
+                cd.mode === 'date' ? 'bg-[#d8ad78] text-[#071c18]' : 'bg-white/[0.06] text-white/65',
               )}
             >
               Target Date & Time
@@ -228,7 +228,7 @@ export function CountdownWidget() {
                 <span className="text-[14px] text-white/50">minutes</span>
                 <button
                   type="submit"
-                  className="ml-auto rounded-[10px] bg-[#46d4bb] px-[14px] py-[8px] text-[13px] font-bold text-[#071c18]"
+                  className="ml-auto rounded-[10px] bg-[#d8ad78] px-[14px] py-[8px] text-[13px] font-bold text-[#071c18]"
                 >
                   Apply
                 </button>
@@ -260,7 +260,7 @@ export function CountdownWidget() {
             className={cn(
               'flex flex-1 items-center justify-center font-bold leading-none tabular-nums tracking-[-0.03em] transition-colors',
               days > 0 ? 'text-[clamp(44px,6cqw,86px)]' : hrs > 0 ? 'text-[clamp(64px,8cqw,112px)]' : 'text-[clamp(84px,11cqw,148px)]',
-              finishedAlert && 'text-[#46d4bb]',
+              finishedAlert && 'text-[#d8ad78]',
             )}
           >
             {display}
@@ -274,7 +274,7 @@ export function CountdownWidget() {
                   onClick={() => selectPreset(p.sec)}
                   className={cn(
                     'rounded-full px-[12px] py-[5px] text-[12px] font-semibold transition-colors',
-                    cd.durationSec === p.sec ? 'bg-[#46d4bb]/20 text-[#46d4bb]' : 'bg-white/[0.05] text-white/45 hover:text-white',
+                    cd.durationSec === p.sec ? 'bg-[#d8ad78]/20 text-[#d8ad78]' : 'bg-white/[0.05] text-white/45 hover:text-white',
                   )}
                 >
                   {p.label}
@@ -286,7 +286,7 @@ export function CountdownWidget() {
             <Pressable
               onPress={startOrPause}
               label={cd.running ? 'Pause' : 'Start'}
-              className="flex h-[72px] flex-1 items-center justify-center gap-[10px] rounded-[20px] bg-[#46d4bb] text-[20px] font-bold text-[#071c18]"
+              className="flex h-[72px] flex-1 items-center justify-center gap-[10px] rounded-[20px] bg-[#d8ad78] text-[20px] font-bold text-[#071c18]"
             >
               {cd.running ? <Pause className="size-[22px]" /> : <Play className="size-[22px]" />}
               {cd.running ? 'Pause' : displayLeft === 0 ? 'Restart' : 'Start'}

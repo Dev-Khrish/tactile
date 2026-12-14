@@ -33,7 +33,7 @@ import { TwitchAuthPanel } from './widgets/stream/twitch-auth'
 import { cn } from '@/lib/utils'
 import { getApiBase } from '@/lib/api'
 
-const TEAL = '#46d4bb'
+const TEAL = '#d8ad78'
 const FILTERS: ('All' | Category)[] = ['All', 'Time', 'Info', 'Media', 'Tools', 'System', 'Social']
 
 function LayoutIcon({ id, cols, active }: { id: LayoutId; cols: readonly number[]; active: boolean }) {
@@ -296,7 +296,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         }}
         className={cn(
           'flex h-[82px] w-[205px] shrink-0 cursor-grab select-none items-center gap-[12px] rounded-[18px] border px-[16px] text-left text-[18px] font-bold transition-all active:cursor-grabbing active:bg-white/10 @max-[1200px]:h-[76px] @max-[1200px]:w-[185px] @max-[1200px]:text-[16px]',
-          selected ? 'border-[#2aa38d] bg-[#0f2a27]' : 'border-white/[0.06] bg-[#121317]',
+          selected ? 'border-[#d8ad78] bg-brand/10' : 'border-white/[0.06] bg-card',
           draggingWidget === id && 'opacity-55',
         )}
       >
@@ -534,15 +534,15 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         }
       }}
       className={cn(
-        'touch-none absolute inset-0 z-40 flex flex-col bg-[#0b0c0f] px-[39px] pb-[30px] pt-[22px] text-white will-change-transform transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] @max-[1200px]:px-[12px] @max-[1200px]:pb-[max(12px,env(safe-area-inset-bottom))] @max-[1200px]:pt-[max(20px,env(safe-area-inset-top))]',
+        'touch-none absolute inset-0 z-40 flex flex-col bg-background px-[clamp(16px,2.8cqw,42px)] pb-[max(20px,env(safe-area-inset-bottom))] pt-[max(20px,env(safe-area-inset-top))] text-foreground will-change-transform transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
       )}
       style={{ transform: d.controlCentre ? 'translate3d(0, 0, 0)' : 'translate3d(0, -102%, 0)' }}
       aria-hidden={!d.controlCentre}
       inert={!d.controlCentre}
     >
-      <header className="relative flex h-[54px] items-center justify-between rounded-[18px] border border-white/[0.07] bg-white/[0.035] px-[18px] text-white/65 @max-[1200px]:h-auto @max-[1200px]:min-h-[48px] @max-[1200px]:gap-[6px] @max-[1200px]:px-[10px] @max-[1200px]:py-[6px]">
+      <header className="relative flex h-[60px] items-center justify-between rounded-[18px] border border-white/[0.11] bg-card/90 px-[18px] text-foreground/75 shadow-[0_16px_48px_rgba(0,0,0,.18)] backdrop-blur-xl @max-[1200px]:h-auto @max-[1200px]:min-h-[48px] @max-[1200px]:gap-[6px] @max-[1200px]:px-[10px] @max-[1200px]:py-[6px]">
         <div className="flex min-w-0 flex-1 items-center gap-[10px] px-[12px] text-[15px] font-semibold @max-[1200px]:gap-[6px] @max-[1200px]:px-0 @max-[1200px]:text-[12px]">
-          <GripVertical className="size-[18px] shrink-0 rotate-90 text-[#46d4bb] @max-[520px]:hidden" />
+          <GripVertical className="size-[18px] shrink-0 rotate-90 text-[#d8ad78] @max-[520px]:hidden" />
           <span className="truncate whitespace-nowrap">Control Centre</span>
           <div className="ml-[4px] flex shrink-0 rounded-full bg-white/[0.05] p-[3px]" role="tablist" aria-label="Control Centre sections">
             <button type="button" role="tab" aria-selected={section === 'widgets'} onClick={() => d.set({ controlCentreSection: 'widgets' })} className={cn('rounded-full px-[12px] py-[6px] text-[12px] transition-colors @max-[520px]:px-[8px] @max-[520px]:py-[4px] @max-[520px]:text-[11px]', section === 'widgets' ? 'bg-white/10 text-white' : 'text-white/45')}>Widgets</button>
@@ -556,7 +556,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             onClick={() => d.set({ homeScreen: true, displayMode: false, controlCentre: false })}
             className={cn(
               'flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors',
-              d.homeScreen && !d.displayMode ? 'bg-white/[0.08] text-[#46d4bb]' : 'hover:bg-white/[0.07]',
+              d.homeScreen && !d.displayMode ? 'bg-white/[0.08] text-[#d8ad78]' : 'hover:bg-white/[0.07]',
             )}
           >
             <House className="size-[16px]" /> Home
@@ -567,7 +567,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             onClick={() => d.set({ homeScreen: false, displayMode: false, controlCentreSection: 'widgets', controlCentre: false })}
             className={cn(
               'flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors',
-              !d.homeScreen && !d.displayMode ? 'bg-white/[0.08] text-[#46d4bb]' : 'hover:bg-white/[0.07]',
+              !d.homeScreen && !d.displayMode ? 'bg-white/[0.08] text-[#d8ad78]' : 'hover:bg-white/[0.07]',
             )}
           >
             <LayoutGrid className="size-[16px]" /> Widgets
@@ -577,7 +577,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             onClick={d.toggleDisplayMode}
             className={cn(
               'flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors',
-              d.displayMode ? 'bg-white/[0.08] text-[#46d4bb]' : 'hover:bg-white/[0.07]',
+              d.displayMode ? 'bg-white/[0.08] text-[#d8ad78]' : 'hover:bg-white/[0.07]',
             )}
           >
             <MonitorOff className="size-[16px]" /> Display
@@ -597,7 +597,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
       </header>
 
       {section === 'widgets' ? (
-      <div className="tc-noscroll mt-[22px] flex min-h-0 flex-1 gap-[35px] @max-[1200px]:mt-[12px] @max-[1200px]:flex-col @max-[1200px]:gap-[18px] @max-[1200px]:overflow-y-auto @max-[1200px]:overscroll-contain @max-[1200px]:pb-[14px]">
+      <div className="tc-noscroll mt-[clamp(14px,2cqw,28px)] flex min-h-0 flex-1 gap-[clamp(20px,2.6cqw,40px)] overflow-hidden @max-[1200px]:flex-col @max-[1200px]:overflow-y-auto @max-[1200px]:overscroll-contain @max-[1200px]:pb-[14px]">
         <div className="flex min-w-0 flex-1 flex-col @max-[1200px]:min-h-[420px] @max-[1200px]:flex-none">
           <div className="mb-[10px] flex flex-wrap items-center gap-[6px]">
             <span className="mr-[4px] text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Pages</span>
@@ -610,7 +610,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   key={pg.id}
                   className={cn(
                     'flex items-center gap-[5px] rounded-full border px-[12px] py-[4px] text-[12px] font-semibold transition-colors',
-                    isCurr ? 'border-[#2aa38d] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/[0.06] bg-[#15161b] text-white/60',
+                    isCurr ? 'border-[#d8ad78] bg-brand/10 text-[#d8ad78]' : 'border-white/[0.06] bg-card text-white/60',
                   )}
                 >
                   {isRenaming ? (
@@ -653,7 +653,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                         setRenamingPageIdx(idx)
                         setPageNameDraft(pg.name)
                       }}
-                      className="text-white/40 hover:text-[#46d4bb]"
+                      className="text-white/40 hover:text-[#d8ad78]"
                     >
                       <Pencil className="size-[11px]" />
                     </button>
@@ -674,7 +674,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             <button
               type="button"
               onClick={d.addPage}
-              className="flex items-center gap-[4px] rounded-full border border-dashed border-white/15 px-[10px] py-[4px] text-[12px] font-semibold text-white/55 hover:border-[#46d4bb] hover:text-[#46d4bb]"
+              className="flex items-center gap-[4px] rounded-full border border-dashed border-white/15 px-[10px] py-[4px] text-[12px] font-semibold text-white/55 hover:border-[#d8ad78] hover:text-[#d8ad78]"
             >
               <Plus className="size-[12px]" /> Page
             </button>
@@ -713,9 +713,9 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   onKeyDown={(e) => e.key === 'Enter' && d.set({ activeSlot: i })}
                   className={cn(
                     'relative flex h-[170px] min-w-0 cursor-grab select-none flex-col rounded-[24px] border px-[22px] py-[18px] transition-[flex,border-color,background-color,opacity,box-shadow] duration-200 active:cursor-grabbing @max-[1200px]:h-[132px] @max-[1200px]:min-w-[240px] @max-[1200px]:px-[14px] @max-[1200px]:py-[12px]',
-                    active ? 'border-[#2aa38d] bg-[#0e211f]' : 'border-white/[0.07] bg-[#121317]',
+                    active ? 'border-[#d8ad78] bg-brand/10' : 'border-white/[0.07] bg-card',
                     draggingWidget === widgetId && dropTarget !== i && 'opacity-45',
-                    dropTarget === i && draggingWidget && 'scale-[1.015] border-[#46d4bb] bg-[#0c302a] shadow-[0_0_35px_rgba(70,212,187,0.16)]',
+                    dropTarget === i && draggingWidget && 'scale-[1.015] border-[#d8ad78] bg-brand/15 shadow-[0_0_35px_rgba(216,173,120,0.16)]',
                   )}
                   style={{ flex: `${weights[i]} 1 0%` }}
                 >
@@ -747,7 +747,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                     <span style={{ color: active ? TEAL : 'rgba(255,255,255,0.3)' }}>
                       {w ? (active ? 'Tap or drop a widget here' : 'Tap to select · drag to rearrange') : 'Choose a widget below or drop one here'}
                     </span>
-                    {w ? <GripVertical className="size-[18px] rotate-90 text-white/30" /> : <Plus className="size-[18px] text-[#46d4bb]" />}
+                    {w ? <GripVertical className="size-[18px] rotate-90 text-white/30" /> : <Plus className="size-[18px] text-[#d8ad78]" />}
                   </div>
                 </div>
                 {i < layout.cols.length - 1 && (
@@ -780,9 +780,9 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                       next[i + 1] = pairTotal - next[i]
                       d.set({ columnWeights: next })
                     }}
-                    className="group flex w-[14px] shrink-0 cursor-col-resize touch-none items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#46d4bb] @max-[1200px]:hidden"
+                    className="group flex w-[14px] shrink-0 cursor-col-resize touch-none items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#d8ad78] @max-[1200px]:hidden"
                   >
-                    <span className="h-[54px] w-[3px] rounded-full bg-white/15 transition-colors group-hover:bg-[#46d4bb] group-active:bg-[#46d4bb]" />
+                    <span className="h-[54px] w-[3px] rounded-full bg-white/15 transition-colors group-hover:bg-[#d8ad78] group-active:bg-[#d8ad78]" />
                   </button>
                 )}
                 </Fragment>
@@ -803,7 +803,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   onClick={() => setFilter(f)}
                   className={cn(
                     'shrink-0 rounded-full border px-[20px] py-[7px] text-[14px] font-semibold transition-colors @max-[1200px]:px-[14px] @max-[1200px]:py-[6px]',
-                    filter === f ? 'border-[#2aa38d] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/[0.05] bg-[#15161b] text-white/60',
+                    filter === f ? 'border-[#d8ad78] bg-brand/10 text-[#d8ad78]' : 'border-white/[0.05] bg-card text-white/60',
                   )}
                 >
                   {f}
@@ -842,7 +842,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             >
               <div className="h-[6px] w-full rounded-full bg-white/10">
                 <div
-                  className="h-full rounded-full bg-[#46d4bb] transition-[width] duration-150"
+                  className="h-full rounded-full bg-[#d8ad78] transition-[width] duration-150"
                   style={{
                     width: `${Math.max(18, scrollState.thumbRatio * 100)}%`,
                     transform: `translateX(${scrollState.ratio * ((100 / Math.max(18, scrollState.thumbRatio * 100)) * 100 - 100)}%)`,
@@ -865,7 +865,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 onClick={() => d.setLayout(l.id)}
                 className={cn(
                   'flex h-[46px] w-full items-center justify-center rounded-[14px] border transition-colors',
-                  d.layout === l.id ? 'border-[#2aa38d] bg-[#0f2a27]' : 'border-white/[0.05] bg-[#15161b]',
+                  d.layout === l.id ? 'border-[#d8ad78] bg-brand/10' : 'border-white/[0.05] bg-card',
                 )}
               >
                 <LayoutIcon id={l.id} cols={l.cols} active={d.layout === l.id} />
@@ -880,7 +880,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 key={tpl.id}
                 type="button"
                 onClick={() => d.applyTemplate(tpl.id)}
-                className="shrink-0 rounded-full border border-white/[0.06] bg-[#15161b] px-[12px] py-[5px] text-[12px] font-semibold text-white/75 transition-colors hover:border-[#2aa38d] hover:text-[#46d4bb]"
+                className="shrink-0 rounded-full border border-white/[0.06] bg-card px-[12px] py-[5px] text-[12px] font-semibold text-white/75 transition-colors hover:border-[#d8ad78] hover:text-[#d8ad78]"
               >
                 {tpl.name}
               </button>
@@ -890,7 +890,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           <div className="mt-[18px] text-[12px] font-semibold uppercase tracking-[0.16em] text-white/35">System</div>
           <div className="mt-[10px] flex min-h-0 flex-1 gap-[18px] @max-[1200px]:gap-[8px]">
             <div className="flex min-w-0 flex-1 flex-col gap-[22px] @max-[1200px]:gap-[12px]">
-              <div className="flex h-[72px] items-center rounded-[20px] bg-[#15161b] pl-[20px] pr-[14px]">
+              <div className="flex h-[72px] items-center rounded-[20px] bg-card pl-[20px] pr-[14px]">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[22px] font-bold leading-none">{music.track?.title ?? 'Nothing playing'}</div>
                   <div className="mt-[6px] truncate text-[13px] uppercase text-white/35">{music.track?.artist ?? 'Spotify idle'}</div>
@@ -924,9 +924,9 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                     d.set({ homeScreen: false })
                     d.closeControlCentre()
                   }}
-                  className="flex h-[104px] min-w-0 flex-1 flex-col items-center justify-center gap-[8px] rounded-[22px] bg-[#15161b] px-[6px] text-white/75 transition-colors hover:bg-white/[0.08] active:scale-95 @max-[1200px]:h-[96px] @max-[1200px]:min-w-[92px]"
+                  className="flex h-[104px] min-w-0 flex-1 flex-col items-center justify-center gap-[8px] rounded-[22px] bg-card px-[6px] text-white/75 transition-colors hover:bg-white/[0.08] active:scale-95 @max-[1200px]:h-[96px] @max-[1200px]:min-w-[92px]"
                 >
-                  <Timer className="size-[28px] shrink-0 text-[#46d4bb]" />
+                  <Timer className="size-[28px] shrink-0 text-[#d8ad78]" />
                   <span className="max-w-full truncate text-[13px] font-semibold">Quick Focus</span>
                 </button>
               </div>
@@ -952,7 +952,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               }}
               onPointerMove={(e) => dragging.current && setVol(e)}
               onPointerUp={() => (dragging.current = false)}
-              className="relative mt-[0px] h-full max-h-[402px] w-[80px] shrink-0 cursor-pointer touch-none overflow-hidden rounded-[30px] bg-[#15161b] @max-[1200px]:h-[220px] @max-[1200px]:w-[56px] @max-[1200px]:rounded-[22px]"
+              className="relative mt-[0px] h-full max-h-[402px] w-[80px] shrink-0 cursor-pointer touch-none overflow-hidden rounded-[30px] bg-card @max-[1200px]:h-[220px] @max-[1200px]:w-[56px] @max-[1200px]:rounded-[22px]"
             >
               <div
                 className="absolute inset-x-0 bottom-0 bg-gradient-to-b from-[#e7eaee] to-[#c9ced4]"
@@ -967,27 +967,27 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
       </div>
       ) : (
         <section aria-label="Device settings" className="tc-noscroll mt-[14px] grid min-h-0 flex-1 grid-cols-2 gap-[16px] overflow-y-auto @min-[1200px]:grid-cols-4 @max-[1200px]:grid-cols-1 @max-[1200px]:gap-[12px]">
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><MonitorOff className="size-[20px] text-[#46d4bb]" /> Display</div>
+          <div className="rounded-[24px] border border-white/[0.07] bg-card p-[24px] @max-[1200px]:p-[16px]">
+            <div className="flex items-center gap-[12px] text-[19px] font-bold"><MonitorOff className="size-[20px] text-[#d8ad78]" /> Display</div>
             <p className="mt-[8px] text-[13px] text-white/40">Screen and ambient display preferences</p>
             <button type="button" onClick={d.toggleDisplayMode} className="mt-[24px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">
-              Ambient display <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.displayMode ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.displayMode ? 'On' : 'Off'}</span>
+              Ambient display <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.displayMode ? 'bg-[#d8ad78] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.displayMode ? 'On' : 'Off'}</span>
             </button>
-            <button type="button" onClick={() => d.set({ nightLight: !d.nightLight })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Night light <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.nightLight ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.nightLight ? 'On' : 'Off'}</span></button>
+            <button type="button" onClick={() => d.set({ nightLight: !d.nightLight })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Night light <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.nightLight ? 'bg-[#d8ad78] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.nightLight ? 'On' : 'Off'}</span></button>
             <button type="button" onClick={() => d.set({ wallpaper: d.wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Wallpaper <span className="rounded-full bg-white/10 px-[10px] py-[5px] text-[11px] capitalize text-white/75">{d.wallpaper}</span></button>
           </div>
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Power className="size-[20px] text-[#46d4bb]" /> PC Actions</div>
+          <div className="rounded-[24px] border border-white/[0.07] bg-card p-[24px] @max-[1200px]:p-[16px]">
+            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Power className="size-[20px] text-[#d8ad78]" /> PC Actions</div>
             <p className="mt-[8px] text-[13px] text-white/40">Real Windows audio output &amp; power controls</p>
             <button type="button" onClick={() => void cycleAudioOutput()} className="mt-[24px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Switch Audio Output</span> <span className="max-w-[120px] truncate rounded-full bg-white/10 px-[10px] py-[5px] text-[11px] text-white/75">{activeAudioName || 'Next'}</span></button>
             <button type="button" onClick={() => void triggerPower('lock')} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Lock Windows PC</span> <Lock className="size-[15px] text-white/55" /></button>
             <button type="button" onClick={() => void triggerPower('sleep')} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Sleep PC</span> <Moon className="size-[15px] text-white/55" /></button>
           </div>
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Volume2 className="size-[20px] text-[#46d4bb]" /> Sound &amp; region</div>
+          <div className="rounded-[24px] border border-white/[0.07] bg-card p-[24px] @max-[1200px]:p-[16px]">
+            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Volume2 className="size-[20px] text-[#d8ad78]" /> Sound &amp; region</div>
             <p className="mt-[8px] text-[13px] text-white/40">Volume, weather place, timezone &amp; crypto currency</p>
             <label htmlFor="settings-volume" className="mt-[18px] flex items-center justify-between text-[14px]">Master volume <span className="text-white/45">{d.masterVolume}%</span></label>
-            <input id="settings-volume" type="range" min="0" max="100" value={d.masterVolume} onChange={(event) => pushMasterVolume(Number(event.target.value))} className="mt-[10px] w-full accent-[#46d4bb]" />
+            <input id="settings-volume" type="range" min="0" max="100" value={d.masterVolume} onChange={(event) => pushMasterVolume(Number(event.target.value))} className="mt-[10px] w-full accent-[#d8ad78]" />
             <button type="button" aria-pressed={pcMuted} onClick={() => void toggleMasterMute()} className="mt-[12px] flex w-full items-center justify-between rounded-[14px] bg-white/[0.05] px-[14px] py-[11px] text-left text-[14px]">Mute Master Audio <span className={cn('rounded-full px-[10px] py-[4px] text-[11px]', pcMuted ? 'bg-[#f2b53a] text-[#1c1304]' : 'bg-white/10 text-white/55')}>{pcMuted ? 'Muted' : 'Active'}</span></button>
             <div className="mt-[12px] grid grid-cols-2 gap-[8px]">
               <div>
@@ -997,7 +997,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   value={d.location}
                   onChange={(e) => d.set({ location: e.target.value })}
                   placeholder="City name"
-                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 />
               </div>
               <div>
@@ -1006,7 +1006,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   id="settings-currency"
                   value={d.cryptoCurrency}
                   onChange={(e) => d.set({ cryptoCurrency: e.target.value as 'usd' | 'inr' | 'eur' | 'gbp' })}
-                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-[#1b1c22] px-[10px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-card px-[10px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 >
                   <option value="usd">USD ($)</option>
                   <option value="inr">INR (₹)</option>
@@ -1022,7 +1022,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   id="settings-timezone"
                   value={d.timezone}
                   onChange={(e) => d.set({ timezone: e.target.value })}
-                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-[#1b1c22] px-[10px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-card px-[10px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 >
                   <option value="auto">Auto (Device local)</option>
                   <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
@@ -1037,7 +1037,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
               <div>
                 <span className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Time format</span>
-                <div className="mt-[5px] flex h-[38px] rounded-[12px] border border-white/10 bg-[#1b1c22] p-[3px]">
+                <div className="mt-[5px] flex h-[38px] rounded-[12px] border border-white/10 bg-card p-[3px]">
                   {(['12h', '24h'] as const).map((fmt) => (
                     <button
                       key={fmt}
@@ -1046,7 +1046,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                       onClick={() => d.set({ timeFormat: fmt })}
                       className={cn(
                         'flex-1 rounded-[9px] text-[12px] font-semibold uppercase transition-colors',
-                        d.timeFormat === fmt ? 'bg-[#46d4bb] text-[#07201b]' : 'text-white/55 hover:text-white',
+                        d.timeFormat === fmt ? 'bg-[#d8ad78] text-[#07201b]' : 'text-white/55 hover:text-white',
                       )}
                     >
                       {fmt}
@@ -1056,7 +1056,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
             </div>
           </div>
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
+          <div className="rounded-[24px] border border-white/[0.07] bg-card p-[24px] @max-[1200px]:p-[16px]">
             <div className="flex items-center gap-[12px] text-[19px] font-bold"><Radio className="size-[20px] text-[#9146ff]" /> Twitch &amp; OBS</div>
             <p className="mt-[8px] text-[13px] text-white/40">Connect your Twitch chat &amp; OBS WebSocket (v5)</p>
             <div className="mt-[18px]">
@@ -1077,7 +1077,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   type="number"
                   value={d.obsPort ?? 4455}
                   onChange={(e) => d.set({ obsPort: Number(e.target.value) || 4455 })}
-                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 />
               </div>
               <div>
@@ -1088,7 +1088,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   value={d.obsPassword ?? ''}
                   onChange={(e) => d.set({ obsPassword: e.target.value })}
                   placeholder="Auto / Optional"
-                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+                  className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#d8ad78]"
                 />
               </div>
             </div>
@@ -1114,7 +1114,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 type="button"
                 disabled={restartingServer}
                 onClick={() => void handleRestartServer()}
-                className="flex h-[34px] shrink-0 items-center gap-[6px] rounded-[10px] bg-white/[0.08] px-[12px] text-[12px] font-bold text-white transition-colors hover:bg-[#46d4bb] hover:text-[#071c18] disabled:opacity-60"
+                className="flex h-[34px] shrink-0 items-center gap-[6px] rounded-[10px] bg-white/[0.08] px-[12px] text-[12px] font-bold text-white transition-colors hover:bg-[#d8ad78] hover:text-[#071c18] disabled:opacity-60"
               >
                 <RotateCcw className={cn('size-[13px]', restartingServer && 'animate-spin')} />
                 {restartingServer ? 'Restarting…' : 'Restart'}
@@ -1130,7 +1130,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         return (
           <div
             data-drag-overlay="true"
-            className="pointer-events-none absolute z-50 flex h-[64px] w-[190px] -translate-x-1/2 -translate-y-1/2 items-center gap-[10px] rounded-[16px] border-2 border-[#46d4bb] bg-[#121317]/95 px-[14px] text-white shadow-2xl"
+            className="pointer-events-none absolute z-50 flex h-[64px] w-[190px] -translate-x-1/2 -translate-y-1/2 items-center gap-[10px] rounded-[16px] border-2 border-[#d8ad78] bg-card/95 px-[14px] text-white shadow-2xl"
             style={{ left: dragOverlay.x, top: dragOverlay.y }}
           >
             <span className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px]" style={{ color: w.color }}>

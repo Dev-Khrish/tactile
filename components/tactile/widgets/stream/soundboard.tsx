@@ -15,7 +15,7 @@ type SfxItem = {
 const FALLBACK_SFX: SfxItem[] = [
   { id: 'beep', name: 'Beep', color: '#f0504f', duration: '0.4s' },
   { id: 'airhorn', name: 'Airhorn', color: '#f2812f', duration: '0.9s' },
-  { id: 'ding', name: 'Ding', color: '#46d4bb', duration: '0.5s' },
+  { id: 'ding', name: 'Ding', color: '#d8ad78', duration: '0.5s' },
   { id: 'levelup', name: 'Level Up', color: '#3fd07a', duration: '0.6s' },
   { id: 'rimshot', name: 'Rimshot', color: '#f2b53a', duration: '0.7s' },
   { id: 'sad', name: 'Sad Horn', color: '#5b72ff', duration: '1.1s' },

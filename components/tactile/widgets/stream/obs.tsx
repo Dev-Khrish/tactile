@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Aperture,
+  ArrowUpRight,
   ChevronsUp,
   Circle,
   Eye,
@@ -24,7 +25,7 @@ import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
 import { getApiCandidates } from '@/lib/api'
 
-const SCENE_COLORS = ['#3fd07a', '#5b72ff', '#f2b53a', '#e0509a', '#46d4bb', '#f58a3c']
+const SCENE_COLORS = ['#3fd07a', '#5b72ff', '#f2b53a', '#e0509a', '#d8ad78', '#f58a3c']
 const HOLD_MS = 550
 
 type ObsSourceItem = {
@@ -640,19 +641,27 @@ export function ObsWidget() {
               }}
               aria-label={`Switch to ${name} (hold for sources and mixer)`}
               className={cn(
-                'relative flex min-h-[64px] min-w-0 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[16px] bg-[#161820] p-[clamp(10px,1.4cqw,14px)] text-left transition-transform active:scale-[0.98]',
-                active && 'shadow-[inset_0_0_0_2px_#e8eaf0]',
+                'group relative flex min-h-[64px] min-w-0 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[16px] border border-white/[0.08] bg-card/75 p-[clamp(14px,1.8cqw,22px)] text-left transition-[border-color,background-color,transform] duration-200 active:scale-[0.985] hover:border-white/20 hover:bg-card',
+                active && 'border-brand/70 bg-brand/10 shadow-[inset_3px_0_0_var(--brand)]',
               )}
             >
-              <div className="flex w-full items-center justify-between gap-[6px]">
-                <span className="size-[9px] shrink-0 rounded-full" style={{ background: color }} />
-                {active && (
-                  <span className="shrink-0 rounded-[5px] bg-white px-[6px] py-[1px] text-[9px] font-extrabold text-black">
-                    ON AIR
+              <div className="flex w-full items-center justify-between gap-3">
+                <span className="text-[9px] font-bold tracking-[0.16em] text-muted-foreground">SCENE {String(i + 1).padStart(2, '0')}</span>
+                {active ? (
+                  <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand px-2.5 py-1 text-[8px] font-extrabold tracking-[0.12em] text-brand-foreground">
+                    <span className="size-1 rounded-full bg-current" /> ON AIR
                   </span>
+                ) : (
+                  <span className="size-1.5 shrink-0 rounded-full opacity-75" style={{ background: color }} />
                 )}
               </div>
-              <div className="w-full truncate text-[clamp(13px,1.5cqw,17px)] font-bold leading-tight text-white">{name}</div>
+              <div className="mt-auto flex w-full items-end justify-between gap-3 pt-7">
+                <span className="min-w-0">
+                  <span className="block truncate text-[clamp(17px,2cqw,26px)] font-semibold leading-tight tracking-[-0.04em] text-foreground">{name}</span>
+                  <span className="mt-1.5 block truncate text-[10px] font-medium text-muted-foreground">{active ? 'Live scene' : 'Tap to switch · Hold for controls'}</span>
+                </span>
+                <ArrowUpRight className="mb-1 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand" />
+              </div>
 
               <span
                 className="pointer-events-none absolute bottom-0 left-0 h-[3px] rounded-full transition-[width] ease-linear"
@@ -755,11 +764,11 @@ export function ObsWidget() {
                             src.enabled
                               ? 'border-white/12 bg-[#1c202c] text-white'
                               : 'border-white/[0.04] bg-white/[0.02] text-white/40',
-                            dragSourceIdx === idx && 'scale-[0.97] border-dashed border-[#46d4bb]/50 opacity-30',
+                            dragSourceIdx === idx && 'scale-[0.97] border-dashed border-[#d8ad78]/50 opacity-30',
                             hoverSourceIdx === idx &&
                               dragSourceIdx !== null &&
                               dragSourceIdx !== idx &&
-                              'scale-[1.02] border-[#46d4bb] bg-[#102924] shadow-[0_0_16px_rgba(70,212,187,0.22)]',
+                              'scale-[1.02] border-[#d8ad78] bg-[#102924] shadow-[0_0_16px_rgba(216,173,120,0.22)]',
                           )}
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-[8px]">
@@ -776,7 +785,7 @@ export function ObsWidget() {
                               disabled={idx === 0}
                               onClick={() => moveSourceToTop(popupScene, idx)}
                               title="Move source to top"
-                              className="rounded-[6px] p-[4px] text-white/55 hover:bg-white/[0.1] hover:text-[#46d4bb] disabled:pointer-events-none disabled:opacity-25"
+                              className="rounded-[6px] p-[4px] text-white/55 hover:bg-white/[0.1] hover:text-[#d8ad78] disabled:pointer-events-none disabled:opacity-25"
                             >
                               <ChevronsUp className="size-[13px]" />
                             </button>
@@ -866,7 +875,7 @@ export function ObsWidget() {
             {/* Floating Ghost Card Under Hand While Dragging a Source */}
             {dragGhost && (
               <div
-                className="pointer-events-none fixed z-[1000] flex -translate-x-1/2 -translate-y-1/2 scale-[1.04] items-center gap-[8px] rounded-[12px] border border-[#46d4bb] bg-[#192130]/95 px-[12px] py-[9px] text-white shadow-[0_14px_34px_rgba(0,0,0,0.65),0_0_20px_rgba(70,212,187,0.25)] backdrop-blur-md"
+                className="pointer-events-none fixed z-[1000] flex -translate-x-1/2 -translate-y-1/2 scale-[1.04] items-center gap-[8px] rounded-[12px] border border-[#d8ad78] bg-[#192130]/95 px-[12px] py-[9px] text-white shadow-[0_14px_34px_rgba(0,0,0,0.65),0_0_20px_rgba(216,173,120,0.25)] backdrop-blur-md"
                 style={{ left: dragGhost.x, top: dragGhost.y, width: Math.max(180, dragGhost.w) }}
               >
                 {dragGhost.enabled ? (

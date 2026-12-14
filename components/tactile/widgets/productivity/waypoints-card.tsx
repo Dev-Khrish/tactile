@@ -621,7 +621,7 @@ function registerWaypointsElement() {
             edit: { label: 'EDIT', color: '#3fd07a' },
             cmd: { label: 'CMD', color: '#f59e0b' },
             test: { label: 'TEST', color: '#a78bfa' },
-            info: { label: 'STEP', color: '#46d4bb' },
+            info: { label: 'STEP', color: '#d8ad78' },
           }
           const logs =
             active || (done && !this.#collapsed.has(i))
