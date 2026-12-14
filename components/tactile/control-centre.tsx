@@ -599,6 +599,15 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           <button type="button" onClick={d.closeControlCentre} className="rounded-full px-[12px] py-[8px] text-[12px] font-medium text-white/45 transition-colors hover:bg-white/[0.07] hover:text-white">Close · swipe up</button>
         </nav>
         <div className="hidden items-center gap-[4px] @max-[1200px]:flex">
+          <button
+            type="button"
+            aria-label="Open Temp Camera"
+            onClick={() => setShowTempCam(true)}
+            className="flex h-[32px] shrink-0 items-center gap-[5px] rounded-full bg-[#46d4bb]/15 px-[10px] text-[11px] font-bold text-[#46d4bb] hover:bg-[#46d4bb]/25"
+          >
+            <Camera className="size-[14px]" />
+            <span>Cam</span>
+          </button>
           <button type="button" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={toggleFullscreen} className="flex size-[36px] shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10">
             {isFullscreen ? <Minimize2 className="size-[17px]" /> : <Maximize2 className="size-[17px]" />}
           </button>
