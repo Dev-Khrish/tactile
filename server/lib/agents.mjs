@@ -1,8 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pollAgentSessions } from './agent-watcher.mjs'
 
 const sseClients = new Set()
+const manualBridgeAt = new Map()
+let lastPollAt = 0
 
 const AGENT_META = {
   antigravity: { id: 'antigravity', name: 'Antigravity', color: '#46d4bb' },
@@ -117,11 +120,33 @@ function broadcastAgents() {
 }
 
 export function getAgentsState() {
+  const now = Date.now()
+  if (now - lastPollAt > 1500) {
+    lastPollAt = now
+    pollAgentSessions({
+      agentsStore,
+      manualBridgeAt,
+      onUpdate: () => persistAgents(false),
+    })
+  }
   return {
     ok: true,
     agents: Array.from(agentsStore.values()),
   }
 }
+
+setInterval(() => {
+  if (sseClients.size === 0) return
+  lastPollAt = Date.now()
+  pollAgentSessions({
+    agentsStore,
+    manualBridgeAt,
+    onUpdate: () => {
+      persistAgents(false)
+      broadcastAgents()
+    },
+  })
+}, 2000)
 
 export function subscribeAgents(req, res) {
   res.writeHead(200, {
@@ -170,6 +195,7 @@ export function updateAgentFromBridge(body = {}) {
   const a = agentsStore.get(id) || createEmptyAgent(id)
   const action = String(body.action || 'begin').trim().toLowerCase()
   const now = Date.now()
+  manualBridgeAt.set(id, now)
   a.connected = true
   a.updatedAt = now
 
