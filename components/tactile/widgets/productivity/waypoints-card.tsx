@@ -167,6 +167,7 @@ function registerWaypointsElement() {
     #notice = ''
     #custom = false
     #collapsed = new Set<number>()
+    #userExpanded = new Set<number>()
     #settings = { ...BASE_SETTINGS }
     #resize: ResizeObserver
 
@@ -256,6 +257,7 @@ function registerWaypointsElement() {
       this.#notice = ''
       this.#state = 'running'
       this.#collapsed.clear()
+      this.#userExpanded.clear()
       this.#custom = false
       this.#retryAt = 0
       if (this.#data[0]) this.#data[0].start = this.#start
@@ -453,8 +455,13 @@ function registerWaypointsElement() {
       if (row !== undefined) {
         const i = Number(row)
         if (i < this.#current || this.#state === 'done') {
-          if (this.#collapsed.has(i)) this.#collapsed.delete(i)
-          else this.#collapsed.add(i)
+          if (this.#collapsed.has(i)) {
+            this.#collapsed.delete(i)
+            this.#userExpanded.add(i)
+          } else {
+            this.#collapsed.add(i)
+            this.#userExpanded.delete(i)
+          }
           this.#draw()
         }
       }
@@ -588,6 +595,9 @@ function registerWaypointsElement() {
         .map((row, i) => {
           const active = i === this.#current && !terminal
           const done = terminal || i < this.#current || (active && !!this.#handoff?.preparing)
+          if (done && !this.#userExpanded.has(i)) {
+            this.#collapsed.add(i)
+          }
           const state = done ? 'done' : !active ? 'pending' : this.#state === 'running' ? 'active' : this.#state
           const trim = active && (waiting || fault) ? tag : 'var(--wp-secondary)'
           const rowStatus = active

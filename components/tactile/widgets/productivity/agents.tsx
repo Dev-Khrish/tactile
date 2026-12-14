@@ -91,6 +91,8 @@ export function AgentsWidget() {
   const autoPickedRef = useRef(false)
   const apiBaseRef = useRef<string | null>(null)
   const lastHashRef = useRef('')
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const autoScrollRef = useRef(true)
 
   const clearDemoTimers = useCallback(() => {
     for (const t of demoTimersRef.current) clearTimeout(t)
@@ -251,6 +253,21 @@ export function AgentsWidget() {
   const activeMeta = AGENT_TABS.find((t) => t.id === selectedId) || AGENT_TABS[0]
   const activeAgent: AgentState | undefined = agents[selectedId]
   const connectPrompt = buildConnectPrompt(selectedId, activeMeta.name, serverOrigin)
+
+  useEffect(() => {
+    autoScrollRef.current = true
+  }, [selectedId])
+
+  useEffect(() => {
+    if (showConnect || !autoScrollRef.current) return
+    const id = requestAnimationFrame(() => {
+      const el = scrollRef.current
+      if (el && autoScrollRef.current) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+      }
+    })
+    return () => cancelAnimationFrame(id)
+  }, [showConnect, selectedId, activeAgent?.updatedAt, activeAgent?.currentStep, activeAgent?.state])
 
   // Auto-close the Connect AI prompt view when a live run or approval arrives
   useEffect(() => {
@@ -633,7 +650,14 @@ export function AgentsWidget() {
         </div>
       ) : (
         /* Animated Waypoints Card (keyed per agent so trail state stays clean) */
-        <div className="tc-noscroll mt-[12px] min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            autoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 40
+          }}
+          className="tc-noscroll mt-[12px] min-h-0 flex-1 overflow-y-auto"
+        >
           <WaypointsCard key={selectedId} agent={activeAgent} onAction={handleWaypointAction} />
         </div>
       )}
