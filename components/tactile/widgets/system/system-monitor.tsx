@@ -292,7 +292,7 @@ export function SystemMonitorWidget() {
   const gpuVramPct = gpu && gpu.memTotalMb > 0 ? Math.round((gpu.memUsedMb / gpu.memTotalMb) * 100) : 0
 
   return (
-    <Widget className="flex flex-col overflow-hidden bg-[#0e0f14] p-[clamp(10px,1.4cqw,18px)]">
+    <Widget className="flex flex-col overflow-hidden p-[clamp(10px,1.4cqw,18px)]">
       <div className="tc-noscroll flex min-h-0 flex-1 flex-col gap-[clamp(8px,1cqw,12px)] overflow-y-auto @[680px]:grid @[680px]:grid-cols-12">
         {/* Left Column: CPU + Memory */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-[clamp(8px,1cqw,12px)] @[680px]:col-span-7">

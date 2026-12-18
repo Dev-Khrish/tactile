@@ -225,11 +225,12 @@ export function ScratchpadWidget() {
           }}
         >
           <textarea
+            aria-label="Scratchpad notes"
             value={draft}
             onChange={(e) => handleTextChange(e.target.value)}
             placeholder="Jot something down… syncs across your desktop & kiosk."
             spellCheck={false}
-            className="flex-1 w-full min-h-0 resize-none bg-transparent text-[13px] leading-relaxed text-white/90 placeholder:text-white/35 focus:outline-none"
+            className="flex-1 w-full min-h-0 resize-none bg-transparent text-[13px] leading-relaxed text-white/90 placeholder:text-white/35"
           />
           <div className="flex items-center justify-between pt-2 mt-1 border-t border-white/[0.06] text-[10px] text-white/45 shrink-0">
             <span className="tabular-nums">

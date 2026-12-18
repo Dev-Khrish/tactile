@@ -99,10 +99,11 @@ export function ClipboardWidget() {
         className="mt-[16px] flex items-center gap-[8px] rounded-[16px] bg-[#1b1c22] p-[8px]"
       >
         <input
+          aria-label="Text to paste into Windows"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Type & paste directly into Windows..."
-          className="min-w-0 flex-1 bg-transparent px-[10px] text-[15px] text-white outline-none placeholder:text-white/35"
+          placeholder="Type & paste directly into Windows…"
+          className="min-w-0 flex-1 bg-transparent px-2.5 text-sm text-white placeholder:text-white/35"
         />
         <button
           type="submit"

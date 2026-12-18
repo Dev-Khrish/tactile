@@ -238,6 +238,7 @@ export function CountdownWidget() {
             </div>
           ) : (
             <input
+              aria-label="Target date and time"
               type="datetime-local"
               value={cd.targetDateStr}
               onChange={(e) => {
@@ -245,7 +246,7 @@ export function CountdownWidget() {
                 const diff = val ? Math.max(0, Math.ceil((new Date(val).getTime() - Date.now()) / 1000)) : 0
                 setCd({ targetDateStr: val, left: diff, running: Boolean(val), endAt: null })
               }}
-              className="h-[44px] rounded-[12px] border border-white/10 bg-black/35 px-[14px] text-[15px] text-white outline-none"
+              className="h-10 rounded-xl border border-white/10 bg-black/35 px-3 text-sm text-white"
             />
           )}
           <button

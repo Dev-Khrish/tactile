@@ -250,18 +250,20 @@ export function CalendarWidget() {
           className="mt-[12px] flex flex-col gap-[8px] rounded-[16px] bg-[#1b1c22] p-[12px]"
         >
           <input
+            aria-label="Event title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={`Add event on ${selectedLabel}...`}
+            placeholder={`Add event on ${selectedLabel}…`}
             autoFocus
-            className="h-[38px] rounded-[10px] bg-black/35 px-[12px] text-[14px] text-white outline-none placeholder:text-white/35"
+            className="h-9 rounded-xl border border-white/10 bg-black/35 px-3 text-sm text-white placeholder:text-white/35"
           />
-          <div className="flex flex-wrap items-center gap-[8px]">
+          <div className="flex flex-wrap items-center gap-2">
             <input
+              aria-label="Event time"
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="h-[34px] rounded-[9px] bg-black/35 px-[10px] text-[13px] text-white outline-none"
+              className="h-8 rounded-lg border border-white/10 bg-black/35 px-2.5 text-xs text-white"
             />
             <div className="flex items-center gap-[6px]">
               {CAL_COLORS.map((c) => (

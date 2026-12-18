@@ -348,10 +348,11 @@ export function GitPulseWidget() {
             )}
             <form onSubmit={commitPath} className="flex items-center gap-2">
               <input
+                aria-label="Local repository path"
                 value={draftPath}
                 onChange={(e) => setDraftPath(e.target.value)}
-                placeholder="Any local repo path (blank = auto-detect)"
-                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[13px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#f97316]/60"
+                placeholder="Any local repo path (blank = auto-detect)…"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[13px] text-white placeholder:text-white/40"
               />
               <button
                 type="submit"
@@ -440,10 +441,11 @@ export function GitPulseWidget() {
         {dirtyCount > 0 && (
           <div className="flex flex-wrap items-center gap-2 shrink-0 mb-3 p-2.5 rounded-2xl bg-[#161923] border border-[#f59e0b]/25">
             <input
+              aria-label="Git commit message"
               value={commitMsg}
               onChange={(e) => setCommitMsg(e.target.value)}
               placeholder="Commit message (e.g. feat: update widget)…"
-              className="flex-1 min-w-[160px] h-9 px-3 rounded-xl bg-black/40 border border-white/[0.08] text-[13px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#f97316]/60"
+              className="flex-1 min-w-[160px] h-9 px-3 rounded-xl bg-black/40 border border-white/[0.08] text-[13px] text-white placeholder:text-white/35"
             />
             <div className="flex items-center gap-1.5 shrink-0">
               <button

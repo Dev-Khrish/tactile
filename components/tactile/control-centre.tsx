@@ -317,7 +317,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           }
         }}
         className={cn(
-          'flex h-[clamp(44px,5.8vh,56px)] w-full min-w-0 cursor-grab select-none items-center gap-2.5 rounded-xl border px-3 text-left text-[13px] font-semibold transition-[border-color,background-color,opacity] duration-150 active:cursor-grabbing active:bg-white/10',
+          'flex h-full min-h-[42px] w-full min-w-0 cursor-grab select-none items-center gap-2.5 rounded-xl border px-3 text-left text-[13px] font-semibold transition-[border-color,background-color,opacity] duration-150 active:cursor-grabbing active:bg-white/10',
           selected ? 'border-[#2aa38d] bg-[#0f2a27] text-white' : 'border-white/[0.07] bg-[#12151e] text-white/85 hover:border-white/15 hover:bg-[#171b26]',
           draggingWidget === id && 'opacity-55',
         )}
@@ -848,7 +848,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             onScroll={updateGalleryScroll}
             className="tc-noscroll mt-2.5 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 @min-[1050px]:overflow-hidden"
           >
-            <div className="grid grid-cols-2 gap-2 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1350px]:grid-cols-5">
+            <div className="grid h-full auto-rows-fr grid-cols-2 gap-2 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1350px]:grid-cols-5">
               {gallery.map(widgetCard)}
             </div>
           </div>
@@ -981,7 +981,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               }}
               onPointerMove={(e) => dragging.current && setVol(e)}
               onPointerUp={() => (dragging.current = false)}
-              className="relative h-full max-h-[290px] w-14 shrink-0 cursor-pointer touch-none overflow-hidden rounded-2xl border border-white/[0.07] bg-[#141720] @max-[1024px]:h-[190px] @max-[1024px]:w-12"
+              className="relative h-full min-h-[160px] w-14 shrink-0 cursor-pointer touch-none overflow-hidden rounded-2xl border border-white/[0.07] bg-[#141720] @max-[1024px]:h-[190px] @max-[1024px]:w-12"
             >
               <div
                 className="absolute inset-x-0 bottom-0 bg-gradient-to-b from-[#e7eaee] to-[#c9ced4]"
@@ -995,8 +995,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         </div>
       </div>
       ) : (
-        <section aria-label="Device settings" className="tc-noscroll mt-3 grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto overscroll-contain @min-[700px]:grid-cols-2 @min-[1050px]:grid-cols-5 @min-[1050px]:overflow-hidden">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+        <section aria-label="Device settings" className="tc-noscroll mt-3 grid min-h-0 flex-1 auto-rows-fr grid-cols-1 gap-2.5 overflow-y-auto overscroll-contain @min-[700px]:grid-cols-2 @min-[1050px]:grid-cols-5 @min-[1050px]:overflow-hidden">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
             <div className="flex items-center gap-2 text-sm font-bold"><MonitorOff className="size-4 text-[#46d4bb]" /> Display</div>
             <p className="mt-1 text-xs text-white/45">Screen &amp; theme preferences</p>
             <button type="button" onClick={d.toggleDisplayMode} className="mt-3 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium">
@@ -1037,14 +1037,18 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
             </div>
           </div>
-          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
-            <div className="flex items-center gap-2 text-sm font-bold"><Power className="size-4 text-[#46d4bb]" /> PC Actions</div>
-            <p className="mt-1 text-xs text-white/45">Windows audio output &amp; power</p>
-            <button type="button" onClick={() => void cycleAudioOutput()} className="mt-3 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium"><span>Switch Audio Output</span> <span className="max-w-[110px] truncate rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/80">{activeAudioName || 'Next'}</span></button>
-            <button type="button" onClick={() => void triggerPower('lock')} className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium"><span>Lock Windows PC</span> <Lock className="size-3.5 text-white/55" /></button>
-            <button type="button" onClick={() => void triggerPower('sleep')} className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium"><span>Sleep PC</span> <Moon className="size-3.5 text-white/55" /></button>
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-bold"><Power className="size-4 text-[#46d4bb]" /> PC Actions</div>
+              <p className="mt-1 text-xs text-white/45">Windows audio output &amp; power</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button type="button" onClick={() => void cycleAudioOutput()} className="flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2.5 text-left text-xs font-medium hover:bg-white/[0.08]"><span>Switch Audio Output</span> <span className="max-w-[110px] truncate rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/80">{activeAudioName || 'Next'}</span></button>
+              <button type="button" onClick={() => void triggerPower('lock')} className="flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2.5 text-left text-xs font-medium hover:bg-white/[0.08]"><span>Lock Windows PC</span> <Lock className="size-3.5 text-white/55" /></button>
+              <button type="button" onClick={() => void triggerPower('sleep')} className="flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2.5 text-left text-xs font-medium hover:bg-white/[0.08]"><span>Sleep PC</span> <Moon className="size-3.5 text-white/55" /></button>
+            </div>
           </div>
-          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
             <div className="flex items-center gap-2 text-sm font-bold"><Volume2 className="size-4 text-[#46d4bb]" /> Sound &amp; Region</div>
             <p className="mt-1 text-xs text-white/45">Volume, weather, timezone &amp; currency</p>
             <label htmlFor="settings-volume" className="mt-2.5 flex items-center justify-between text-xs font-medium">Master volume <span className="tc-mono text-white/55">{d.masterVolume}%</span></label>
@@ -1117,7 +1121,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
             </div>
           </div>
-          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
             <div className="flex items-center gap-2 text-sm font-bold"><Radio className="size-4 text-[#9146ff]" /> Twitch &amp; OBS</div>
             <p className="mt-1 text-xs text-white/45">Twitch chat &amp; OBS WebSocket (v5)</p>
             <div className="mt-2.5">
@@ -1349,7 +1353,7 @@ function TabletKioskCard() {
   const holdSecsLeft = Math.max(1, Math.ceil((3000 - holdMs) / 1000))
 
   return (
-    <div className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+    <div className="flex h-full flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold">
           <Tablet className="size-4 text-[#46d4bb]" /> Tablet &amp; Kiosk
