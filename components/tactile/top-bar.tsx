@@ -93,8 +93,27 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const [openHistory, setOpenHistory] = useState(false)
   const [unread, setUnread] = useState(0)
   const nextId = useRef(1)
+  const notifWrapRef = useRef<HTMLDivElement>(null)
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!openHistory) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(e.target as Node)) {
+        setOpenHistory(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenHistory(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [openHistory])
 
   const dismissNote = () => {
     if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
@@ -259,7 +278,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         </div>
 
         {/* Center: Clock & Notification Bell Pill */}
-        <div className="relative flex items-center justify-center">
+        <div ref={notifWrapRef} className="relative flex items-center justify-center">
           <button
             type="button"
             aria-expanded={openHistory}
