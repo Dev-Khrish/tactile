@@ -3,21 +3,20 @@
 import { useEffect, useState } from 'react'
 import {
   Activity,
-  ArrowDownRight,
-  ArrowRight,
   CalendarDays,
   Clock3,
   CloudSun,
   Command,
   Cpu,
   HardDrive,
-  Headphones,
   LayoutGrid,
   ListChecks,
   Music2,
   Settings2,
   Video,
   Volume2,
+  Wallpaper,
+  Wifi,
 } from 'lucide-react'
 import { getApiCandidates } from '@/lib/api'
 import { Widget, useTick } from '../ui'
@@ -44,8 +43,7 @@ export function HomeWidget() {
     hour12: timeFormat === '12h',
     ...tzOpt,
   }) ?? '--:--'
-  const date = now?.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', ...tzOpt }) ?? 'Your desktop, in sync'
-  const shortDate = now?.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...tzOpt }) ?? 'Today'
+  const date = now?.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', ...tzOpt }) ?? 'Today'
 
   useEffect(() => setNow(new Date()), [tick])
 
@@ -116,151 +114,146 @@ export function HomeWidget() {
     set({ homeScreen: false, slots: nextSlots, activeSlot: 0, displayMode: false })
   }
 
-  return (
-    <Widget className="tc-home relative flex flex-col !rounded-[0px] !border-0 !bg-background p-[clamp(18px,2.8cqw,44px)]">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <video
-          src={wallpaper === 'aurora' ? '/assets/aurora-loop.mp4' : '/assets/earth-loop.mp4'}
-          poster={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'}
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="metadata"
-          className="size-full object-cover opacity-[0.18]"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(110deg,rgba(8,12,15,.97)_6%,rgba(8,12,15,.88)_54%,rgba(8,12,15,.79)_100%)]" />
-        <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:64px_64px] [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" />
-      </div>
+  const telemetry = [
+    { label: 'PROCESSOR', value: sys ? `${sys.cpuPct}%` : '—', icon: Cpu, level: sys?.cpuPct },
+    { label: 'MEMORY', value: sys ? `${sys.ramUsedGb} / ${sys.ramTotalGb} GB` : '—', icon: Activity, level: sys?.ramPct },
+    { label: 'STORAGE', value: sys ? `${sys.diskPct}%` : '—', icon: HardDrive, level: sys?.diskPct },
+  ]
 
-      <header className="relative z-10 flex min-h-[62px] shrink-0 items-center justify-between gap-4 border-b border-white/10 pb-4">
+  return (
+    <Widget className="tc-home relative flex flex-col !rounded-none !border-0 !bg-background px-[clamp(16px,2.2cqw,34px)] py-[clamp(14px,1.8cqw,26px)]">
+      <header className="relative z-10 flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-border pb-3">
         <button type="button" onClick={() => set({ homeScreen: true })} className="group flex items-center gap-3 text-left" aria-label="TACTILE home">
-          <span className="grid size-10 place-items-center rounded-[13px] border border-brand/35 bg-brand/10 text-brand transition-colors group-hover:bg-brand/15">
-            <Command className="size-[18px]" />
+          <span className="grid size-9 place-items-center rounded-lg border border-brand/40 bg-brand text-brand-foreground">
+            <Command className="size-[17px]" />
           </span>
-          <span>
-            <span className="block text-[13px] font-extrabold tracking-[0.2em] text-foreground">TACTILE</span>
-            <span className="mt-1 block text-[9px] font-semibold tracking-[0.17em] text-muted-foreground">DESKTOP COMPANION</span>
+          <span className="leading-none">
+            <span className="block text-[13px] font-black tracking-[0.15em] text-foreground">TACTILE</span>
+            <span className="mt-1.5 block text-[9px] font-semibold tracking-[0.14em] text-muted-foreground">CONTROL SURFACE</span>
           </span>
         </button>
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-1 rounded-full border border-white/10 bg-black/20 p-1 md:flex">
-          <button type="button" aria-current="page" className="rounded-full bg-brand px-5 py-[9px] text-[12px] font-bold text-brand-foreground">Overview</button>
-          <button type="button" onClick={() => set({ homeScreen: false, controlCentre: false, displayMode: false })} className="rounded-full px-5 py-[9px] text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground">Widgets</button>
-          <button type="button" onClick={() => set({ wallpaper: wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="rounded-full px-5 py-[9px] text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground">Wallpaper</button>
-          <button type="button" onClick={() => { set({ controlCentreSection: 'settings' }); openControlCentre() }} className="rounded-full px-5 py-[9px] text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground">Settings</button>
+        <nav aria-label="Main navigation" className="hidden items-center gap-1 rounded-lg border border-border bg-card p-1 md:flex">
+          <span aria-current="page" className="rounded-md bg-brand px-4 py-2 text-[11px] font-bold text-brand-foreground">Dashboard</span>
+          <button type="button" onClick={() => set({ homeScreen: false, controlCentre: false, displayMode: false })} className="rounded-md px-4 py-2 text-[11px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">Widgets</button>
+          <button type="button" onClick={() => set({ wallpaper: wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="rounded-md px-4 py-2 text-[11px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">Appearance</button>
         </nav>
 
         <div className="flex shrink-0 items-center gap-3">
           <div className="hidden text-right sm:block">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">{shortDate}</div>
-            <div className="tc-mono mt-1 text-[13px] font-medium text-foreground">{time}</div>
+            <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{date}</div>
+            <div className="tc-mono mt-1 text-[13px] font-semibold text-foreground">{time}</div>
           </div>
-          <span className={`flex items-center gap-2 rounded-full border px-3 py-[9px] text-[10px] font-bold tracking-[0.08em] ${sys ? 'border-brand/35 bg-brand/10 text-brand' : 'border-white/10 bg-white/[0.04] text-muted-foreground'}`}>
-            <span className={`size-[7px] rounded-full ${sys ? 'bg-brand' : 'bg-muted-foreground/60'}`} />
-            {sys ? 'PC CONNECTED' : 'PC OFFLINE'}
+          <span className={`flex items-center gap-2 rounded-md border px-3 py-2 text-[9px] font-bold tracking-[0.08em] ${sys ? 'border-brand/40 bg-brand/10 text-brand' : 'border-border bg-card text-muted-foreground'}`}>
+            {sys ? <Wifi className="size-3.5" /> : <span className="size-1.5 rounded-full bg-muted-foreground" />}
+            {sys ? 'DESKTOP ONLINE' : 'DESKTOP OFFLINE'}
           </span>
         </div>
       </header>
 
-      <main className="relative z-10 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto py-[clamp(22px,3cqw,44px)] @min-[1050px]:grid @min-[1050px]:grid-cols-[0.88fr_1.12fr] @min-[1050px]:items-center @min-[1050px]:gap-[clamp(28px,5cqw,88px)] @min-[1050px]:overflow-hidden">
-        <section className="flex min-w-0 flex-col justify-center">
-          <div className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em] text-brand">
-            <span className="h-px w-8 bg-brand" /> PERSONAL CONTROL SURFACE
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4 lg:overflow-hidden">
+        <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.18em] text-brand">
+              <span className="size-1.5 rounded-full bg-brand" /> WORKSPACE / OVERVIEW
+            </div>
+            <h1 className="mt-1 text-[clamp(20px,2.1cqw,30px)] font-semibold leading-tight tracking-[-0.045em] text-foreground">
+              {sys?.hostname || 'Command deck'}
+            </h1>
           </div>
-          <p className="mt-7 text-[15px] font-medium text-muted-foreground">{date}{sys?.hostname ? ` · ${sys.hostname}` : ''}</p>
-          <h1 className="mt-1 whitespace-nowrap font-sans text-[clamp(66px,8.8cqw,142px)] font-semibold leading-[0.92] tracking-[-0.095em] text-foreground">{time}</h1>
-          <div className="mt-6 flex items-center gap-3 text-[13px] text-muted-foreground">
-            <CloudSun className="size-[17px] shrink-0 text-brand" />
-            <span>{weather ? `${weather.condition}  ·  ${weather.temp}°  ·  ${weather.place}` : 'Weather appears when your PC is connected'}</span>
-          </div>
-          <p className="mt-8 max-w-[42ch] text-[clamp(18px,1.7cqw,26px)] font-medium leading-[1.45] tracking-[-0.035em] text-foreground/85">
-            Your whole setup, <span className="text-muted-foreground">within reach.</span>
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button type="button" onClick={openControlCentre} className="group inline-flex h-12 items-center gap-3 rounded-full bg-brand px-5 text-[12px] font-bold text-brand-foreground transition-transform hover:-translate-y-0.5 hover:shadow-[0_8px_28px_color-mix(in_srgb,var(--brand)_24%,transparent)]">
-              Open control centre <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => set({ wallpaper: wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-[10px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">
+              <Wallpaper className="size-3.5" /> {wallpaper === 'aurora' ? 'Aurora' : 'Earth'}
             </button>
-            <button type="button" onClick={() => set({ homeScreen: false, controlCentre: false, displayMode: false })} className="inline-flex h-12 items-center gap-2 rounded-full border border-white/15 bg-white/[0.035] px-5 text-[12px] font-semibold text-foreground/80 transition-colors hover:border-white/25 hover:bg-white/[0.08]">
-              Explore widgets <ArrowDownRight className="size-4 text-muted-foreground" />
+            <button type="button" onClick={openControlCentre} className="inline-flex h-9 items-center gap-2 rounded-md bg-brand px-3.5 text-[10px] font-bold text-brand-foreground hover:brightness-110">
+              <Settings2 className="size-3.5" /> Edit layout
             </button>
           </div>
+        </div>
+
+        <section aria-label="System monitoring" className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
+          {telemetry.map(({ label, value, icon: Icon, level }) => (
+            <article key={label} className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-background text-brand"><Icon className="size-4" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[9px] font-bold tracking-[0.13em] text-muted-foreground">{label}</span>
+                  <span className="tc-mono truncate text-[12px] font-semibold text-foreground">{value}</span>
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+                  {typeof level === 'number' && <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${Math.min(100, Math.max(0, level))}%` }} />}
+                </div>
+              </div>
+            </article>
+          ))}
         </section>
 
-        <section aria-label="Desktop status and quick launch" className="flex min-w-0 flex-col gap-4">
-          <article className="relative overflow-hidden rounded-[22px] border border-white/[0.12] bg-[#11171a]/85 p-5 backdrop-blur-xl @min-[1050px]:p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground"><Activity className="size-3.5 text-brand" /> SYSTEM / 01</div>
-                <h2 className="mt-3 text-[clamp(17px,1.45cqw,22px)] font-semibold tracking-[-0.035em] text-foreground">{sys ? 'All systems in sync' : 'Waiting for your PC'}</h2>
-                <p className="mt-1 max-w-[48ch] text-[12px] leading-relaxed text-muted-foreground">
-                  {sys ? `Live readings from ${sys.hostname || 'your desktop'}.` : 'Connect the TACTILE desktop client to unlock live audio, system and creator controls.'}
-                </p>
-              </div>
-              <span className={`grid size-10 shrink-0 place-items-center rounded-[13px] border ${sys ? 'border-brand/30 bg-brand/10 text-brand' : 'border-white/10 bg-white/[0.04] text-muted-foreground'}`}>
-                <Cpu className="size-[18px]" />
-              </span>
-            </div>
-            {sys ? (
-              <div className="mt-5 grid grid-cols-3 divide-x divide-white/10 rounded-[14px] border border-white/[0.08] bg-black/15 py-3">
-                {[
-                  { label: 'PROCESSOR', value: `${sys.cpuPct}%`, icon: Cpu },
-                  { label: 'MEMORY', value: `${sys.ramUsedGb} / ${sys.ramTotalGb} GB`, icon: Activity },
-                  { label: 'STORAGE', value: `${sys.diskPct}%`, icon: HardDrive },
-                ].map(({ label, value, icon: Icon }) => (
-                  <div key={label} className="min-w-0 px-3 @min-[1050px]:px-4">
-                    <div className="flex items-center gap-1.5 text-[8px] font-bold tracking-[0.12em] text-muted-foreground"><Icon className="size-3 text-brand" />{label}</div>
-                    <div className="tc-mono mt-2 truncate text-[13px] font-medium text-foreground">{value}</div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <button type="button" onClick={openControlCentre} className="mt-5 flex w-full items-center justify-between gap-4 border-t border-white/[0.08] pt-4 text-left group">
-                <span className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/70" /> Desktop client not detected</span>
-                <span className="flex items-center gap-1 text-[11px] font-bold text-brand transition-transform group-hover:translate-x-1">Connection settings <Settings2 className="size-3.5" /></span>
-              </button>
-            )}
-          </article>
-
-          <article className="rounded-[22px] border border-white/[0.12] bg-[#11171a]/85 p-5 backdrop-blur-xl @min-[1050px]:p-6">
-            <div className="mb-4 flex items-end justify-between gap-4">
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(270px,0.8fr)]">
+          <section aria-label="Quick launch" className="flex min-h-0 flex-col rounded-lg border border-border bg-card p-4">
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">YOUR WORKSPACE</div>
-                <h2 className="mt-2 text-[clamp(17px,1.45cqw,22px)] font-semibold tracking-[-0.035em] text-foreground">Jump back in</h2>
+                <div className="text-[9px] font-bold tracking-[0.15em] text-muted-foreground">PINNED CONTROLS</div>
+                <h2 className="mt-1 text-[14px] font-semibold text-foreground">Quick launch</h2>
               </div>
-              <button type="button" onClick={() => set({ homeScreen: false, controlCentre: true, controlCentreSection: 'widgets' })} className="group flex shrink-0 items-center gap-1 text-[11px] font-bold text-brand hover:text-foreground">
-                Manage <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-              </button>
+              <button type="button" onClick={openControlCentre} aria-label="Manage pinned controls" className="grid size-8 place-items-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground"><Settings2 className="size-4" /></button>
             </div>
-            <div className="grid grid-cols-2 gap-2 @min-[1400px]:grid-cols-3">
-              {shortcuts.map(({ name, detail, icon: Icon, widget }, index) => {
+            <div className="grid grid-cols-2 auto-rows-[76px] gap-2 sm:grid-cols-3 xl:grid-cols-4">
+              {shortcuts.map(({ name, detail, icon: Icon, widget }) => {
                 const active = slots.includes(widget)
                 return (
-                  <button
-                    key={widget}
-                    type="button"
-                    onClick={() => openWidget(widget)}
-                    className="group flex min-w-0 items-center gap-3 rounded-[14px] border border-white/[0.08] bg-black/15 px-3 py-3 text-left transition-colors hover:border-brand/40 hover:bg-brand/[0.06]"
-                  >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-[11px] border border-white/[0.08] bg-white/[0.045] text-foreground/75 transition-colors group-hover:border-brand/25 group-hover:text-brand">
-                      <Icon className="size-[16px]" />
-                    </span>
+                  <button key={widget} type="button" onClick={() => openWidget(widget)} className="group flex min-h-[76px] min-w-0 items-center gap-3 rounded-md border border-border bg-background/70 px-3 py-2.5 text-left hover:border-brand/50 hover:bg-brand/5">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-card text-muted-foreground group-hover:border-brand/40 group-hover:text-brand"><Icon className="size-4" /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-semibold text-foreground/90">{name}</span>
-                      <span className="mt-1 block truncate text-[9px] text-muted-foreground">{active ? 'In your workspace' : detail}</span>
+                      <span className="block truncate text-[11px] font-semibold text-foreground">{name}</span>
+                      <span className="mt-1 block truncate text-[9px] text-muted-foreground">{active ? 'On your dashboard' : detail}</span>
                     </span>
-                    {index === 2 ? <Headphones className="size-3.5 shrink-0 text-muted-foreground/50" /> : <ArrowRight className="size-3.5 shrink-0 -translate-x-1 text-muted-foreground/0 transition-all group-hover:translate-x-0 group-hover:text-brand" />}
                   </button>
                 )
               })}
+              <button type="button" onClick={openControlCentre} className="flex min-h-[76px] items-center justify-center gap-2 rounded-md border border-dashed border-border px-3 text-[10px] font-semibold text-muted-foreground hover:border-brand/50 hover:text-brand">
+                <LayoutGrid className="size-4" /> Add control
+              </button>
             </div>
-          </article>
-        </section>
+          </section>
+
+          <aside className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-[auto_auto]">
+            <section aria-label="Desktop connection" className="flex min-h-[120px] flex-col justify-between rounded-lg border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[9px] font-bold tracking-[0.15em] text-muted-foreground">SYSTEM LINK / 01</div>
+                  <h2 className="mt-2 text-[14px] font-semibold text-foreground">{sys ? 'System connected' : 'Waiting for desktop'}</h2>
+                  <p className="mt-1 max-w-[38ch] text-[10px] leading-relaxed text-muted-foreground">
+                    {sys ? `Live telemetry${sys.hostname ? ` from ${sys.hostname}` : ''}.` : 'Connect the TACTILE desktop client to enable live system and creator controls.'}
+                  </p>
+                </div>
+                <span className={`grid size-9 shrink-0 place-items-center rounded-md border ${sys ? 'border-brand/40 bg-brand/10 text-brand' : 'border-border bg-background text-muted-foreground'}`}><Cpu className="size-4" /></span>
+              </div>
+              <button type="button" onClick={() => { set({ controlCentreSection: 'settings' }); openControlCentre() }} className="mt-4 flex items-center justify-between border-t border-border pt-3 text-left">
+                <span className="flex items-center gap-2 text-[9px] font-semibold text-muted-foreground"><span className={`size-1.5 rounded-full ${sys ? 'bg-brand' : 'bg-muted-foreground'}`} />{sys ? 'Link active' : 'Client not detected'}</span>
+                <span className="flex items-center gap-1 text-[9px] font-bold text-brand">Connection settings <Settings2 className="size-3" /></span>
+              </button>
+            </section>
+
+            <section aria-label="Local time and weather" className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3">
+              <div className="flex items-center gap-3">
+                <span className="grid size-9 place-items-center rounded-md border border-border bg-background text-brand"><Clock3 className="size-4" /></span>
+                <div>
+                  <div className="text-[9px] font-bold tracking-[0.13em] text-muted-foreground">LOCAL TIME</div>
+                  <div className="tc-mono mt-1 text-[17px] font-semibold tracking-tight text-foreground">{time}</div>
+                </div>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 text-right">
+                <CloudSun className="size-4 shrink-0 text-brand" />
+                <span className="max-w-[14ch] truncate text-[9px] text-muted-foreground">{weather ? `${weather.condition} · ${weather.temp}° · ${weather.place}` : 'Weather unavailable'}</span>
+              </div>
+            </section>
+          </aside>
+        </div>
       </main>
 
-      <footer className="relative z-10 hidden shrink-0 items-center justify-between border-t border-white/10 pt-3 text-[9px] font-medium tracking-[0.06em] text-muted-foreground/75 sm:flex">
-        <span className="flex items-center gap-2"><span className="size-1 rounded-full bg-brand" /> TACTILE · DESKTOP COMPANION</span>
-        <span className="tc-mono">{now?.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) ?? ''} <span className="mx-2 text-white/20">/</span> {wallpaper === 'aurora' ? 'AURORA' : 'EARTH'} WALLPAPER</span>
+      <footer className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-t border-border pt-2 text-[8px] font-semibold tracking-[0.1em] text-muted-foreground">
+        <span className="flex items-center gap-2"><span className="size-1 rounded-full bg-brand" /> TACTILE / DESKTOP COMPANION</span>
+        <span className="tc-mono flex items-center gap-3"><span>{layout.toUpperCase()} LAYOUT</span><span>{wallpaper.toUpperCase()} WALLPAPER</span></span>
       </footer>
     </Widget>
   )
