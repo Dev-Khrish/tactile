@@ -98,8 +98,8 @@ export function HomeWidget() {
   ]
 
   return (
-    <Widget className="relative flex flex-col justify-between !border-0 !bg-[#11131a] p-[clamp(18px,2.2cqw,48px)] @max-[1200px]:p-[14px]">
-      <div className="absolute inset-0">
+    <Widget className="relative flex flex-col justify-between !border-white/[0.08] !bg-[#0b0d13] p-[clamp(16px,2.2cqw,40px)]">
+      <div className="absolute inset-0" aria-hidden="true">
         <video
           src={wallpaper === 'aurora' ? '/assets/aurora-loop.mp4' : '/assets/earth-loop.mp4'}
           poster={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'}
@@ -108,75 +108,148 @@ export function HomeWidget() {
           muted
           playsInline
           preload="auto"
-          className="size-full object-cover"
+          className="size-full object-cover motion-reduce:hidden"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#090b12]/85 via-[#090b12]/20 to-[#090b12]/70" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#08090d]/75 via-transparent to-black/20" />
+        <img
+          src={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'}
+          alt=""
+          className="hidden size-full object-cover motion-reduce:block"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#07090f]/90 via-[#07090f]/45 to-[#07090f]/80" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#07090f]/85 via-transparent to-black/30" />
       </div>
-      <div className="relative z-10 flex items-center justify-between @max-[1200px]:min-h-[28px]">
-        <div className="flex items-center gap-[10px] text-[clamp(12px,0.8cqw,18px)] font-semibold tracking-[0.12em] text-white/80 @max-[1200px]:gap-[7px] @max-[1200px]:text-[11px]">
-          <span className="size-[9px] rounded-full bg-[#46d4bb] shadow-[0_0_16px_#46d4bb]" /> TACTILE <span className="font-normal tracking-normal text-white/45">· Ambient mode</span>
+
+      {/* Top console header */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 text-xs font-semibold tracking-[0.14em] text-white/85">
+          <span aria-hidden="true" className="size-2 rounded-full bg-[#46d4bb] shadow-[0_0_12px_#46d4bb]" />
+          <span translate="no">TACTILE</span>
+          <span className="font-normal tracking-normal text-white/45">· Studio Console</span>
         </div>
-        <div className="flex gap-[6px] rounded-full border border-white/10 bg-[#0d0f16]/85 p-[4px] @max-[1200px]:hidden">
-          <button type="button" onClick={() => set({ homeScreen: true })} className="rounded-full bg-[#46d4bb] px-[16px] py-[7px] text-[12px] font-bold text-[#071c18]">Home</button>
-          <button type="button" onClick={() => set({ homeScreen: false, controlCentre: false })} className="rounded-full px-[16px] py-[7px] text-[12px] font-semibold text-white/80 transition-colors hover:bg-white/10">Widgets</button>
-          <button type="button" onClick={() => set({ wallpaper: wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="rounded-full px-[16px] py-[7px] text-[12px] font-semibold text-white/80 transition-colors hover:bg-white/10">Wallpaper</button>
-          <button type="button" onClick={() => { set({ controlCentreSection: 'settings' }); openControlCentre() }} className="rounded-full px-[16px] py-[7px] text-[12px] font-semibold text-white/80 transition-colors hover:bg-white/10">Settings</button>
+
+        <nav aria-label="Home mode navigation" className="flex items-center gap-1 rounded-full border border-white/10 bg-[#0d1018]/90 p-1 backdrop-blur-md">
+          <button
+            type="button"
+            aria-pressed="true"
+            onClick={() => set({ homeScreen: true })}
+            className="rounded-full bg-[#46d4bb] px-4 py-1.5 text-xs font-bold text-[#071c18] transition-colors"
+          >
+            Home
+          </button>
+          <button
+            type="button"
+            onClick={() => set({ homeScreen: false, controlCentre: false })}
+            className="rounded-full px-4 py-1.5 text-xs font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            Widgets
+          </button>
+          <button
+            type="button"
+            onClick={() => set({ wallpaper: wallpaper === 'aurora' ? 'earth' : 'aurora' })}
+            className="hidden rounded-full px-4 py-1.5 text-xs font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white sm:inline-flex"
+          >
+            Wallpaper
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              set({ controlCentreSection: 'settings' })
+              openControlCentre()
+            }}
+            className="rounded-full px-4 py-1.5 text-xs font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            Settings
+          </button>
+        </nav>
+
+        <div aria-live="polite" className="hidden items-center gap-2 rounded-full border border-white/10 bg-[#0d1018]/85 px-3 py-1.5 text-xs text-white/75 lg:flex">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-[#46d4bb]" />
+          All systems ready
         </div>
-        <div className="flex items-center gap-[8px] rounded-full border border-white/10 bg-[#0d0f16]/85 px-[13px] py-[7px] text-[12px] text-white/70 @max-[1200px]:hidden"><span className="size-[7px] rounded-full bg-[#46d4bb]" /> All systems ready</div>
       </div>
-      <div className="tc-noscroll relative z-10 flex min-h-0 flex-1 items-center justify-between gap-8 px-[3%] @max-[1200px]:flex-col @max-[1200px]:items-stretch @max-[1200px]:justify-start @max-[1200px]:gap-[12px] @max-[1200px]:overflow-y-auto @max-[1200px]:px-0 @max-[1200px]:py-[10px]">
-        <div className="max-w-[58%] @max-[1200px]:max-w-full @max-[1200px]:shrink-0">
-          <div className="text-[clamp(14px,1.1cqw,25px)] font-medium tracking-[0.04em] text-white/80">{date}</div>
-          <div className="tc-mono mt-[4px] text-[clamp(48px,13vw,220px)] font-medium leading-[0.88] tracking-[-0.09em] text-white drop-shadow-[0_8px_35px_rgba(0,0,0,0.4)]">{time}</div>
-          <div className="mt-[22px] flex items-center gap-[14px] text-[clamp(12px,0.9cqw,20px)] text-white/60">
-            <CloudSun className="size-[22px] text-[#f2ca77]" />
-            {weather ? `${weather.condition} · ${weather.temp}° · ${weather.place}` : 'Clear skies · 18° · Your space is ready'}
+
+      {/* Main studio hero + quick launch */}
+      <div className="tc-noscroll relative z-10 my-auto flex min-h-0 flex-col justify-between gap-6 overflow-y-auto py-4 @min-[1050px]:flex-row @min-[1050px]:items-center @min-[1050px]:gap-10 @min-[1050px]:overflow-hidden">
+        <div className="min-w-0 flex-1">
+          <p className="text-balance text-sm font-medium tracking-[0.03em] text-white/75 sm:text-base">{date}</p>
+          <h1 className="tc-mono mt-1 text-[clamp(44px,8.5cqw,124px)] font-medium leading-[0.92] tracking-[-0.06em] text-white drop-shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+            {time}
+          </h1>
+          <div className="mt-4 flex items-center gap-2.5 text-sm text-white/70">
+            <CloudSun aria-hidden="true" className="size-[18px] shrink-0 text-[#f2ca77]" />
+            <span className="truncate">
+              {weather ? `${weather.condition} · ${weather.temp}° · ${weather.place}` : 'Clear skies · Your space is ready'}
+            </span>
           </div>
           {sys && (
-            <div className="mt-[16px] flex flex-wrap items-center gap-[10px]">
-              <span className="flex items-center gap-[6px] rounded-full border border-white/10 bg-black/30 px-[12px] py-[6px] text-[12px] font-semibold text-white/85 backdrop-blur-md">
-                <Cpu className="size-[14px] text-[#46d4bb]" />
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="tc-mono flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0d1018]/75 px-3 py-1.5 text-xs font-semibold text-white/85 backdrop-blur-md">
+                <Cpu aria-hidden="true" className="size-3.5 text-[#46d4bb]" />
                 CPU {sys.cpuPct}%
               </span>
-              <span className="flex items-center gap-[6px] rounded-full border border-white/10 bg-black/30 px-[12px] py-[6px] text-[12px] font-semibold text-white/85 backdrop-blur-md">
-                <MemoryStick className="size-[14px] text-[#4d8bff]" />
-                RAM {sys.ramUsedGb}/{sys.ramTotalGb} GB
+              <span className="tc-mono flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0d1018]/75 px-3 py-1.5 text-xs font-semibold text-white/85 backdrop-blur-md">
+                <MemoryStick aria-hidden="true" className="size-3.5 text-[#4d8bff]" />
+                RAM {sys.ramUsedGb}/{sys.ramTotalGb}&nbsp;GB
               </span>
-              <span className="flex items-center gap-[6px] rounded-full border border-white/10 bg-black/30 px-[12px] py-[6px] text-[12px] font-semibold text-white/85 backdrop-blur-md">
-                <HardDrive className="size-[14px] text-[#f2b53a]" />
+              <span className="tc-mono flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0d1018]/75 px-3 py-1.5 text-xs font-semibold text-white/85 backdrop-blur-md">
+                <HardDrive aria-hidden="true" className="size-3.5 text-[#f2b53a]" />
                 C: {sys.diskPct}% · {sys.uptimeHours}h up
               </span>
             </div>
           )}
-          <button type="button" onClick={openControlCentre} className="mt-[30px] rounded-full border border-white/20 bg-white/10 px-[22px] py-[12px] text-[14px] font-semibold text-white backdrop-blur-lg transition hover:bg-white/20 @max-[1200px]:mt-[12px] @max-[1200px]:px-[16px] @max-[1200px]:py-[9px]">Open control centre <ArrowUpRight className="ml-2 inline size-4" /></button>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => set({ homeScreen: false, controlCentre: false })}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#46d4bb] px-5 py-2.5 text-sm font-bold text-[#071c18] transition-[background-color,transform] duration-150 hover:bg-[#5ce0c8] active:scale-[0.98]"
+            >
+              Open Workspace
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={openControlCentre}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-[background-color,border-color] duration-150 hover:border-white/25 hover:bg-white/[0.13]"
+            >
+              Control Centre
+            </button>
+          </div>
         </div>
-        <div className="grid w-[min(38%,620px)] grid-cols-4 grid-rows-3 gap-[clamp(8px,0.9cqw,18px)] @max-[1200px]:w-full @max-[1200px]:grid-cols-3 @max-[1200px]:grid-rows-3 @max-[1200px]:gap-[8px]">
+
+        <div className="grid w-full shrink-0 grid-cols-3 gap-2.5 sm:grid-cols-4 @min-[1050px]:w-[min(42%,480px)] @min-[1050px]:grid-cols-4 @min-[1050px]:gap-3">
           {shortcuts.map(({ name, icon: Icon, color, widget }) => (
-            <div key={name} className="group/tile relative aspect-square">
-              <button
-                type="button"
-                onClick={() => {
-                  const existing = slots.indexOf(widget)
-                  if (layout !== 'full' && existing !== -1) {
-                    set({ homeScreen: false, activeSlot: existing })
-                  } else {
-                    const nextSlots = [...slots]
-                    if (existing > 0) nextSlots[existing] = nextSlots[0] ?? null
-                    nextSlots[0] = widget
-                    set({ homeScreen: false, slots: nextSlots, activeSlot: 0 })
-                  }
-                }}
-                className="flex size-full flex-col items-center justify-center gap-[10px] rounded-[20px] border border-white/10 bg-[#0d0f16]/80 text-white/80 transition-colors duration-200 hover:border-white/25 hover:bg-[#141722]"
-              >
-                <Icon className="size-[clamp(22px,2.3cqw,48px)]" style={{ color }} />
-                <span className="text-[clamp(10px,0.7cqw,16px)] font-semibold">{name}</span>
-              </button>
-            </div>
+            <button
+              key={name}
+              type="button"
+              aria-label={`Open ${name} widget`}
+              onClick={() => {
+                const existing = slots.indexOf(widget)
+                if (layout !== 'full' && existing !== -1) {
+                  set({ homeScreen: false, activeSlot: existing })
+                } else {
+                  const nextSlots = [...slots]
+                  if (existing > 0) nextSlots[existing] = nextSlots[0] ?? null
+                  nextSlots[0] = widget
+                  set({ homeScreen: false, slots: nextSlots, activeSlot: 0 })
+                }
+              }}
+              className="group flex aspect-square min-h-[76px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#0d1018]/85 p-2 text-white/80 backdrop-blur-md transition-[background-color,border-color,transform] duration-150 hover:border-white/25 hover:bg-[#151a26] hover:text-white active:scale-[0.97]"
+            >
+              <Icon aria-hidden="true" className="size-6 transition-transform duration-150 group-hover:scale-110 sm:size-7" style={{ color }} />
+              <span className="max-w-full truncate text-xs font-semibold">{name}</span>
+            </button>
           ))}
         </div>
       </div>
-      <div className="relative z-10 flex items-center justify-between text-[12px] text-white/45 @max-[1200px]:hidden"><span>Swipe down anywhere to open your control centre</span><span>Ambient display <span className="mx-2 text-white/20">/</span> {now?.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>
+
+      {/* Footer hint */}
+      <div className="relative z-10 hidden items-center justify-between text-xs text-white/45 sm:flex">
+        <span>Swipe down from top to open Control Centre</span>
+        <span className="tc-mono">
+          Ambient Display <span className="mx-1.5 text-white/20">/</span>{' '}
+          {now ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(now) : ''}
+        </span>
+      </div>
     </Widget>
   )
 }

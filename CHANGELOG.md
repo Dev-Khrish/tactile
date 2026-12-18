@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.14.0] — 2026-12-19
+### Redesigned & Fixed
+- **Proportional Single-Page UI Redesign (`app/globals.css`, `components/tactile/*`)**: Backed up the previous frontend to `_backup_ui/`, applied `web-design-guidelines` accessibility/focus/motion rules (`color-scheme: dark`, `tabular-nums`, `focus-visible`, `prefers-reduced-motion`, `overscroll-contain`), rebuilt the Home Studio Console, Top Bar (always-visible Home button + epoch-0 clock fix), single-page Control Centre (`Widgets` & 5-column `Settings` tabs), and unified `@container` widget scaling with proportional viewport scaling across Desktop, Tablet, and Ultra-wide screens.
+- **Replay Recorder Exact BT.709 Color (`standalone-recorder/native-capture/Program.cs`)**: Replaced `ID3D11VideoProcessor` with D3D11 HLSL `PS_Y` / `PS_UV` pixel shaders (`d3dcompiler_47.dll`) using exact Rec.709 Studio (16–235) coefficients and inline cursor compositing, eliminating over-brightened/washed-out recordings.
+- **Android Kiosk (`android-kiosk/`)**: Synced updated static export assets to `android-kiosk/app/src/main/assets/www/` and deployed updated APK to connected USB tablet.
+
 ## [1.13.7] — 2026-12-08
 ### Fixed (Antigravity Child Branches)
 - **Unified Child-Node Rule (`server/lib/agents.mjs`, `agents.tsx`)**: Updated `buildRuleBlock` and `buildConnectPrompt` so `antigravity` receives the same shell-ready POST template and mandatory `action: "log"` child-branch requirement on every read/edit/command/test as `claude` and `codex`.

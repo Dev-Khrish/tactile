@@ -5,10 +5,12 @@ import {
   GripVertical,
   Headphones,
   House,
+  KeyRound,
   LayoutGrid,
   Lock,
   Maximize2,
   Minimize2,
+  RefreshCw,
   Settings2,
   MonitorOff,
   Moon,
@@ -19,19 +21,39 @@ import {
   Power,
   Radio,
   RotateCcw,
+  ShieldCheck,
   SkipBack,
   SkipForward,
+  Tablet,
   Timer,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react'
-import { DEFAULT_PAGES, LAYOUTS, PAGE_TEMPLATES, slotLabel, useDevice, useMusic, type LayoutId, type WidgetId } from './store'
+import { DEFAULT_PAGES, LAYOUTS, PAGE_TEMPLATES, slotLabel, useDevice, useMusic, type LayoutId, type ThemePackId, type WidgetId } from './store'
 import { ALL_ORDER, CURRENT_ORDER, WIDGETS, type Category } from './registry'
 import { Logo } from './ui'
+import { pushDeckNotification } from './top-bar'
 import { TwitchAuthPanel } from './widgets/stream/twitch-auth'
 import { cn } from '@/lib/utils'
 import { getApiBase } from '@/lib/api'
+
+type TactileKioskNativeBridge = {
+  isKiosk?: () => boolean
+  getHostUrl?: () => string
+  reconnect?: () => void
+  setHostUrl?: (url: string) => void
+  resetAutoDetect?: () => void
+  exitKiosk?: (pin: string) => boolean
+  verifyPin?: (pin: string) => boolean
+  changePin?: (currentPin: string, newPin: string) => boolean
+  openAdminDialog?: () => void
+}
+
+function getKioskBridge(): TactileKioskNativeBridge | null {
+  if (typeof window === 'undefined') return null
+  return (window as unknown as { TactileKiosk?: TactileKioskNativeBridge }).TactileKiosk ?? null
+}
 
 const TEAL = '#46d4bb'
 const FILTERS: ('All' | Category)[] = ['All', 'Time', 'Info', 'Media', 'Tools', 'System', 'Social']
@@ -295,18 +317,18 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           }
         }}
         className={cn(
-          'flex h-[82px] w-[205px] shrink-0 cursor-grab select-none items-center gap-[12px] rounded-[18px] border px-[16px] text-left text-[18px] font-bold transition-all active:cursor-grabbing active:bg-white/10 @max-[1200px]:h-[76px] @max-[1200px]:w-[185px] @max-[1200px]:text-[16px]',
-          selected ? 'border-[#2aa38d] bg-[#0f2a27]' : 'border-white/[0.06] bg-[#121317]',
+          'flex h-[clamp(44px,5.8vh,56px)] w-full min-w-0 cursor-grab select-none items-center gap-2.5 rounded-xl border px-3 text-left text-[13px] font-semibold transition-[border-color,background-color,opacity] duration-150 active:cursor-grabbing active:bg-white/10',
+          selected ? 'border-[#2aa38d] bg-[#0f2a27] text-white' : 'border-white/[0.07] bg-[#12151e] text-white/85 hover:border-white/15 hover:bg-[#171b26]',
           draggingWidget === id && 'opacity-55',
         )}
       >
         <span
-          className="flex size-[34px] shrink-0 items-center justify-center rounded-[10px] [&_svg]:size-[22px]"
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] [&_svg]:size-4"
           style={{ color: w.color }}
         >
           <Icon />
         </span>
-        <span className="truncate">{w.name}</span>
+        <span className="min-w-0 flex-1 truncate">{w.name}</span>
       </button>
     )
   }
@@ -324,17 +346,17 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className="flex h-[104px] min-w-0 flex-1 flex-col items-center justify-center gap-[4px] rounded-[22px] px-[6px] transition-colors active:scale-95 @max-[1200px]:h-[96px] @max-[1200px]:min-w-[92px]"
+      className="flex h-[clamp(58px,8vh,76px)] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-white/[0.07] px-2 transition-[background-color,transform] duration-150 active:scale-95"
       style={{
-        background: active ? TEAL : '#15161b',
+        background: active ? TEAL : '#141720',
         color: active ? '#07201b' : '#e8e9ec',
       }}
     >
-      <Icon className="size-[28px] shrink-0" />
-      <span className="mt-[4px] max-w-full truncate text-[13px] font-semibold leading-none" style={{ color: tint && !active ? tint : undefined }}>
+      <Icon className="size-5 shrink-0" />
+      <span className="max-w-full truncate text-xs font-semibold leading-none" style={{ color: tint && !active ? tint : undefined }}>
         {label}
       </span>
-      {sub && <span className="max-w-full truncate text-[10px] leading-none opacity-55">{sub}</span>}
+      {sub && <span className="max-w-full truncate text-[10px] leading-none opacity-60">{sub}</span>}
     </button>
   )
 
@@ -534,7 +556,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         }
       }}
       className={cn(
-        'touch-none absolute inset-0 z-40 flex flex-col bg-[#0b0c0f] px-[39px] pb-[30px] pt-[22px] text-white will-change-transform transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] @max-[1200px]:px-[12px] @max-[1200px]:pb-[max(12px,env(safe-area-inset-bottom))] @max-[1200px]:pt-[max(20px,env(safe-area-inset-top))]',
+        'touch-none absolute inset-0 z-40 flex flex-col bg-[#08090d] px-[clamp(12px,2vw,28px)] pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] text-white will-change-transform transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
       )}
       style={{ transform: d.controlCentre ? 'translate3d(0, 0, 0)' : 'translate3d(0, -102%, 0)' }}
       aria-hidden={!d.controlCentre}
@@ -549,56 +571,65 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             <button type="button" role="tab" aria-selected={section === 'settings'} onClick={() => d.set({ controlCentreSection: 'settings' })} className={cn('flex items-center gap-[5px] rounded-full px-[12px] py-[6px] text-[12px] transition-colors @max-[520px]:px-[8px] @max-[520px]:py-[4px] @max-[520px]:text-[11px]', section === 'settings' ? 'bg-white/10 text-white' : 'text-white/45')}><Settings2 className="size-[12px]" /> Settings</button>
           </div>
         </div>
-        <Logo className="absolute left-1/2 -translate-x-1/2 scale-[0.78] @max-[1200px]:hidden" />
-        <nav aria-label="Device actions" className="flex items-center gap-[6px] @max-[1200px]:hidden">
+        <Logo className="hidden shrink-0 scale-[0.78] @[1520px]:flex" />
+        <nav aria-label="Device actions" className="flex items-center gap-1.5 @max-[900px]:hidden">
           <button
             type="button"
             onClick={() => d.set({ homeScreen: true, displayMode: false, controlCentre: false })}
             className={cn(
-              'flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors',
-              d.homeScreen && !d.displayMode ? 'bg-white/[0.08] text-[#46d4bb]' : 'hover:bg-white/[0.07]',
+              'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
+              d.homeScreen && !d.displayMode ? 'bg-white/[0.1] text-[#46d4bb]' : 'text-white/80 hover:bg-white/[0.07] hover:text-white',
             )}
           >
-            <House className="size-[16px]" /> Home
+            <House className="size-3.5" /> Home
           </button>
           <button
             type="button"
             aria-current={section === 'widgets' ? 'page' : undefined}
             onClick={() => d.set({ homeScreen: false, displayMode: false, controlCentreSection: 'widgets', controlCentre: false })}
             className={cn(
-              'flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors',
-              !d.homeScreen && !d.displayMode ? 'bg-white/[0.08] text-[#46d4bb]' : 'hover:bg-white/[0.07]',
+              'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
+              !d.homeScreen && !d.displayMode ? 'bg-white/[0.1] text-[#46d4bb]' : 'text-white/80 hover:bg-white/[0.07] hover:text-white',
             )}
           >
-            <LayoutGrid className="size-[16px]" /> Widgets
+            <LayoutGrid className="size-3.5" /> Widgets
           </button>
           <button
             type="button"
             onClick={d.toggleDisplayMode}
             className={cn(
-              'flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors',
-              d.displayMode ? 'bg-white/[0.08] text-[#46d4bb]' : 'hover:bg-white/[0.07]',
+              'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
+              d.displayMode ? 'bg-white/[0.1] text-[#46d4bb]' : 'text-white/80 hover:bg-white/[0.07] hover:text-white',
             )}
           >
-            <MonitorOff className="size-[16px]" /> Display
+            <MonitorOff className="size-3.5" /> Display
           </button>
-          <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} className="flex items-center gap-[8px] rounded-full px-[14px] py-[9px] text-[14px] font-medium transition-colors hover:bg-white/[0.07]">
-            {isFullscreen ? <Minimize2 className="size-[16px]" /> : <Maximize2 className="size-[16px]" />}
+          <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/80 transition-colors hover:bg-white/[0.07] hover:text-white">
+            {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
             {isFullscreen ? 'Exit' : 'Fullscreen'}
           </button>
-          <button type="button" onClick={d.closeControlCentre} className="rounded-full px-[12px] py-[8px] text-[12px] font-medium text-white/45 transition-colors hover:bg-white/[0.07] hover:text-white">Close · swipe up</button>
+          <button type="button" onClick={d.closeControlCentre} className="rounded-full px-2.5 py-1.5 text-xs font-medium text-white/50 transition-colors hover:bg-white/[0.07] hover:text-white">Close</button>
         </nav>
-        <div className="hidden items-center gap-[4px] @max-[1200px]:flex">
-          <button type="button" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={toggleFullscreen} className="flex size-[36px] shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10">
-            {isFullscreen ? <Minimize2 className="size-[17px]" /> : <Maximize2 className="size-[17px]" />}
+        <div className="hidden items-center gap-1 @max-[900px]:flex">
+          <button
+            type="button"
+            aria-label="Go to Home"
+            onClick={() => d.set({ homeScreen: true, displayMode: false, controlCentre: false })}
+            className="flex h-8 items-center gap-1 rounded-full bg-white/[0.07] px-2.5 text-xs font-semibold text-[#46d4bb] hover:bg-white/15"
+          >
+            <House className="size-3.5" />
+            <span>Home</span>
           </button>
-          <button type="button" aria-label="Close Control Centre" onClick={d.closeControlCentre} className="flex size-[36px] shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10"><X className="size-[18px]" /></button>
+          <button type="button" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={toggleFullscreen} className="flex size-8 shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10">
+            {isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          </button>
+          <button type="button" aria-label="Close Control Centre" onClick={d.closeControlCentre} className="flex size-8 shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10"><X className="size-4" /></button>
         </div>
       </header>
 
       {section === 'widgets' ? (
-      <div className="tc-noscroll mt-[22px] flex min-h-0 flex-1 gap-[35px] @max-[1200px]:mt-[12px] @max-[1200px]:flex-col @max-[1200px]:gap-[18px] @max-[1200px]:overflow-y-auto @max-[1200px]:overscroll-contain @max-[1200px]:pb-[14px]">
-        <div className="flex min-w-0 flex-1 flex-col @max-[1200px]:min-h-[420px] @max-[1200px]:flex-none">
+      <div className="tc-noscroll mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pb-3 @min-[1050px]:flex-row @min-[1050px]:gap-4 @min-[1050px]:overflow-hidden @min-[1050px]:pb-0">
+        <div className="flex min-h-0 min-w-0 flex-none flex-col @min-[1050px]:flex-1">
           <div className="mb-[10px] flex flex-wrap items-center gap-[6px]">
             <span className="mr-[4px] text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Pages</span>
             {(d.pages ?? DEFAULT_PAGES).map((pg, idx) => {
@@ -712,20 +743,20 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && d.set({ activeSlot: i })}
                   className={cn(
-                    'relative flex h-[170px] min-w-0 cursor-grab select-none flex-col rounded-[24px] border px-[22px] py-[18px] transition-[flex,border-color,background-color,opacity,box-shadow] duration-200 active:cursor-grabbing @max-[1200px]:h-[132px] @max-[1200px]:min-w-[240px] @max-[1200px]:px-[14px] @max-[1200px]:py-[12px]',
-                    active ? 'border-[#2aa38d] bg-[#0e211f]' : 'border-white/[0.07] bg-[#121317]',
+                    'relative flex h-[clamp(78px,11vh,104px)] min-w-0 cursor-grab select-none flex-col rounded-2xl border px-3.5 py-2.5 transition-[flex,border-color,background-color,opacity,box-shadow] duration-200 active:cursor-grabbing @max-[1024px]:min-w-[190px]',
+                    active ? 'border-[#2aa38d] bg-[#0e211f]' : 'border-white/[0.08] bg-[#12151e]',
                     draggingWidget === widgetId && dropTarget !== i && 'opacity-45',
-                    dropTarget === i && draggingWidget && 'scale-[1.015] border-[#46d4bb] bg-[#0c302a] shadow-[0_0_35px_rgba(70,212,187,0.16)]',
+                    dropTarget === i && draggingWidget && 'scale-[1.015] border-[#46d4bb] bg-[#0c302a] shadow-[0_0_24px_rgba(70,212,187,0.16)]',
                   )}
                   style={{ flex: `${weights[i]} 1 0%` }}
                 >
-                  <div className="flex items-center gap-[14px]">
-                    <span className="[&_svg]:size-[28px]" style={{ color: w?.color ?? TEAL }}>
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] [&_svg]:size-4" style={{ color: w?.color ?? TEAL }}>
                       <Icon />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[22px] font-bold leading-tight">{w?.name ?? 'Empty slot'}</div>
-                      <div className="mt-[4px] truncate text-[13px] text-white/35">
+                      <div className="truncate text-sm font-bold leading-tight">{w?.name ?? 'Empty slot'}</div>
+                      <div className="mt-0.5 truncate text-[11px] text-white/40">
                         Slot {i + 1} · {slotLabel(d.layout, i)}
                       </div>
                     </div>
@@ -737,17 +768,17 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                           e.stopPropagation()
                           d.removeSlot(i)
                         }}
-                        className="p-[6px] text-white/55"
+                        className="rounded-lg p-1 text-white/55 hover:bg-white/10 hover:text-white"
                       >
-                        <X className="size-[18px]" />
+                        <X className="size-3.5" />
                       </button>
                     )}
                   </div>
-                  <div className="mt-auto flex items-end justify-between text-[14px]">
-                    <span style={{ color: active ? TEAL : 'rgba(255,255,255,0.3)' }}>
-                      {w ? (active ? 'Tap or drop a widget here' : 'Tap to select · drag to rearrange') : 'Choose a widget below or drop one here'}
+                  <div className="mt-auto flex items-end justify-between text-[11px]">
+                    <span className="truncate" style={{ color: active ? TEAL : 'rgba(255,255,255,0.35)' }}>
+                      {w ? (active ? 'Tap or drop widget' : 'Tap to select · drag') : 'Pick widget below'}
                     </span>
-                    {w ? <GripVertical className="size-[18px] rotate-90 text-white/30" /> : <Plus className="size-[18px] text-[#46d4bb]" />}
+                    {w ? <GripVertical className="size-3.5 shrink-0 rotate-90 text-white/30" /> : <Plus className="size-3.5 shrink-0 text-[#46d4bb]" />}
                   </div>
                 </div>
                 {i < layout.cols.length - 1 && (
@@ -790,11 +821,11 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             })}
           </div>
 
-          <div className="mt-[14px] flex items-center justify-between @max-[1200px]:flex-col @max-[1200px]:items-stretch @max-[1200px]:gap-[10px]">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.16em] text-white/35">
-              Widgets <span className="normal-case tracking-normal">· tap one to put it in slot {d.activeSlot + 1}</span>
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 @max-[1200px]:flex-col @max-[1200px]:items-stretch">
+            <div className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-white/45">
+              Widgets <span className="normal-case tracking-normal text-white/60">· tap one to put it in slot {d.activeSlot + 1}</span>
             </div>
-            <div className="tc-noscroll flex max-w-full gap-[8px] overflow-x-auto pb-[2px] @max-[1200px]:gap-[6px]">
+            <div className="tc-noscroll flex max-w-full flex-wrap gap-1.5 pb-0.5">
               {FILTERS.map((f) => (
                 <button
                   key={f}
@@ -802,8 +833,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                   aria-pressed={filter === f}
                   onClick={() => setFilter(f)}
                   className={cn(
-                    'shrink-0 rounded-full border px-[20px] py-[7px] text-[14px] font-semibold transition-colors @max-[1200px]:px-[14px] @max-[1200px]:py-[6px]',
-                    filter === f ? 'border-[#2aa38d] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/[0.05] bg-[#15161b] text-white/60',
+                    'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
+                    filter === f ? 'border-[#2aa38d] bg-[#0f2a27] text-[#46d4bb]' : 'border-white/[0.06] bg-[#15161b] text-white/65 hover:text-white',
                   )}
                 >
                   {f}
@@ -815,9 +846,9 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           <div
             ref={galleryScrollRef}
             onScroll={updateGalleryScroll}
-            className="tc-noscroll mt-[12px] flex min-h-0 flex-1 items-center overflow-x-auto overflow-y-hidden pb-[2px] @max-[1200px]:min-h-[260px] @max-[1200px]:flex-none"
+            className="tc-noscroll mt-2.5 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 @min-[1050px]:overflow-hidden"
           >
-            <div className="grid shrink-0 grid-flow-col grid-rows-4 content-center gap-[10px] @max-[1200px]:grid-rows-3" style={{ gridAutoColumns: 'max-content' }}>
+            <div className="grid grid-cols-2 gap-2 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1350px]:grid-cols-5">
               {gallery.map(widgetCard)}
             </div>
           </div>
@@ -853,9 +884,9 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           )}
         </div>
 
-        <div className="flex w-[603px] shrink-0 flex-col @max-[1550px]:w-[480px] @max-[1200px]:w-full">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.16em] text-white/35">Layout</div>
-          <div className="mt-[10px] grid grid-cols-6 gap-[8px]">
+        <div className="flex w-full shrink-0 flex-col @min-[1050px]:w-[clamp(300px,30%,440px)]">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">Layout</div>
+          <div className="mt-2 grid grid-cols-6 gap-1.5">
             {LAYOUTS.map((l) => (
               <button
                 key={l.id}
@@ -864,8 +895,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 aria-pressed={d.layout === l.id}
                 onClick={() => d.setLayout(l.id)}
                 className={cn(
-                  'flex h-[46px] w-full items-center justify-center rounded-[14px] border transition-colors',
-                  d.layout === l.id ? 'border-[#2aa38d] bg-[#0f2a27]' : 'border-white/[0.05] bg-[#15161b]',
+                  'flex h-9 w-full items-center justify-center rounded-xl border transition-colors',
+                  d.layout === l.id ? 'border-[#2aa38d] bg-[#0f2a27]' : 'border-white/[0.06] bg-[#141720] hover:border-white/15',
                 )}
               >
                 <LayoutIcon id={l.id} cols={l.cols} active={d.layout === l.id} />
@@ -873,63 +904,61 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             ))}
           </div>
 
-          <div className="mt-[12px] flex flex-wrap items-center gap-[6px]">
-            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/35">Templates</span>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">Templates</span>
             {PAGE_TEMPLATES.map((tpl) => (
               <button
                 key={tpl.id}
                 type="button"
                 onClick={() => d.applyTemplate(tpl.id)}
-                className="shrink-0 rounded-full border border-white/[0.06] bg-[#15161b] px-[12px] py-[5px] text-[12px] font-semibold text-white/75 transition-colors hover:border-[#2aa38d] hover:text-[#46d4bb]"
+                className="shrink-0 rounded-full border border-white/[0.07] bg-[#141720] px-2.5 py-1 text-[11px] font-semibold text-white/80 transition-colors hover:border-[#2aa38d] hover:text-[#46d4bb]"
               >
                 {tpl.name}
               </button>
             ))}
           </div>
 
-          <div className="mt-[18px] text-[12px] font-semibold uppercase tracking-[0.16em] text-white/35">System</div>
-          <div className="mt-[10px] flex min-h-0 flex-1 gap-[18px] @max-[1200px]:gap-[8px]">
-            <div className="flex min-w-0 flex-1 flex-col gap-[22px] @max-[1200px]:gap-[12px]">
-              <div className="flex h-[72px] items-center rounded-[20px] bg-[#15161b] pl-[20px] pr-[14px]">
+          <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">System</div>
+          <div className="mt-2 flex min-h-0 flex-1 gap-3 @max-[1024px]:gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <div className="flex h-14 items-center rounded-2xl border border-white/[0.06] bg-[#141720] pl-3.5 pr-2.5">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[22px] font-bold leading-none">{music.track?.title ?? 'Nothing playing'}</div>
-                  <div className="mt-[6px] truncate text-[13px] uppercase text-white/35">{music.track?.artist ?? 'Spotify idle'}</div>
+                  <div className="truncate text-sm font-bold leading-none">{music.track?.title ?? 'Nothing playing'}</div>
+                  <div className="mt-1 truncate text-[11px] uppercase text-white/40">{music.track?.artist ?? 'Spotify idle'}</div>
                 </div>
-                <button type="button" aria-label="Previous track" onClick={music.prev} className="p-[10px] text-white/70">
-                  <SkipBack className="size-[22px]" />
+                <button type="button" aria-label="Previous track" onClick={music.prev} className="p-2 text-white/70 hover:text-white">
+                  <SkipBack className="size-4" />
                 </button>
                 <button
                   type="button"
                   aria-label={music.playing ? 'Pause' : 'Play'}
                   onClick={music.toggle}
-                  className="mx-[6px] flex size-[52px] items-center justify-center rounded-full bg-white/85 text-black"
+                  className="mx-1 flex size-9 items-center justify-center rounded-full bg-white/90 text-black hover:bg-white"
                 >
-                  {music.playing ? <Pause className="size-[22px] fill-current" /> : <Play className="size-[22px] fill-current" />}
+                  {music.playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
                 </button>
-                <button type="button" aria-label="Next track" onClick={music.next} className="p-[10px] text-white/70">
-                  <SkipForward className="size-[22px]" />
+                <button type="button" aria-label="Next track" onClick={music.next} className="p-2 text-white/70 hover:text-white">
+                  <SkipForward className="size-4" />
                 </button>
               </div>
-              <div className="flex gap-[14px] @max-[1200px]:flex-wrap @max-[1200px]:gap-[8px]">
+              <div className="grid grid-cols-2 gap-2">
                 {toggle('Night light', null, Moon, d.nightLight, () => d.set({ nightLight: !d.nightLight }))}
                 {toggle('Switch Audio', activeAudioName || 'Next device', Headphones, false, () => void cycleAudioOutput())}
                 {toggle(pcMuted ? 'Unmute PC' : 'Mute PC', null, pcMuted ? VolumeX : Volume2, pcMuted, () => void toggleMasterMute(), '#f2b53a')}
                 {toggle('Ambient', null, MonitorOff, d.displayMode, () => d.toggleDisplayMode())}
               </div>
-              <div className="-mt-[8px] flex gap-[14px] @max-[1200px]:mt-0 @max-[1200px]:flex-wrap @max-[1200px]:gap-[8px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    d.placeWidget('focus')
-                    d.set({ homeScreen: false })
-                    d.closeControlCentre()
-                  }}
-                  className="flex h-[104px] min-w-0 flex-1 flex-col items-center justify-center gap-[8px] rounded-[22px] bg-[#15161b] px-[6px] text-white/75 transition-colors hover:bg-white/[0.08] active:scale-95 @max-[1200px]:h-[96px] @max-[1200px]:min-w-[92px]"
-                >
-                  <Timer className="size-[28px] shrink-0 text-[#46d4bb]" />
-                  <span className="max-w-full truncate text-[13px] font-semibold">Quick Focus</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  d.placeWidget('focus')
+                  d.set({ homeScreen: false })
+                  d.closeControlCentre()
+                }}
+                className="flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-[#141720] px-3 text-white/85 transition-colors hover:border-[#46d4bb]/40 hover:bg-white/[0.08] active:scale-[0.98]"
+              >
+                <Timer className="size-4 shrink-0 text-[#46d4bb]" />
+                <span className="truncate text-xs font-semibold">Quick Focus</span>
+              </button>
             </div>
 
             <div
@@ -952,43 +981,75 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               }}
               onPointerMove={(e) => dragging.current && setVol(e)}
               onPointerUp={() => (dragging.current = false)}
-              className="relative mt-[0px] h-full max-h-[402px] w-[80px] shrink-0 cursor-pointer touch-none overflow-hidden rounded-[30px] bg-[#15161b] @max-[1200px]:h-[220px] @max-[1200px]:w-[56px] @max-[1200px]:rounded-[22px]"
+              className="relative h-full max-h-[290px] w-14 shrink-0 cursor-pointer touch-none overflow-hidden rounded-2xl border border-white/[0.07] bg-[#141720] @max-[1024px]:h-[190px] @max-[1024px]:w-12"
             >
               <div
                 className="absolute inset-x-0 bottom-0 bg-gradient-to-b from-[#e7eaee] to-[#c9ced4]"
                 style={{ height: `${d.masterVolume}%` }}
               >
-                <span className="absolute left-1/2 top-[-6px] size-[66px] -translate-x-1/2 rounded-full bg-gradient-to-b from-[#9aa0a8] to-[#d0d4d9]" />
+                <span className="absolute left-1/2 top-[-4px] size-10 -translate-x-1/2 rounded-full bg-gradient-to-b from-[#9aa0a8] to-[#d0d4d9]" />
               </div>
-              <Volume2 className="pointer-events-none absolute bottom-[22px] left-1/2 size-[28px] -translate-x-1/2 text-[#2b2e34]" />
+              <Volume2 className="pointer-events-none absolute bottom-3 left-1/2 size-5 -translate-x-1/2 text-[#2b2e34]" />
             </div>
           </div>
         </div>
       </div>
       ) : (
-        <section aria-label="Device settings" className="tc-noscroll mt-[14px] grid min-h-0 flex-1 grid-cols-2 gap-[16px] overflow-y-auto @min-[1200px]:grid-cols-4 @max-[1200px]:grid-cols-1 @max-[1200px]:gap-[12px]">
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><MonitorOff className="size-[20px] text-[#46d4bb]" /> Display</div>
-            <p className="mt-[8px] text-[13px] text-white/40">Screen and ambient display preferences</p>
-            <button type="button" onClick={d.toggleDisplayMode} className="mt-[24px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">
-              Ambient display <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.displayMode ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.displayMode ? 'On' : 'Off'}</span>
+        <section aria-label="Device settings" className="tc-noscroll mt-3 grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto overscroll-contain @min-[700px]:grid-cols-2 @min-[1050px]:grid-cols-5 @min-[1050px]:overflow-hidden">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+            <div className="flex items-center gap-2 text-sm font-bold"><MonitorOff className="size-4 text-[#46d4bb]" /> Display</div>
+            <p className="mt-1 text-xs text-white/45">Screen &amp; theme preferences</p>
+            <button type="button" onClick={d.toggleDisplayMode} className="mt-3 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium">
+              Ambient display <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', d.displayMode ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/60')}>{d.displayMode ? 'On' : 'Off'}</span>
             </button>
-            <button type="button" onClick={() => d.set({ nightLight: !d.nightLight })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Night light <span className={cn('rounded-full px-[10px] py-[5px] text-[11px]', d.nightLight ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/55')}>{d.nightLight ? 'On' : 'Off'}</span></button>
-            <button type="button" onClick={() => d.set({ wallpaper: d.wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]">Wallpaper <span className="rounded-full bg-white/10 px-[10px] py-[5px] text-[11px] capitalize text-white/75">{d.wallpaper}</span></button>
+            <button type="button" onClick={() => d.set({ nightLight: !d.nightLight })} className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium">Night light <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', d.nightLight ? 'bg-[#46d4bb] text-[#07201b]' : 'bg-white/10 text-white/60')}>{d.nightLight ? 'On' : 'Off'}</span></button>
+            <button type="button" onClick={() => d.set({ wallpaper: d.wallpaper === 'aurora' ? 'earth' : 'aurora' })} className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium">Wallpaper <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] capitalize text-white/80">{d.wallpaper}</span></button>
+            <div className="mt-2.5">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">Theme Pack</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'tactile', label: 'Tactile', swatch: '#46d4bb' },
+                    { id: 'neondusk', label: 'Neon Dusk', swatch: '#ff4fd8' },
+                    { id: 'frostline', label: 'Frostline', swatch: '#58c4ff' },
+                    { id: 'phosphor', label: 'Phosphor', swatch: '#46f080' },
+                    { id: 'inkwell', label: 'Inkwell', swatch: '#f5b851' },
+                  ] as { id: ThemePackId; label: string; swatch: string }[]
+                ).map((tp) => {
+                  const active = (d.themePack || 'tactile') === tp.id
+                  return (
+                    <button
+                      key={tp.id}
+                      type="button"
+                      onClick={() => d.set({ themePack: tp.id })}
+                      className={cn(
+                        'flex items-center gap-[6px] rounded-full border px-[11px] py-[6px] text-[12px] font-semibold transition-colors',
+                        active
+                          ? 'border-white/30 bg-white/[0.14] text-white'
+                          : 'border-white/[0.07] bg-white/[0.04] text-white/60 hover:bg-white/[0.08] hover:text-white',
+                      )}
+                    >
+                      <span className="size-[9px] rounded-full" style={{ backgroundColor: tp.swatch }} />
+                      {tp.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           </div>
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Power className="size-[20px] text-[#46d4bb]" /> PC Actions</div>
-            <p className="mt-[8px] text-[13px] text-white/40">Real Windows audio output &amp; power controls</p>
-            <button type="button" onClick={() => void cycleAudioOutput()} className="mt-[24px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Switch Audio Output</span> <span className="max-w-[120px] truncate rounded-full bg-white/10 px-[10px] py-[5px] text-[11px] text-white/75">{activeAudioName || 'Next'}</span></button>
-            <button type="button" onClick={() => void triggerPower('lock')} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Lock Windows PC</span> <Lock className="size-[15px] text-white/55" /></button>
-            <button type="button" onClick={() => void triggerPower('sleep')} className="mt-[10px] flex w-full items-center justify-between rounded-[16px] bg-white/[0.05] px-[16px] py-[14px] text-left text-[14px]"><span>Sleep PC</span> <Moon className="size-[15px] text-white/55" /></button>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+            <div className="flex items-center gap-2 text-sm font-bold"><Power className="size-4 text-[#46d4bb]" /> PC Actions</div>
+            <p className="mt-1 text-xs text-white/45">Windows audio output &amp; power</p>
+            <button type="button" onClick={() => void cycleAudioOutput()} className="mt-3 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium"><span>Switch Audio Output</span> <span className="max-w-[110px] truncate rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/80">{activeAudioName || 'Next'}</span></button>
+            <button type="button" onClick={() => void triggerPower('lock')} className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium"><span>Lock Windows PC</span> <Lock className="size-3.5 text-white/55" /></button>
+            <button type="button" onClick={() => void triggerPower('sleep')} className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium"><span>Sleep PC</span> <Moon className="size-3.5 text-white/55" /></button>
           </div>
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Volume2 className="size-[20px] text-[#46d4bb]" /> Sound &amp; region</div>
-            <p className="mt-[8px] text-[13px] text-white/40">Volume, weather place, timezone &amp; crypto currency</p>
-            <label htmlFor="settings-volume" className="mt-[18px] flex items-center justify-between text-[14px]">Master volume <span className="text-white/45">{d.masterVolume}%</span></label>
-            <input id="settings-volume" type="range" min="0" max="100" value={d.masterVolume} onChange={(event) => pushMasterVolume(Number(event.target.value))} className="mt-[10px] w-full accent-[#46d4bb]" />
-            <button type="button" aria-pressed={pcMuted} onClick={() => void toggleMasterMute()} className="mt-[12px] flex w-full items-center justify-between rounded-[14px] bg-white/[0.05] px-[14px] py-[11px] text-left text-[14px]">Mute Master Audio <span className={cn('rounded-full px-[10px] py-[4px] text-[11px]', pcMuted ? 'bg-[#f2b53a] text-[#1c1304]' : 'bg-white/10 text-white/55')}>{pcMuted ? 'Muted' : 'Active'}</span></button>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+            <div className="flex items-center gap-2 text-sm font-bold"><Volume2 className="size-4 text-[#46d4bb]" /> Sound &amp; Region</div>
+            <p className="mt-1 text-xs text-white/45">Volume, weather, timezone &amp; currency</p>
+            <label htmlFor="settings-volume" className="mt-2.5 flex items-center justify-between text-xs font-medium">Master volume <span className="tc-mono text-white/55">{d.masterVolume}%</span></label>
+            <input id="settings-volume" type="range" min="0" max="100" value={d.masterVolume} onChange={(event) => pushMasterVolume(Number(event.target.value))} className="mt-1.5 w-full accent-[#46d4bb]" />
+            <button type="button" aria-pressed={pcMuted} onClick={() => void toggleMasterMute()} className="mt-2 flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium">Mute Master Audio <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', pcMuted ? 'bg-[#f2b53a] text-[#1c1304]' : 'bg-white/10 text-white/60')}>{pcMuted ? 'Muted' : 'Active'}</span></button>
             <div className="mt-[12px] grid grid-cols-2 gap-[8px]">
               <div>
                 <label htmlFor="settings-location" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Weather place</label>
@@ -1056,10 +1117,10 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </div>
             </div>
           </div>
-          <div className="rounded-[24px] border border-white/[0.07] bg-[#121317] p-[24px] @max-[1200px]:p-[16px]">
-            <div className="flex items-center gap-[12px] text-[19px] font-bold"><Radio className="size-[20px] text-[#9146ff]" /> Twitch &amp; OBS</div>
-            <p className="mt-[8px] text-[13px] text-white/40">Connect your Twitch chat &amp; OBS WebSocket (v5)</p>
-            <div className="mt-[18px]">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+            <div className="flex items-center gap-2 text-sm font-bold"><Radio className="size-4 text-[#9146ff]" /> Twitch &amp; OBS</div>
+            <p className="mt-1 text-xs text-white/45">Twitch chat &amp; OBS WebSocket (v5)</p>
+            <div className="mt-2.5">
               <label htmlFor="settings-twitch" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">Twitch channel</label>
               <input
                 id="settings-twitch"
@@ -1121,6 +1182,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               </button>
             </div>
           </div>
+          <TabletKioskCard />
         </section>
       )}
       {dragOverlay && (() => {
@@ -1140,6 +1202,270 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           </div>
         )
       })()}
+    </div>
+  )
+}
+
+function TabletKioskCard() {
+  const [bridge, setBridge] = useState<TactileKioskNativeBridge | null>(null)
+  const [hostUrl, setHostUrl] = useState('')
+  const [reconnecting, setReconnecting] = useState(false)
+  const [pinInput, setPinInput] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [holdMs, setHoldMs] = useState(0)
+  const [unlocked, setUnlocked] = useState(false)
+  const holdTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    const b = getKioskBridge()
+    setBridge(b)
+    if (b?.getHostUrl) {
+      try {
+        setHostUrl(b.getHostUrl() || '')
+      } catch {}
+    } else {
+      try {
+        setHostUrl(window.localStorage.getItem('tactile-server-url') || '')
+      } catch {}
+    }
+    return () => {
+      if (holdTimerRef.current) clearInterval(holdTimerRef.current)
+    }
+  }, [])
+
+  const handleReconnect = async () => {
+    if (reconnecting) return
+    setReconnecting(true)
+    if (bridge?.reconnect) {
+      bridge.reconnect()
+      pushDeckNotification({ source: 'Tablet Kiosk', title: 'Reconnecting to PC host…', tone: 'info' })
+      setTimeout(() => setReconnecting(false), 1800)
+      return
+    }
+    const base = getApiBase()
+    try {
+      const res = await fetch(`${base}/api/version`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+      if (res.ok) {
+        window.location.reload()
+        return
+      }
+    } catch {}
+    pushDeckNotification({ source: 'Connection', title: 'PC host unreachable', body: base || 'Check USB / Wi-Fi connection', tone: 'alert' })
+    setReconnecting(false)
+  }
+
+  const handleSaveUrl = () => {
+    const clean = hostUrl.trim().replace(/\/+$/, '')
+    try {
+      if (clean) window.localStorage.setItem('tactile-server-url', clean)
+      else window.localStorage.removeItem('tactile-server-url')
+    } catch {}
+    if (bridge?.setHostUrl) {
+      bridge.setHostUrl(clean)
+      pushDeckNotification({ source: 'Tablet Kiosk', title: 'Host URL updated', body: clean || 'Auto-detect (USB / Wi-Fi)', tone: 'success' })
+    } else {
+      pushDeckNotification({ source: 'Connection', title: 'Host URL saved', body: clean || 'Default host', tone: 'success' })
+      window.location.reload()
+    }
+  }
+
+  const handleResetAuto = () => {
+    setHostUrl('')
+    try {
+      window.localStorage.removeItem('tactile-server-url')
+    } catch {}
+    if (bridge?.resetAutoDetect) {
+      bridge.resetAutoDetect()
+      pushDeckNotification({ source: 'Tablet Kiosk', title: 'Reset to Auto-Detect', body: 'USB (127.0.0.1:3000) / Wi-Fi', tone: 'info' })
+    } else {
+      window.location.reload()
+    }
+  }
+
+  const stopHold = () => {
+    if (holdTimerRef.current) {
+      clearInterval(holdTimerRef.current)
+      holdTimerRef.current = null
+    }
+    setHoldMs(0)
+  }
+
+  const startHold = () => {
+    stopHold()
+    const started = Date.now()
+    holdTimerRef.current = setInterval(() => {
+      const elapsed = Date.now() - started
+      if (elapsed >= 3000) {
+        stopHold()
+        if (!pinInput.trim()) {
+          pushDeckNotification({ source: 'Kiosk Security', title: 'Enter Admin PIN first', body: 'Default PIN is 000000', tone: 'alert' })
+          return
+        }
+        if (bridge?.verifyPin && !bridge.verifyPin(pinInput.trim())) {
+          pushDeckNotification({ source: 'Kiosk Security', title: 'Incorrect Admin PIN', tone: 'alert' })
+          return
+        }
+        setUnlocked(true)
+        pushDeckNotification({ source: 'Kiosk Security', title: 'Kiosk Admin Unlocked', tone: 'success' })
+      } else {
+        setHoldMs(elapsed)
+      }
+    }, 60)
+  }
+
+  const handleExitKiosk = () => {
+    if (!bridge?.exitKiosk) {
+      pushDeckNotification({ source: 'Tablet Kiosk', title: 'Android Kiosk app only', body: 'Open TACTILE on the tablet to change Home app', tone: 'info' })
+      return
+    }
+    const ok = bridge.exitKiosk(pinInput.trim())
+    if (!ok) {
+      setUnlocked(false)
+      pushDeckNotification({ source: 'Kiosk Security', title: 'Incorrect Admin PIN', tone: 'alert' })
+    }
+  }
+
+  const handleChangePin = () => {
+    const cleanNew = newPin.trim()
+    if (cleanNew.length < 4) {
+      pushDeckNotification({ source: 'Kiosk Security', title: 'PIN too short', body: 'Minimum 4 digits required', tone: 'alert' })
+      return
+    }
+    if (!bridge?.changePin) {
+      pushDeckNotification({ source: 'Tablet Kiosk', title: 'Android Kiosk app only', tone: 'info' })
+      return
+    }
+    const ok = bridge.changePin(pinInput.trim(), cleanNew)
+    if (ok) {
+      setPinInput(cleanNew)
+      setNewPin('')
+      pushDeckNotification({ source: 'Kiosk Security', title: 'Admin PIN updated', tone: 'success' })
+    } else {
+      pushDeckNotification({ source: 'Kiosk Security', title: 'Current PIN incorrect', tone: 'alert' })
+    }
+  }
+
+  const holdPct = Math.min(100, Math.round((holdMs / 3000) * 100))
+  const holdSecsLeft = Math.max(1, Math.ceil((3000 - holdMs) / 1000))
+
+  return (
+    <div className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#12151e] p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-bold">
+          <Tablet className="size-4 text-[#46d4bb]" /> Tablet &amp; Kiosk
+        </div>
+        <span className="shrink-0 rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#46d4bb]">
+          {bridge ? 'Kiosk' : 'Web'}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-white/45">
+        Reconnect host, custom PC URL &amp; 3s Kiosk unlock
+      </p>
+
+      <div className="mt-2.5 flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => void handleReconnect()}
+          disabled={reconnecting}
+          className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#46d4bb] px-2.5 text-xs font-bold text-[#071c18] transition-colors hover:bg-[#66e3cd] disabled:opacity-60"
+        >
+          <RefreshCw className={cn('size-3.5', reconnecting && 'animate-spin')} />
+          {reconnecting ? 'Reconnecting…' : 'Reconnect'}
+        </button>
+        <button
+          type="button"
+          onClick={handleResetAuto}
+          className="flex h-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] px-2.5 text-[11px] font-semibold text-white/80 hover:bg-white/[0.1]"
+        >
+          Auto
+        </button>
+      </div>
+
+      <div className="mt-[12px]">
+        <label htmlFor="settings-kiosk-url" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">
+          PC Host URL (blank = USB / Wi-Fi)
+        </label>
+        <div className="mt-[5px] flex gap-[8px]">
+          <input
+            id="settings-kiosk-url"
+            value={hostUrl}
+            onChange={(e) => setHostUrl(e.target.value)}
+            placeholder="http://192.168.1.100:3000"
+            className="h-[38px] min-w-0 flex-1 rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+          />
+          <button
+            type="button"
+            onClick={handleSaveUrl}
+            className="h-[38px] shrink-0 rounded-[12px] bg-white/[0.1] px-[12px] text-[12px] font-bold text-white hover:bg-white/[0.18]"
+          >
+            Save
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-[14px] rounded-[16px] border border-white/[0.07] bg-white/[0.03] p-[12px]">
+        <div className="flex items-center gap-[8px] text-[12px] font-bold text-white/75">
+          <ShieldCheck className="size-[14px] text-[#46d4bb]" />
+          <span>Kiosk Admin (PIN + Hold 3s)</span>
+        </div>
+        <div className="mt-[8px] flex gap-[8px]">
+          <input
+            type="password"
+            inputMode="numeric"
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value)}
+            placeholder="Admin PIN (000000)"
+            className="h-[38px] min-w-0 flex-1 rounded-[11px] border border-white/10 bg-[#181a21] px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
+          />
+          <button
+            type="button"
+            onPointerDown={startHold}
+            onPointerUp={stopHold}
+            onPointerLeave={stopHold}
+            onPointerCancel={stopHold}
+            className="relative h-[38px] shrink-0 overflow-hidden rounded-[11px] bg-[#46d4bb]/20 px-[14px] text-[12px] font-bold text-[#46d4bb] select-none"
+          >
+            <span
+              className="absolute inset-y-0 left-0 bg-[#46d4bb]/35 transition-none"
+              style={{ width: `${holdPct}%` }}
+            />
+            <span className="relative">
+              {holdMs > 0 ? `HOLD (${holdSecsLeft}s)` : unlocked ? 'UNLOCKED' : 'HOLD 3s'}
+            </span>
+          </button>
+        </div>
+
+        {unlocked && (
+          <div className="mt-[10px] flex flex-col gap-[8px] border-t border-white/[0.07] pt-[10px]">
+            <button
+              type="button"
+              onClick={handleExitKiosk}
+              className="flex h-[36px] w-full items-center justify-center gap-[8px] rounded-[11px] bg-[#f04545]/20 text-[12px] font-bold text-[#ff8585] hover:bg-[#f04545]/30"
+            >
+              <Lock className="size-[13px]" />
+              Exit Kiosk (Change Default Home App)
+            </button>
+            <div className="flex gap-[8px]">
+              <input
+                type="password"
+                inputMode="numeric"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value)}
+                placeholder="New PIN (min 4 digits)"
+                className="h-[36px] min-w-0 flex-1 rounded-[11px] border border-white/10 bg-[#181a21] px-[12px] text-[12px] text-white outline-none focus:border-[#46d4bb]"
+              />
+              <button
+                type="button"
+                onClick={handleChangePin}
+                className="flex h-[36px] shrink-0 items-center gap-[6px] rounded-[11px] bg-white/[0.1] px-[12px] text-[12px] font-bold text-white hover:bg-white/[0.18]"
+              >
+                <KeyRound className="size-[12px]" />
+                Set PIN
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

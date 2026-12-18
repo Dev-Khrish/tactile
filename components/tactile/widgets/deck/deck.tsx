@@ -964,7 +964,7 @@ export function DeckWidget() {
                     slotRefs.current[idx] = el
                   }}
                   className={cn(
-                    'rounded-[22px] transition-all',
+                    'rounded-[22px] transition-[transform,opacity,border-color,background-color]',
                     editing
                       ? 'flex cursor-pointer flex-col items-center justify-center gap-[6px] border border-dashed border-white/15 bg-white/[0.02] text-white/35 hover:border-[#46d4bb]/60 hover:text-[#46d4bb]'
                       : 'pointer-events-none opacity-0',
@@ -991,7 +991,7 @@ export function DeckWidget() {
                   }}
                   onPointerDown={(e) => editing && startDrag(e, idx, slot)}
                   className={cn(
-                    'relative h-full w-full overflow-hidden rounded-[22px] transition-all',
+                    'relative h-full w-full overflow-hidden rounded-[22px] transition-[transform,opacity,box-shadow]',
                     editing && 'touch-none cursor-grab select-none',
                     isDraggingThis && 'scale-95 opacity-30',
                     isDropTarget && 'ring-2 ring-[#46d4bb] ring-offset-2 ring-offset-[#14151a]',
@@ -1035,7 +1035,7 @@ export function DeckWidget() {
                 }}
                 onPointerDown={(e) => editing && startDrag(e, idx, slot)}
                 className={cn(
-                  'relative h-full w-full rounded-[22px] transition-all',
+                  'relative h-full w-full rounded-[22px] transition-[transform,opacity,box-shadow]',
                   editing && 'touch-none cursor-grab select-none',
                   isDraggingThis && 'scale-95 opacity-30',
                   isDropTarget && 'ring-2 ring-[#46d4bb] ring-offset-2 ring-offset-[#14151a]',

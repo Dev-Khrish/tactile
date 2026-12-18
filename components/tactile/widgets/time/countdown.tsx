@@ -165,10 +165,11 @@ export function CountdownWidget() {
       {editing ? (
         <div className="mt-[16px] flex min-h-0 flex-1 flex-col gap-[14px] rounded-[20px] bg-[#1b1c22] p-[18px]">
           <input
+            aria-label="Countdown title"
             value={cd.title}
             onChange={(e) => setCd({ title: e.target.value })}
-            placeholder="Event or timer name"
-            className="h-[42px] rounded-[12px] border border-white/10 bg-black/35 px-[14px] text-[16px] font-semibold text-white outline-none focus:border-[#46d4bb]"
+            placeholder="Event or timer name…"
+            className="h-10 rounded-xl border border-white/10 bg-black/35 px-3 text-sm font-semibold text-white"
           />
           <div className="flex gap-[8px]">
             <button
@@ -219,11 +220,12 @@ export function CountdownWidget() {
               >
                 <input
                   type="number"
+                  aria-label="Custom minutes"
                   min={1}
                   max={1440}
                   value={customMin}
                   onChange={(e) => setCustomMin(e.target.value)}
-                  className="h-[40px] w-[110px] rounded-[10px] bg-black/35 px-[12px] text-[15px] text-white outline-none"
+                  className="h-9 w-24 rounded-xl border border-white/10 bg-black/35 px-3 text-sm text-white"
                 />
                 <span className="text-[14px] text-white/50">minutes</span>
                 <button

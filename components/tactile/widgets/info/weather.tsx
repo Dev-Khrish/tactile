@@ -115,7 +115,7 @@ export function WeatherWidget() {
 
   return (
     <Widget
-      className="flex flex-col overflow-hidden bg-[#12141c] p-[clamp(14px,1.5cqw,20px)]"
+      className="flex flex-col overflow-hidden p-[clamp(14px,1.5cqw,20px)]"
       style={{ backgroundImage: `radial-gradient(circle at 85% 12%, ${glowColor}, transparent 55%)` }}
     >
       {/* Top Location + Current Summary */}
@@ -131,11 +131,12 @@ export function WeatherWidget() {
             >
               <input
                 autoFocus
+                aria-label="City name"
                 value={cityDraft}
                 onChange={(e) => setCityDraft(e.target.value)}
                 onBlur={submitCity}
                 placeholder="City or 'auto'…"
-                className="h-[30px] w-[140px] rounded-[9px] border border-[#38bdf8]/40 bg-black/40 px-[10px] text-[13px] text-white outline-none"
+                className="h-[30px] w-[140px] rounded-[9px] border border-[#38bdf8]/40 bg-black/40 px-[10px] text-[13px] text-white"
               />
               <button
                 type="button"

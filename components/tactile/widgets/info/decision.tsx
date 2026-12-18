@@ -117,10 +117,11 @@ export function DecisionWidget() {
             ))}
           </div>
           <input
+            aria-label="Decision question"
             value={ds.title}
             onChange={(e) => setDecision({ title: e.target.value })}
-            placeholder="Question title..."
-            className="h-[38px] rounded-[10px] bg-black/35 px-[12px] text-[14px] font-semibold text-white outline-none"
+            placeholder="Question title…"
+            className="h-9 rounded-xl border border-white/10 bg-black/35 px-3 text-sm font-semibold text-white"
           />
           <form
             onSubmit={(e) => {
@@ -130,10 +131,11 @@ export function DecisionWidget() {
             className="flex gap-[8px]"
           >
             <input
+              aria-label="New decision option"
               value={newOpt}
               onChange={(e) => setNewOpt(e.target.value)}
-              placeholder="Add option (max 8)..."
-              className="h-[38px] min-w-0 flex-1 rounded-[10px] bg-black/35 px-[12px] text-[14px] text-white outline-none"
+              placeholder="Add option (max 8)…"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-white/10 bg-black/35 px-3 text-sm text-white"
             />
             <button type="submit" className="rounded-[10px] bg-[#46d4bb] px-[14px] text-[13px] font-bold text-[#071c18]">
               Add

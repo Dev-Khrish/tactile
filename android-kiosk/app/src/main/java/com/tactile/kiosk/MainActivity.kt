@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             }
+            addJavascriptInterface(TactileKioskBridge(), "TactileKiosk")
 
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -459,5 +461,72 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    inner class TactileKioskBridge {
+        @JavascriptInterface
+        fun isKiosk(): Boolean = true
+
+        @JavascriptInterface
+        fun getHostUrl(): String = prefs.getString(KEY_CUSTOM_URL, "") ?: ""
+
+        @JavascriptInterface
+        fun reconnect() {
+            handler.post { connectToPcHost() }
+        }
+
+        @JavascriptInterface
+        fun setHostUrl(url: String) {
+            val clean = url.trim().trimEnd('/')
+            if (clean.isEmpty()) {
+                prefs.edit().remove(KEY_CUSTOM_URL).apply()
+            } else {
+                prefs.edit().putString(KEY_CUSTOM_URL, clean).apply()
+            }
+            handler.post { connectToPcHost() }
+        }
+
+        @JavascriptInterface
+        fun resetAutoDetect() {
+            prefs.edit().remove(KEY_CUSTOM_URL).apply()
+            handler.post { connectToPcHost() }
+        }
+
+        @JavascriptInterface
+        fun verifyPin(pin: String): Boolean {
+            val currentPin = prefs.getString(KEY_PIN, DEFAULT_PIN) ?: DEFAULT_PIN
+            return pin == currentPin
+        }
+
+        @JavascriptInterface
+        fun exitKiosk(pin: String): Boolean {
+            val currentPin = prefs.getString(KEY_PIN, DEFAULT_PIN) ?: DEFAULT_PIN
+            if (pin != currentPin) return false
+            handler.post {
+                try {
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                } catch (_: Exception) {
+                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                    }
+                    startActivity(Intent.createChooser(homeIntent, "Select Home App"))
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun changePin(currentPin: String, newPin: String): Boolean {
+            val savedPin = prefs.getString(KEY_PIN, DEFAULT_PIN) ?: DEFAULT_PIN
+            val cleanNew = newPin.trim()
+            if (currentPin != savedPin || cleanNew.length < 4) return false
+            prefs.edit().putString(KEY_PIN, cleanNew).apply()
+            return true
+        }
+
+        @JavascriptInterface
+        fun openAdminDialog() {
+            handler.post { showUnlockChallengeDialog() }
+        }
     }
 }

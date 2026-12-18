@@ -294,8 +294,8 @@ export function TodoWidget() {
   const ringPct = todayTotal ? doneToday.length / todayTotal : 0
 
   return (
-    <Widget className="flex bg-[#14120e] text-[#f3eee8]">
-      <aside className="hidden w-[360px] shrink-0 flex-col px-[24px] pb-[24px] pt-[30px] @min-[1050px]:flex">
+    <Widget className="flex text-[#f3eee8]">
+      <aside className="hidden w-[clamp(240px,28cqw,340px)] shrink-0 flex-col border-r border-white/[0.06] px-5 pb-5 pt-6 @min-[920px]:flex">
         <div className="flex items-baseline justify-between px-[8px]">
           <span className="tc-serif text-[38px] font-semibold leading-none">To-do</span>
           <span className="text-[15px] text-white/40">{todayLabel}</span>

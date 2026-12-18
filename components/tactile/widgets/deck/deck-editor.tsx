@@ -121,7 +121,7 @@ export function DeckSlotModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-[20px] backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-[20px]"
       onClick={onClose}
     >
       <div

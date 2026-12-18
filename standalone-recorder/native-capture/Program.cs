@@ -1,0 +1,623 @@
+﻿using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using SharpGen.Runtime;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+using Vortice.Mathematics;
+using Vortice.MediaFoundation;
+using static Vortice.Direct3D11.D3D11;
+using static Vortice.DXGI.DXGI;
+using static Vortice.MediaFoundation.MediaFactory;
+
+internal static class Program
+{
+    [DllImport("winmm.dll")]
+    private static extern uint timeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint uPeriod);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWaitableTimerEx(IntPtr lpTimerAttributes, string? lpTimerName, uint dwFlags, uint dwDesiredAccess);
+
+    [DllImport("d3dcompiler_47.dll", CallingConvention = CallingConvention.Winapi, PreserveSig = true)]
+    private static extern int D3DCompile(
+        [MarshalAs(UnmanagedType.LPStr)] string srcData,
+        nuint srcDataSize,
+        [MarshalAs(UnmanagedType.LPStr)] string? sourceName,
+        IntPtr defines,
+        IntPtr include,
+        [MarshalAs(UnmanagedType.LPStr)] string entryPoint,
+        [MarshalAs(UnmanagedType.LPStr)] string target,
+        uint flags1,
+        uint flags2,
+        out IntPtr code,
+        out IntPtr errorMsgs);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ShaderParams
+    {
+        public float CursorX;
+        public float CursorY;
+        public float CursorW;
+        public float CursorH;
+    }
+
+    private static unsafe byte[] CompileHlsl(string source, string entryPoint, string profile)
+    {
+        int hr = D3DCompile(source, (nuint)source.Length, null, IntPtr.Zero, IntPtr.Zero, entryPoint, profile, 0, 0, out IntPtr codePtr, out IntPtr errPtr);
+        if (errPtr != IntPtr.Zero)
+        {
+            if (hr < 0)
+            {
+                IntPtr errBuf = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)(*(IntPtr**)errPtr)[3])(errPtr);
+                nuint errLen = ((delegate* unmanaged[Stdcall]<IntPtr, nuint>)(*(IntPtr**)errPtr)[4])(errPtr);
+                string errText = errBuf != IntPtr.Zero && errLen > 0 ? Marshal.PtrToStringAnsi(errBuf, (int)errLen) : $"hr=0x{hr:X8}";
+                ((delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(IntPtr**)errPtr)[2])(errPtr);
+                if (codePtr != IntPtr.Zero) ((delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(IntPtr**)codePtr)[2])(codePtr);
+                throw new InvalidOperationException($"HLSL {entryPoint} compile failed: {errText}");
+            }
+            ((delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(IntPtr**)errPtr)[2])(errPtr);
+        }
+        if (hr < 0 || codePtr == IntPtr.Zero)
+        {
+            throw new InvalidOperationException($"HLSL {entryPoint} compile failed: hr=0x{hr:X8}");
+        }
+        try
+        {
+            IntPtr bufPtr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)(*(IntPtr**)codePtr)[3])(codePtr);
+            nuint bufLen = ((delegate* unmanaged[Stdcall]<IntPtr, nuint>)(*(IntPtr**)codePtr)[4])(codePtr);
+            byte[] bytes = new byte[(int)bufLen];
+            Marshal.Copy(bufPtr, bytes, 0, bytes.Length);
+            return bytes;
+        }
+        finally
+        {
+            ((delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(IntPtr**)codePtr)[2])(codePtr);
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetWaitableTimer(IntPtr hTimer, ref long pDueTime, int lPeriod, IntPtr pfnCompletionRoutine, IntPtr lpArgToCompletionRoutine, bool fResume);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    private const uint CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x00000002;
+    private const uint TIMER_ALL_ACCESS = 0x1F0003;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CURSORINFO { public int cbSize; public int flags; public IntPtr hCursor; public POINT ptScreenPos; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ICONINFO { public bool fIcon; public int xHotspot; public int yHotspot; public IntPtr hbmMask; public IntPtr hbmColor; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFOHEADER
+    {
+        public uint biSize; public int biWidth; public int biHeight; public ushort biPlanes; public ushort biBitCount;
+        public uint biCompression; public uint biSizeImage; public int biXPelsPerMeter; public int biYPelsPerMeter;
+        public uint biClrUsed; public uint biClrImportant;
+    }
+
+    [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CURSORINFO pci);
+    [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+    [DllImport("user32.dll")] private static extern bool DrawIconEx(IntPtr hdc, int xLeft, int yTop, IntPtr hIcon, int cxWidth, int cyWidth, uint istepIfAniCur, IntPtr hbrFlickerFreeDraw, uint diFlags);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER pbmi, uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
+
+    [ComImport, Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ICodecAPI
+    {
+        [PreserveSig] int IsSupported(ref Guid Api);
+        [PreserveSig] int IsModifiable(ref Guid Api);
+        [PreserveSig] int GetParameterRange(ref Guid Api, out object ValueMin, out object ValueMax, out object SteppingDelta);
+        [PreserveSig] int GetParameterValues(ref Guid Api, out IntPtr Values, out uint ValuesCount);
+        [PreserveSig] int GetDefaultValue(ref Guid Api, out object Value);
+        [PreserveSig] int GetValue(ref Guid Api, out object Value);
+        [PreserveSig] int SetValue(ref Guid Api, [In] ref object Value);
+    }
+
+    private static readonly Guid CODECAPI_AVEncMPVGOPSize = new("95611b3b-b3a4-4f10-b122-4a207d73f331");
+    private static readonly Guid CODECAPI_AVEncCommonLowLatency = new("9d3ecd55-89e8-490a-970a-0c9548d5a56e");
+
+    private static int Main(string[] args)
+    {
+        int reqFps = 60;
+        int reqWidth = 0;
+        int reqHeight = 0;
+        int bitrateMbps = 32;
+        int outputIdx = 0;
+
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == "--fps" && int.TryParse(args[i + 1], out int f)) reqFps = Math.Clamp(f, 15, 240);
+            else if (args[i] == "--width" && int.TryParse(args[i + 1], out int w)) reqWidth = Math.Max(0, w);
+            else if (args[i] == "--height" && int.TryParse(args[i + 1], out int h)) reqHeight = Math.Max(0, h);
+            else if (args[i] == "--bitrate" && int.TryParse(args[i + 1], out int b)) bitrateMbps = Math.Clamp(b, 4, 80);
+            else if (args[i] == "--output" && int.TryParse(args[i + 1], out int o)) outputIdx = Math.Max(0, o);
+        }
+
+        timeBeginPeriod(1);
+        IntPtr hiResTimer = CreateWaitableTimerEx(IntPtr.Zero, null, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        MFStartup(true);
+
+        try
+        {
+            using IDXGIFactory1 factory = CreateDXGIFactory1<IDXGIFactory1>();
+            IDXGIAdapter1? chosenAdapter = null;
+            IDXGIOutput1? chosenOutput = null;
+            int srcWidth = 1920;
+            int srcHeight = 1080;
+            int deskLeft = 0;
+            int deskTop = 0;
+
+            int seen = 0;
+            for (uint aIdx = 0; factory.EnumAdapters1(aIdx, out IDXGIAdapter1 adapter).Success; aIdx++)
+            {
+                for (uint oIdx = 0; adapter.EnumOutputs(oIdx, out IDXGIOutput output).Success; oIdx++)
+                {
+                    if (seen == outputIdx)
+                    {
+                        var desc = output.Description;
+                        deskLeft = desc.DesktopCoordinates.Left;
+                        deskTop = desc.DesktopCoordinates.Top;
+                        srcWidth = desc.DesktopCoordinates.Right - desc.DesktopCoordinates.Left;
+                        srcHeight = desc.DesktopCoordinates.Bottom - desc.DesktopCoordinates.Top;
+                        chosenAdapter = adapter;
+                        chosenOutput = output.QueryInterface<IDXGIOutput1>();
+                        output.Dispose();
+                        break;
+                    }
+                    output.Dispose();
+                    seen++;
+                }
+                if (chosenOutput != null) break;
+                adapter.Dispose();
+            }
+
+            if (chosenAdapter == null || chosenOutput == null)
+            {
+                Console.Error.WriteLine("No DXGI output found.");
+                return 2;
+            }
+
+            using var _adapter = chosenAdapter;
+            using var _output = chosenOutput;
+
+            uint outWidth = (uint)(reqWidth > 0 ? (reqWidth & ~1) : (srcWidth & ~1));
+            uint outHeight = (uint)(reqHeight > 0 ? (reqHeight & ~1) : (srcHeight & ~1));
+
+            D3D11CreateDevice(
+                chosenAdapter,
+                DriverType.Unknown,
+                DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport,
+                new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0 },
+                out ID3D11Device? deviceNullable,
+                out ID3D11DeviceContext? contextNullable).CheckError();
+
+            using ID3D11Device device = deviceNullable!;
+            using ID3D11DeviceContext context = contextNullable!;
+            using var multithread = device.QueryInterface<ID3D11Multithread>();
+            multithread.SetMultithreadProtected(true);
+
+            using IMFDXGIDeviceManager dxgiManager = MFCreateDXGIDeviceManager();
+            dxgiManager.ResetDevice(device);
+
+            // GPU BGRA -> NV12 converter/scaler with exact sRGB -> BT.709 Studio (16-235) HLSL shaders
+            const string hlslSource = @"
+cbuffer Params : register(b0) {
+    float4 cursorRect; // x, y, w, h in normalized [0..1] screen UV space (w=0 when hidden)
+};
+Texture2D<float4> bgTex : register(t0);
+Texture2D<float4> curTex : register(t1);
+SamplerState linSamp : register(s0);
+
+struct VSOut {
+    float4 pos : SV_Position;
+    float2 uv  : TEXCOORD0;
+};
+
+VSOut VS_FullScreen(uint id : SV_VertexID) {
+    VSOut o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return o;
+}
+
+float3 SampleComposited(float2 uv) {
+    float3 rgb = bgTex.SampleLevel(linSamp, uv, 0).rgb;
+    if (cursorRect.z > 0.0) {
+        float2 cuv = (uv - cursorRect.xy) / cursorRect.zw;
+        if (cuv.x >= 0.0 && cuv.x <= 1.0 && cuv.y >= 0.0 && cuv.y <= 1.0) {
+            float4 c = curTex.SampleLevel(linSamp, cuv, 0);
+            float a = c.a;
+            if (a == 0.0 && max(c.r, max(c.g, c.b)) > 0.0) {
+                a = 1.0;
+            }
+            rgb = c.rgb + rgb * (1.0 - a);
+        }
+    }
+    return saturate(rgb);
+}
+
+float PS_Y(VSOut input) : SV_Target {
+    float3 rgb = SampleComposited(input.uv);
+    return 0.182586 * rgb.r + 0.614231 * rgb.g + 0.062007 * rgb.b + (16.0 / 255.0);
+}
+
+float2 PS_UV(VSOut input) : SV_Target {
+    float3 rgb = SampleComposited(input.uv);
+    float cb = -0.100644 * rgb.r - 0.338572 * rgb.g + 0.439216 * rgb.b + (128.0 / 255.0);
+    float cr =  0.439216 * rgb.r - 0.398942 * rgb.g - 0.040274 * rgb.b + (128.0 / 255.0);
+    return float2(cb, cr);
+}
+";
+            using var vsShader = device.CreateVertexShader(CompileHlsl(hlslSource, "VS_FullScreen", "vs_5_0"));
+            using var psY = device.CreatePixelShader(CompileHlsl(hlslSource, "PS_Y", "ps_5_0"));
+            using var psUV = device.CreatePixelShader(CompileHlsl(hlslSource, "PS_UV", "ps_5_0"));
+            using var linSampler = device.CreateSamplerState(new SamplerDescription(
+                Filter.MinMagMipLinear,
+                TextureAddressMode.Clamp,
+                TextureAddressMode.Clamp,
+                TextureAddressMode.Clamp));
+            using var paramBuffer = device.CreateBuffer(new BufferDescription
+            {
+                ByteWidth = 16,
+                Usage = ResourceUsage.Dynamic,
+                BindFlags = BindFlags.ConstantBuffer,
+                CPUAccessFlags = CpuAccessFlags.Write,
+            });
+
+            bool cs1Ok = true;
+            const int cursorSize = 64;
+            using var cursorTex = device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = cursorSize,
+                Height = cursorSize,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.B8G8R8A8_UNorm,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.ShaderResource,
+            });
+            using var cursorSrv = device.CreateShaderResourceView(cursorTex);
+            bool cursorStreamSupported = true;
+
+            using var bgraTex = device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = (uint)srcWidth,
+                Height = (uint)srcHeight,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.B8G8R8A8_UNorm,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
+            });
+            using var bgraSrv = device.CreateShaderResourceView(bgraTex);
+
+            using var nv12Tex = device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = outWidth,
+                Height = outHeight,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.NV12,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.RenderTarget | BindFlags.VideoEncoder,
+            });
+            using var nv12RtvY = device.CreateRenderTargetView(nv12Tex, new RenderTargetViewDescription
+            {
+                Format = Format.R8_UNorm,
+                ViewDimension = RenderTargetViewDimension.Texture2D,
+                Texture2D = new Texture2DRenderTargetView { MipSlice = 0 },
+            });
+            using var nv12RtvUV = device.CreateRenderTargetView(nv12Tex, new RenderTargetViewDescription
+            {
+                Format = Format.R8G8_UNorm,
+                ViewDimension = RenderTargetViewDimension.Texture2D,
+                Texture2D = new Texture2DRenderTargetView { MipSlice = 0 },
+            });
+
+            // Find Hardware H.264 MFT (NVENC / AMF / QSV): MFT_ENUM_FLAG_HARDWARE(0x4) | LOCALMFT(0x8) | SORTANDFILTER(0x40)
+            var outReg = new RegisterTypeInfo { GuidMajorType = MediaTypeGuids.Video, GuidSubtype = VideoFormatGuids.H264 };
+            MFTEnumEx(
+                TransformCategoryGuids.VideoEncoder,
+                0x00000004u | 0x00000008u | 0x00000040u,
+                null,
+                outReg,
+                out IntPtr activatePtrs,
+                out uint activateCount);
+
+            if (activateCount == 0 || activatePtrs == IntPtr.Zero)
+            {
+                Console.Error.WriteLine("No hardware H.264 MFT found.");
+                return 3;
+            }
+
+            IMFTransform encoder;
+            string encName = "Hardware H264 MFT";
+            try
+            {
+                using var firstAct = new IMFActivate(Marshal.ReadIntPtr(activatePtrs, 0));
+                encName = firstAct.FriendlyName ?? encName;
+                encoder = firstAct.ActivateObject<IMFTransform>();
+                for (int i = 1; i < activateCount; i++)
+                {
+                    using var other = new IMFActivate(Marshal.ReadIntPtr(activatePtrs, i * IntPtr.Size));
+                }
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(activatePtrs);
+            }
+
+            using var _enc = encoder;
+            using (var attrs = encoder.Attributes)
+            {
+                if (attrs.GetUInt32(TransformAttributeKeys.TransformAsync, out uint isAsync).Success && isAsync != 0)
+                {
+                    attrs.Set(TransformAttributeKeys.TransformAsyncUnlock, 1u);
+                }
+            }
+            encoder.ProcessMessage(TMessageType.MessageSetD3DManager, (nuint)dxgiManager.NativePointer);
+
+            try
+            {
+                if (Marshal.GetObjectForIUnknown(encoder.NativePointer) is ICodecAPI codecApi)
+                {
+                    object gopVal = (uint)(reqFps * 2);
+                    Guid gopGuid = CODECAPI_AVEncMPVGOPSize;
+                    codecApi.SetValue(ref gopGuid, ref gopVal);
+
+                    object llVal = true;
+                    Guid llGuid = CODECAPI_AVEncCommonLowLatency;
+                    codecApi.SetValue(ref llGuid, ref llVal);
+                }
+            }
+            catch { }
+
+            using (var outType = MFCreateMediaType())
+            {
+                outType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
+                outType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.H264);
+                outType.Set(MediaTypeAttributeKeys.AvgBitrate, (uint)(bitrateMbps * 1_000_000));
+                outType.Set(MediaTypeAttributeKeys.InterlaceMode, (uint)VideoInterlaceMode.Progressive);
+                outType.Set(MediaTypeAttributeKeys.FrameSize, ((ulong)outWidth << 32) | outHeight);
+                outType.Set(MediaTypeAttributeKeys.FrameRate, ((ulong)(uint)reqFps << 32) | 1u);
+                outType.Set(MediaTypeAttributeKeys.Mpeg2Profile, 100u); // High profile
+                outType.Set(MediaTypeAttributeKeys.YuvMatrix, 2u); // BT.709
+                outType.Set(MediaTypeAttributeKeys.VideoNominalRange, 2u); // 16-235
+                outType.Set(MediaTypeAttributeKeys.VideoPrimaries, 2u); // BT.709
+                outType.Set(MediaTypeAttributeKeys.TransferFunction, 5u); // 709
+                encoder.SetOutputType(0, outType, 0);
+            }
+
+            using (var inType = MFCreateMediaType())
+            {
+                inType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
+                inType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.NV12);
+                inType.Set(MediaTypeAttributeKeys.InterlaceMode, (uint)VideoInterlaceMode.Progressive);
+                inType.Set(MediaTypeAttributeKeys.FrameSize, ((ulong)outWidth << 32) | outHeight);
+                inType.Set(MediaTypeAttributeKeys.FrameRate, ((ulong)(uint)reqFps << 32) | 1u);
+                inType.Set(MediaTypeAttributeKeys.YuvMatrix, 2u); // BT.709
+                inType.Set(MediaTypeAttributeKeys.VideoNominalRange, 2u); // 16-235
+                inType.Set(MediaTypeAttributeKeys.VideoPrimaries, 2u); // BT.709
+                inType.Set(MediaTypeAttributeKeys.TransferFunction, 5u); // 709
+                encoder.SetInputType(0, inType, 0);
+            }
+
+            encoder.ProcessMessage(TMessageType.MessageNotifyBeginStreaming, UIntPtr.Zero);
+            encoder.ProcessMessage(TMessageType.MessageNotifyStartOfStream, UIntPtr.Zero);
+
+            using IDXGIOutputDuplication dup = chosenOutput.DuplicateOutput(device);
+            using Stream stdout = Console.OpenStandardOutput();
+
+            var outStreamInfo = encoder.GetOutputStreamInfo(0);
+            bool encoderAllocates = ((OutputStreamInfoFlags)outStreamInfo.Flags & (OutputStreamInfoFlags.OutputStreamProvidesSamples | OutputStreamInfoFlags.OutputStreamCanProvideSamples)) != 0;
+
+            Console.Error.WriteLine($"READY:{outWidth}x{outHeight}@{reqFps}:{encName}:cursor={cursorStreamSupported}:cs1={cs1Ok}");
+
+            long freq = Stopwatch.Frequency;
+            long intervalTicks = freq / reqFps;
+            long frameDuration100Ns = 10_000_000L / reqFps;
+            long nextTick = Stopwatch.GetTimestamp();
+            long frameIndex = 0;
+            IntPtr lastCursorHandle = IntPtr.Zero;
+            int cursorHotX = 0, cursorHotY = 0;
+            byte[] cursorPixels = new byte[64 * 64 * 4];
+
+            while (true)
+            {
+                var res = dup.AcquireNextFrame(0, out _, out IDXGIResource? desktopRes);
+                if (res.Success && desktopRes != null)
+                {
+                    using (desktopRes)
+                    using (var tex = desktopRes.QueryInterface<ID3D11Texture2D>())
+                    {
+                        context.CopyResource(bgraTex, tex);
+                    }
+                    dup.ReleaseFrame();
+                }
+
+                // Composite desktop + cursor -> NV12 (exact Rec.709 Studio 16-235) via HLSL
+                ShaderParams sp = default;
+                var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+                if (GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && ci.hCursor != IntPtr.Zero)
+                {
+                    if (ci.hCursor != lastCursorHandle)
+                    {
+                        lastCursorHandle = ci.hCursor;
+                        if (GetIconInfo(ci.hCursor, out ICONINFO ii))
+                        {
+                            cursorHotX = ii.xHotspot;
+                            cursorHotY = ii.yHotspot;
+                            if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+                            if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
+                        }
+                        var bmi = new BITMAPINFOHEADER
+                        {
+                            biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                            biWidth = 64,
+                            biHeight = -64,
+                            biPlanes = 1,
+                            biBitCount = 32,
+                            biCompression = 0,
+                        };
+                        IntPtr hdc = CreateCompatibleDC(IntPtr.Zero);
+                        IntPtr hBmp = CreateDIBSection(hdc, ref bmi, 0, out IntPtr bitsPtr, IntPtr.Zero, 0);
+                        if (hBmp != IntPtr.Zero && bitsPtr != IntPtr.Zero)
+                        {
+                            IntPtr old = SelectObject(hdc, hBmp);
+                            Marshal.Copy(new byte[64 * 64 * 4], 0, bitsPtr, 64 * 64 * 4);
+                            DrawIconEx(hdc, 0, 0, ci.hCursor, 0, 0, 0, IntPtr.Zero, 3);
+                            Marshal.Copy(bitsPtr, cursorPixels, 0, cursorPixels.Length);
+                            SelectObject(hdc, old);
+                            DeleteObject(hBmp);
+                            context.UpdateSubresource(cursorPixels, cursorTex, 0, 64 * 4);
+                        }
+                        DeleteDC(hdc);
+                    }
+                    int relX = ci.ptScreenPos.X - deskLeft - cursorHotX;
+                    int relY = ci.ptScreenPos.Y - deskTop - cursorHotY;
+                    if (relX >= -64 && relY >= -64 && relX < srcWidth && relY < srcHeight)
+                    {
+                        sp.CursorX = relX / (float)srcWidth;
+                        sp.CursorY = relY / (float)srcHeight;
+                        sp.CursorW = 64.0f / srcWidth;
+                        sp.CursorH = 64.0f / srcHeight;
+                    }
+                }
+
+                var mapped = context.Map(paramBuffer, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
+                Marshal.StructureToPtr(sp, mapped.DataPointer, false);
+                context.Unmap(paramBuffer, 0);
+
+                context.IASetInputLayout(null);
+                context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+                context.VSSetShader(vsShader);
+                context.PSSetConstantBuffer(0, paramBuffer);
+                context.PSSetShaderResources(0, new[] { bgraSrv, cursorSrv });
+                context.PSSetSampler(0, linSampler);
+
+                // Pass 1: Y plane (full outWidth x outHeight)
+                context.RSSetViewport(0, 0, outWidth, outHeight);
+                context.OMSetRenderTargets(nv12RtvY);
+                context.PSSetShader(psY);
+                context.Draw(3, 0);
+
+                // Pass 2: UV plane (outWidth/2 x outHeight/2)
+                context.RSSetViewport(0, 0, outWidth / 2f, outHeight / 2f);
+                context.OMSetRenderTargets(nv12RtvUV);
+                context.PSSetShader(psUV);
+                context.Draw(3, 0);
+
+                context.OMSetRenderTargets((ID3D11RenderTargetView?)null);
+
+                using (IMFSample inSample = MFCreateSample())
+                using (IMFMediaBuffer dxgiBuf = MFCreateDXGISurfaceBuffer(typeof(ID3D11Texture2D).GUID, nv12Tex, 0, false))
+                {
+                    inSample.AddBuffer(dxgiBuf);
+                    inSample.SampleTime = frameIndex * frameDuration100Ns;
+                    inSample.SampleDuration = frameDuration100Ns;
+
+                    for (int attempt = 0; attempt < 25; attempt++)
+                    {
+                        // Drain any ready output first
+                        while (true)
+                        {
+                            var outBuf = new OutputDataBuffer();
+                            IMFSample? ownedSample = null;
+                            if (!encoderAllocates)
+                            {
+                                ownedSample = MFCreateSample();
+                                using var buf = MFCreateMemoryBuffer((int)Math.Max((uint)outStreamInfo.Size, 1024u * 1024u));
+                                ownedSample.AddBuffer(buf);
+                                outBuf.Sample = ownedSample;
+                            }
+                            var outRes = encoder.ProcessOutput(ProcessOutputFlags.None, 1, ref outBuf, out _);
+                            if (outRes == Vortice.MediaFoundation.ResultCode.TransformNeedMoreInput)
+                            {
+                                ownedSample?.Dispose();
+                                break;
+                            }
+                            if (outRes.Success && outBuf.Sample != null)
+                            {
+                                using var sample = outBuf.Sample;
+                                using var buf = sample.ConvertToContiguousBuffer();
+                                buf.Lock(out IntPtr ptr, out _, out int curLen);
+                                if (curLen > 0)
+                                {
+                                    byte[] managed = new byte[curLen];
+                                    Marshal.Copy(ptr, managed, 0, curLen);
+                                    stdout.Write(managed, 0, curLen);
+                                    stdout.Flush();
+                                }
+                                buf.Unlock();
+                            }
+                            else
+                            {
+                                ownedSample?.Dispose();
+                                break;
+                            }
+                        }
+
+                        try
+                        {
+                            encoder.ProcessInput(0, inSample, 0);
+                            break;
+                        }
+                        catch (SharpGenException ex) when (ex.HResult == unchecked((int)0xC00D36B5))
+                        {
+                            Thread.Sleep(1);
+                        }
+                    }
+                }
+
+                frameIndex++;
+                nextTick += intervalTicks;
+                long now = Stopwatch.GetTimestamp();
+                long remainingTicks = nextTick - now;
+                if (remainingTicks < -intervalTicks * 3)
+                {
+                    nextTick = now;
+                }
+                else if (remainingTicks > 0 && hiResTimer != IntPtr.Zero)
+                {
+                    long due100Ns = -(remainingTicks * 10_000_000L / freq);
+                    if (due100Ns < 0)
+                    {
+                        SetWaitableTimer(hiResTimer, ref due100Ns, 0, IntPtr.Zero, IntPtr.Zero, false);
+                        WaitForSingleObject(hiResTimer, 50);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"ERROR:{ex}");
+            return 1;
+        }
+        finally
+        {
+            if (hiResTimer != IntPtr.Zero) CloseHandle(hiResTimer);
+            MFShutdown();
+            timeEndPeriod(1);
+        }
+    }
+}

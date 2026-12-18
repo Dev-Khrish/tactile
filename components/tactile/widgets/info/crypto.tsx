@@ -149,9 +149,9 @@ export function CryptoWidget() {
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Search any coin (e.g. Bitcoin, Kaspa, Pepe, Monero)"
+            placeholder="Search any coin (e.g. Bitcoin, Kaspa, Pepe, Monero)…"
             aria-label="Search cryptocurrency"
-            className="h-[42px] w-full rounded-[12px] bg-black/40 px-[14px] text-[15px] text-white outline-none placeholder:text-white/35"
+            className="h-10 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white placeholder:text-white/35"
           />
           {searching && <div className="mt-[8px] px-[4px] text-[12px] text-white/40">Searching…</div>}
           {searchResults.length > 0 && (
@@ -181,27 +181,27 @@ export function CryptoWidget() {
         </div>
       )}
 
-      <div className="tc-noscroll mt-[18px] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto">
+      <div className="tc-noscroll mt-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
         {coins.length > 0 ? (
           coins.map((c) => {
             const ch = Number(c.change24h || 0)
             return (
-              <div key={c.id} className="group flex min-h-[68px] flex-1 items-center gap-[16px] rounded-[20px] bg-white/[0.04] px-[20px]">
+              <div key={c.id} className="group flex min-h-[clamp(48px,8cqh,66px)] flex-1 items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.035] px-3.5 py-2">
                 {c.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={c.image} alt={c.symbol} className="size-[44px] shrink-0 rounded-full object-cover" />
+                  <img src={c.image} alt={c.symbol} className="size-[clamp(30px,4cqw,40px)] shrink-0 rounded-full object-cover" />
                 ) : (
-                  <span className="flex size-[44px] shrink-0 items-center justify-center rounded-full text-[16px] font-bold text-black" style={{ background: c.color }}>
+                  <span className="flex size-[clamp(30px,4cqw,40px)] shrink-0 items-center justify-center rounded-full text-sm font-bold text-black" style={{ background: c.color }}>
                     {c.symbol[0]}
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="text-[22px] font-bold leading-none">{c.symbol}</div>
-                  <div className="mt-[4px] truncate text-[13px] text-white/40">{c.name}</div>
+                  <div className="truncate text-[clamp(14px,2cqw,20px)] font-bold leading-none">{c.symbol}</div>
+                  <div className="mt-1 truncate text-xs text-white/45">{c.name}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[22px] font-semibold tabular-nums">{formatCryptoPrice(c.price, c.currencySymbol || '$')}</div>
-                  <div className={cn('text-[14px] font-semibold tabular-nums', ch >= 0 ? 'text-[#3fd07a]' : 'text-[#f0504f]')}>
+                  <div className="tc-mono text-[clamp(14px,2cqw,20px)] font-semibold tabular-nums">{formatCryptoPrice(c.price, c.currencySymbol || '$')}</div>
+                  <div className={cn('tc-mono text-xs font-semibold tabular-nums', ch >= 0 ? 'text-[#3fd07a]' : 'text-[#f0504f]')}>
                     {ch >= 0 ? '+' : ''}
                     {ch.toFixed(2)}%
                   </div>

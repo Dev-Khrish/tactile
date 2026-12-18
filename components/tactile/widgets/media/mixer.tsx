@@ -160,7 +160,7 @@ export function MixerWidget() {
 
   useEffect(() => {
     void fetchMixer()
-    const id = setInterval(() => void fetchMixer(), 750)
+    const id = setInterval(() => void fetchMixer(), 1500)
     const onReconnect = () => void fetchMixer()
     window.addEventListener('tactile:reconnect', onReconnect)
     return () => {

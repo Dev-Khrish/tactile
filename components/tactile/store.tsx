@@ -92,6 +92,8 @@ const DEFAULT_SLOTS: (WidgetId | null)[] = ['obs', 'chat', 'mixer', 'spotify', '
 
 type Wallpaper = 'aurora' | 'earth'
 
+export type ThemePackId = 'tactile' | 'neondusk' | 'frostline' | 'phosphor' | 'inkwell'
+
 export type CryptoCurrency = 'usd' | 'inr' | 'eur' | 'gbp'
 
 export type CountdownState = {
@@ -161,6 +163,7 @@ export type DeviceState = {
   controlCentreSection: 'widgets' | 'settings'
   displayMode: boolean
   wallpaper: Wallpaper
+  themePack?: ThemePackId
   masterVolume: number
   obsScene: string
   micMuted: boolean
@@ -317,6 +320,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     controlCentreSection: 'widgets',
     displayMode: false,
     wallpaper: 'aurora',
+    themePack: 'tactile',
     masterVolume: 72,
     obsScene: 'Just Chatting',
     micMuted: false,

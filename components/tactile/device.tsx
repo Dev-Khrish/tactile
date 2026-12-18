@@ -26,10 +26,12 @@ export function Device() {
       const h = el.clientHeight || window.innerHeight
       const aspect = w / Math.max(1, h)
       if (aspect >= 2.3) {
-        // Ultra-wide 32:9 display: keep native 2560x720 proportions
         setViewport({ w: SCREEN_W, h: SCREEN_H, scale: Math.min(w / SCREEN_W, h / SCREEN_H) })
+      } else if (aspect < 1.1) {
+        const vw = Math.max(820, Math.round(920 * aspect))
+        const vh = Math.round(vw / Math.max(0.25, aspect))
+        setViewport({ w: vw, h: vh, scale: w / vw })
       } else {
-        // Standard desktop / tablet / phone: preserve minimum 1440px logical width & ~860px height so widgets never overlap
         const vw = Math.max(1440, Math.round(860 * aspect))
         const vh = Math.round(vw / Math.max(0.25, aspect))
         setViewport({ w: vw, h: vh, scale: w / vw })
@@ -141,7 +143,7 @@ export function Device() {
     if (target?.closest('[role="slider"], input, textarea, select, iframe, [data-no-swipe]')) return
     const rect = boxRef.current?.getBoundingClientRect()
     const relY = rect ? e.clientY - rect.top : e.clientY
-    const startRelY = compact ? relY : relY / Math.max(0.25, viewport.scale)
+    const startRelY = relY / Math.max(0.25, viewport.scale)
     const topZone = startRelY <= 90
     const onInteractive = Boolean(target?.closest('button, a, [role="button"]'))
     const blockHoriz = Boolean(target?.closest('.overflow-x-auto'))
@@ -207,14 +209,14 @@ export function Device() {
       rafRef.current = null
       if (!draggingRef.current) return
       if (g.axis === 'y') {
-        const scaledDy = compact ? Math.max(0, dy) : Math.max(0, dy / Math.max(0.25, viewport.scale))
+        const scaledDy = Math.max(0, dy / Math.max(0.25, viewport.scale))
         const shadeY = g.topZone ? Math.max(0, g.startRelY + scaledDy) : scaledDy
         if (shadeRef.current) {
           shadeRef.current.style.transition = 'none'
           shadeRef.current.style.transform = `translate3d(0, calc(-100% + ${shadeY}px), 0)`
         }
       } else if (g.axis === 'x') {
-        const rawX = compact ? dx : dx / Math.max(0.25, viewport.scale)
+        const rawX = dx / Math.max(0.25, viewport.scale)
         const idx = compact ? compactIndex : activePageIndex
         const maxIdx = compact ? compactSlideCount - 1 : pages.length - 1
         const atEdge = (idx <= 0 && rawX > 0) || (idx >= maxIdx && rawX < 0)
@@ -247,7 +249,7 @@ export function Device() {
 
     if (!cancelled && g.axis === 'y') {
       lastSwipeAtRef.current = Date.now()
-      const halfH = (boxRef.current?.clientHeight ?? (compact ? window.innerHeight : viewport.h * viewport.scale)) * 0.5
+      const halfH = (boxRef.current?.clientHeight ?? viewport.h * viewport.scale) * 0.5
       if (dy >= halfH || (dy > 80 && vy > 0.52)) {
         clearDragTransforms(nextIdx)
         device.openControlCentre()
@@ -255,7 +257,7 @@ export function Device() {
       }
     } else if (!cancelled && g.axis === 'x') {
       lastSwipeAtRef.current = Date.now()
-      const halfW = (boxRef.current?.clientWidth ?? (compact ? window.innerWidth : viewport.w * viewport.scale)) * 0.5
+      const halfW = (boxRef.current?.clientWidth ?? viewport.w * viewport.scale) * 0.5
       const flickDist = Math.min(220, halfW * 0.45)
       if (Math.abs(dx) >= halfW || (Math.abs(dx) >= flickDist && Math.abs(vx) >= 0.75)) {
         if (compact) {
@@ -297,44 +299,48 @@ export function Device() {
   return (
     <div
       ref={outerRef}
-      className={`flex h-dvh w-full items-center justify-center overflow-hidden bg-[#08080b]${compact ? ' fixed inset-0 z-10' : ''}`}
+      className="fixed inset-0 z-10 flex h-dvh w-full items-center justify-center overflow-hidden bg-[#06070b]"
     >
-      <div className="relative flex w-full items-center justify-center">
+      <div
+        ref={boxRef}
+        className="tc-screen relative mx-auto overflow-hidden bg-[#06070b]"
+        style={{
+          width: viewport.w * viewport.scale,
+          height: viewport.h * viewport.scale,
+        }}
+      >
         <div
-          ref={boxRef}
-          className={`tc-screen relative mx-auto overflow-hidden bg-[#08080b]${compact ? ' h-dvh w-full' : ''}`}
-          style={compact ? { height: '100dvh' } : {
-            width: viewport.w * viewport.scale,
-            height: viewport.h * viewport.scale,
+          ref={stageRef}
+          data-theme={device.themePack || 'tactile'}
+          onPointerDownCapture={onStagePointerDown}
+          onPointerMoveCapture={onStagePointerMove}
+          onPointerUpCapture={(e) => finishStageGesture(e, false)}
+          onPointerCancelCapture={(e) => finishStageGesture(e, true)}
+          onClickCapture={(e) => {
+            if (Date.now() - lastSwipeAtRef.current < 260) {
+              e.stopPropagation()
+              e.preventDefault()
+            }
+          }}
+          className="@container absolute left-0 top-0 origin-top-left touch-none"
+          style={{
+            width: viewport.w,
+            height: viewport.h,
+            transform: `scale(${viewport.scale})`,
+            backgroundColor: 'var(--tc-stage-bg, #06070b)',
+            backgroundImage: 'var(--tc-stage-grad)',
           }}
         >
           <div
-            ref={stageRef}
-            onPointerDownCapture={onStagePointerDown}
-            onPointerMoveCapture={onStagePointerMove}
-            onPointerUpCapture={(e) => finishStageGesture(e, false)}
-            onPointerCancelCapture={(e) => finishStageGesture(e, true)}
-            onClickCapture={(e) => {
-              if (Date.now() - lastSwipeAtRef.current < 260) {
-                e.stopPropagation()
-                e.preventDefault()
-              }
-            }}
-            className="@container absolute left-0 top-0 origin-top-left touch-none"
-            style={compact ? { width: '100%', height: '100%' } : {
-              width: viewport.w,
-              height: viewport.h,
-              transform: `scale(${viewport.scale})`,
+            id="tactile-main"
+            className="absolute inset-0 flex flex-col px-4 py-3 will-change-[opacity,transform] transition-[opacity,transform] duration-300"
+            style={{
+              opacity: device.displayMode ? 0 : 1,
+              visibility: device.displayMode ? 'hidden' : 'visible',
+              transform: device.displayMode ? 'scale(0.97)' : 'scale(1)',
+              pointerEvents: device.displayMode ? 'none' : 'auto',
             }}
           >
-            <div
-              className={`absolute inset-0 will-change-[opacity,transform] transition-[opacity,transform] duration-500 ${compact ? 'flex flex-col px-[10px] pt-[max(12px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))]' : 'px-[16px] py-[12px]'}`}
-              style={{
-                opacity: device.displayMode ? 0 : 1,
-                transform: device.displayMode ? 'scale(0.97)' : 'scale(1)',
-                pointerEvents: device.displayMode ? 'none' : 'auto',
-              }}
-            >
               {compact ? (
                 <>
                   {!device.homeScreen && <WidgetsTopBar compact />}
@@ -482,7 +488,7 @@ export function Device() {
                                           : 'col-span-1 row-span-1'
                                         : ''
                                 return (
-                                  <div key={`${pg.id}-${i}-${widgetId ?? 'empty'}`} className={`min-h-0 min-w-0 ${spanClass}`}>
+                                  <div key={`${pg.id}-${i}-${widgetId ?? 'empty'}`} className={`tc-tile-contain min-h-0 min-w-0 ${spanClass}`}>
                                     {Comp ? <Comp /> : (
                                       <button
                                         type="button"
@@ -507,7 +513,7 @@ export function Device() {
                                 const weights = pgWeights.length === pgLayout.cols.length ? pgWeights : [...pgLayout.cols]
                                 return (
                                   <Fragment key={`${pg.id}-${i}-${widgetId ?? 'empty'}`}>
-                                    <div className="min-h-0 min-w-0" style={{ flex: `${weights[i]} 1 0%` }}>
+                                    <div className="tc-tile-contain min-h-0 min-w-0" style={{ flex: `${weights[i]} 1 0%` }}>
                                       {Comp ? <Comp /> : (
                                         <button
                                           type="button"
@@ -579,7 +585,6 @@ export function Device() {
             )}
 
             <ControlCentre shadeRef={shadeRef} />
-          </div>
         </div>
       </div>
     </div>
@@ -634,13 +639,13 @@ function Wallpaper() {
       {toastKey > 0 && (
         <div
           key={toastKey}
-          className="pointer-events-none absolute left-1/2 top-[300px] z-30 flex -translate-x-1/2 items-center gap-[14px] rounded-full bg-[#0c1426]/70 px-[34px] py-[18px] text-[30px] font-semibold text-white/70 backdrop-blur-md"
+          className="pointer-events-none fixed left-1/2 top-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-full border border-white/15 bg-[#0c1426]/95 px-6 py-3 text-base font-semibold text-white/90 shadow-2xl"
           style={{ animation: 'tc-toast 2.6s ease forwards' }}
         >
           Display mode
-          <span className="flex gap-[8px] text-[18px] font-medium text-white/40">
+          <span className="flex gap-1.5 text-xs font-medium text-white/50">
             {['Ctrl', 'Alt', 'D'].map((k) => (
-              <kbd key={k} className="rounded-[10px] bg-white/10 px-[12px] py-[5px] font-sans">
+              <kbd key={k} className="rounded-md bg-white/10 px-2 py-0.5 font-sans">
                 {k}
               </kbd>
             ))}

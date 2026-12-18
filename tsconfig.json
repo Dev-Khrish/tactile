@@ -29,5 +29,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "server/data"]
+  "exclude": ["node_modules", "server/data", "_backup_ui"]
 }

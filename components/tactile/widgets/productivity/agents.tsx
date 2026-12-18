@@ -206,8 +206,8 @@ export function AgentsWidget() {
     })
 
     const pollId = setInterval(() => {
-      if (!document.hidden) void loadSnapshot()
-    }, 3000)
+      if (!document.hidden && (!es || es.readyState !== EventSource.OPEN)) void loadSnapshot()
+    }, 5000)
 
     const onVisible = () => {
       if (!document.hidden) {

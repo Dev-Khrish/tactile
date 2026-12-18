@@ -52,7 +52,7 @@ export function Widget({
     <section
       style={{ contain: 'layout paint style', ...style }}
       className={cn(
-        'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#121318] text-white transition-[border-color,box-shadow] duration-200 hover:border-white/[0.11]',
+        'tc-widget-enter @container relative h-full min-w-0 overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#10131b]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_12px_32px_rgba(0,0,0,0.35)] transition-[border-color,box-shadow] duration-200 hover:border-white/[0.14]',
         className,
       )}
     >
@@ -75,18 +75,23 @@ export function WidgetHeader({
   dot?: boolean
 }) {
   return (
-    <header className="flex items-center gap-[12px]">
-      <div className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-white/[0.05] text-white/60 [&_svg]:size-[19px]">
+    <header className="flex items-center gap-3 min-w-0">
+      <div
+        aria-hidden="true"
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-white/75 [&_svg]:size-[18px]"
+      >
         {icon}
       </div>
       <div className="min-w-0 flex-1">
         {label && (
-          <div className="flex items-center gap-[6px] truncate text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-white/40">
-            {dot && <span className="size-[7px] shrink-0 rounded-full bg-white/35" />}
+          <div className="flex items-center gap-1.5 truncate text-[11px] font-semibold uppercase leading-none tracking-[0.14em] text-white/45">
+            {dot && <span aria-hidden="true" className="size-[6px] shrink-0 rounded-full bg-[var(--tc-accent,#46d4bb)]" />}
             <span className="truncate">{label}</span>
           </div>
         )}
-        <div className={cn('truncate text-[clamp(17px,2cqw,22px)] font-bold leading-tight tracking-[-0.01em]', label && 'mt-[4px]')}>{title}</div>
+        <div className={cn('truncate text-[clamp(16px,1.8cqw,21px)] font-bold leading-tight tracking-[-0.015em] text-white/95', label && 'mt-1')}>
+          {title}
+        </div>
       </div>
       {right}
     </header>
@@ -110,7 +115,7 @@ export function RoundButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'flex size-[40px] shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-white/65 transition-colors hover:bg-white/[0.1] active:bg-white/15 [&_svg]:size-[19px]',
+        'flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.05] text-white/70 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/15 hover:bg-white/[0.1] hover:text-white active:scale-[0.96] [&_svg]:size-[18px]',
         className,
       )}
     >

@@ -534,7 +534,7 @@ export function ClipsWidget() {
             className="size-full object-contain"
           />
           {!videoReady && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-[10px] bg-[#0c0e14]/90 backdrop-blur-sm">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-[10px] bg-[#0c0e14]/95">
               {selectedClip.thumbUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -550,7 +550,7 @@ export function ClipsWidget() {
             </div>
           )}
           {streamStatus && (
-            <div className="pointer-events-none absolute left-[10px] top-[10px] rounded-full bg-black/75 px-[9px] py-[3px] text-[10px] font-semibold text-[#3fd07a] backdrop-blur-sm">
+            <div className="pointer-events-none absolute left-[10px] top-[10px] rounded-full bg-black/85 px-[9px] py-[3px] text-[10px] font-semibold text-[#3fd07a]">
               {streamStatus}
             </div>
           )}
