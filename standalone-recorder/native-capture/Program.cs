@@ -45,9 +45,46 @@ internal static class Program
         public float CursorW;
         public float CursorH;
         public float IsHdr;
-        public float Pad1;
+        public float SdrWhiteScale;
         public float Pad2;
         public float Pad3;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetDisplayConfigBufferSizes(uint flags, out uint numPathArrayElements, out uint numModeInfoArrayElements);
+
+    [DllImport("user32.dll")]
+    private static extern int QueryDisplayConfig(uint flags, ref uint numPathArrayElements, [Out] byte[] pathInfoArray, ref uint numModeInfoArrayElements, [Out] byte[] modeInfoArray, IntPtr currentTopologyId);
+
+    [DllImport("user32.dll")]
+    private static extern int DisplayConfigGetDeviceInfo(byte[] requestPacket);
+
+    private static float GetWindowsSdrWhiteScale()
+    {
+        try
+        {
+            const uint QDC_ONLY_ACTIVE_PATHS = 2;
+            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount) != 0 || pathCount == 0)
+                return 2.5f;
+            byte[] paths = new byte[pathCount * 72];
+            byte[] modes = new byte[modeCount * 64];
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
+                return 2.5f;
+            // DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL = 11, struct size = 24 bytes
+            byte[] pkt = new byte[24];
+            BitConverter.GetBytes(11).CopyTo(pkt, 0);   // type = 11
+            BitConverter.GetBytes(24).CopyTo(pkt, 4);   // size = 24
+            Array.Copy(paths, 20, pkt, 8, 8);           // targetInfo.adapterId
+            Array.Copy(paths, 28, pkt, 16, 4);          // targetInfo.id
+            if (DisplayConfigGetDeviceInfo(pkt) == 0)
+            {
+                uint whiteLevel = BitConverter.ToUInt32(pkt, 20);
+                if (whiteLevel >= 1000 && whiteLevel <= 12000)
+                    return whiteLevel / 1000.0f;
+            }
+        }
+        catch { }
+        return 2.5f;
     }
 
     private static unsafe byte[] CompileHlsl(string source, string entryPoint, string profile)
@@ -252,10 +289,16 @@ float3 LinearToSrgb(float3 c) {
 float3 SampleComposited(float2 uv) {
     float3 rgb = bgTex.SampleLevel(linSamp, uv, 0).rgb;
     if (flags.x > 0.5) {
-        // scRGB linear HDR/EDR (1.0 = 80 nits, SDR desktop ~2.5-3.75): soft highlight rolloff + sRGB
-        rgb = max(rgb, 0.0);
-        rgb = rgb / (1.0 + rgb * 0.25);
-        rgb = LinearToSrgb(rgb);
+        // scRGB linear HDR (1.0 = 80 nits): scale by exact Windows SDR White Level (flags.y) so SDR matches 1:1
+        float whiteScale = max(flags.y, 1.0);
+        rgb = max(rgb, 0.0) / whiteScale;
+        // Soft highlight rolloff only above 1.0 so SDR (0..1) is untouched
+        float peak = max(rgb.r, max(rgb.g, rgb.b));
+        if (peak > 1.0) {
+            float compressed = 1.0 + (peak - 1.0) / (1.0 + (peak - 1.0) * 1.5) * 0.08;
+            rgb *= compressed / peak;
+        }
+        rgb = LinearToSrgb(saturate(rgb));
     }
     if (cursorRect.z > 0.0) {
         float2 cuv = (uv - cursorRect.xy) / cursorRect.zw;
@@ -472,7 +515,8 @@ float2 PS_UV(VSOut input) : SV_Target {
             var outStreamInfo = encoder.GetOutputStreamInfo(0);
             bool encoderAllocates = ((OutputStreamInfoFlags)outStreamInfo.Flags & (OutputStreamInfoFlags.OutputStreamProvidesSamples | OutputStreamInfoFlags.OutputStreamCanProvideSamples)) != 0;
 
-            Console.Error.WriteLine($"READY:{outWidth}x{outHeight}@{reqFps}:{encName}:cursor={cursorStreamSupported}:cs1={cs1Ok}");
+            float sdrWhiteScale = GetWindowsSdrWhiteScale();
+            Console.Error.WriteLine($"READY:{outWidth}x{outHeight}@{reqFps}:{encName}:cursor={cursorStreamSupported}:cs1={cs1Ok}:sdrWhite={sdrWhiteScale:F2}");
 
             long freq = Stopwatch.Frequency;
             long intervalTicks = freq / reqFps;
@@ -514,7 +558,7 @@ float2 PS_UV(VSOut input) : SV_Target {
                 }
 
                 // Composite desktop + cursor -> NV12 (exact Rec.709 Studio 16-235) via HLSL
-                ShaderParams sp = new ShaderParams { IsHdr = srcIsHdr ? 1.0f : 0.0f };
+                ShaderParams sp = new ShaderParams { IsHdr = srcIsHdr ? 1.0f : 0.0f, SdrWhiteScale = sdrWhiteScale };
                 var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
                 if (GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && ci.hCursor != IntPtr.Zero)
                 {
