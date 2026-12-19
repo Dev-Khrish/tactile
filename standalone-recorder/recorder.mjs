@@ -179,7 +179,7 @@ export class ReplayBufferDeque {
       const frag = Buffer.concat([this.pendingMoof, boxBuf])
       this.pendingMoof = null
       const now = Date.now()
-      const prevEnd = this.fragments.length > 0 ? this.fragments[this.fragments.length - 1].endTs : (this.streamStartTs || now - this.gopSec * 1000)
+      const prevEnd = this.fragments.length > 0 ? this.fragments[this.fragments.length - 1].endTs : (now - this.gopSec * 1000)
       this.fragments.push({ buf: frag, bytes: frag.length, startTs: prevEnd, endTs: now, ts: now })
       this.totalBytes += frag.length
       this.purge()
@@ -394,16 +394,20 @@ export class ReplayRecorder extends EventEmitter {
       const exe = ensureCSharpHelper(LOOPBACK_CS, LOOPBACK_EXE)
       if (exe) {
         useLoopback = true
-        port = await findFreePort()
+        this.audioServer = net.createServer((sock) => {
+          sock.on('data', (chunk) => this.audioRing.push(chunk))
+          sock.on('error', () => {})
+        })
+        await new Promise((resolve) => {
+          this.audioServer.listen(0, '127.0.0.1', () => {
+            const addr = this.audioServer.address()
+            port = typeof addr === 'object' && addr ? addr.port : 0
+            resolve()
+          })
+        })
       }
       args.push('-fflags', '+genpts+nobuffer', '-probesize', '65536', '-analyzeduration', '500000', '-f', 'h264', '-r', String(fps), '-i', 'pipe:0')
-      if (useLoopback) {
-        args.push('-f', 's16le', '-ar', '48000', '-ac', '2', '-listen', '1', '-i', `tcp://127.0.0.1:${port}`)
-      }
       args.push('-map', '0:v', '-c:v', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0')
-      if (useLoopback) {
-        args.push('-map', '1:a', '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '192k')
-      }
     } else {
       const exe = ensureCSharpHelper(LOOPBACK_CS, LOOPBACK_EXE)
       if (!exe) {
