@@ -8,6 +8,11 @@ using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using Vortice.MediaFoundation;
+using Windows.Graphics;
+using Windows.Graphics.Capture;
+using Windows.Graphics.DirectX;
+using Windows.Graphics.DirectX.Direct3D11;
+using WinRT;
 using static Vortice.Direct3D11.D3D11;
 using static Vortice.DXGI.DXGI;
 using static Vortice.MediaFoundation.MediaFactory;
@@ -48,6 +53,41 @@ internal static class Program
         public float SdrWhiteScale;
         public float Pad2;
         public float Pad3;
+    }
+
+    [DllImport("d3d11.dll", EntryPoint = "CreateDirect3D11DeviceFromDXGIDevice", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    private static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgiDevice, out IntPtr graphicsDevice);
+
+    [DllImport("api-ms-win-core-winrt-string-l1-1-0.dll", PreserveSig = true)]
+    private static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string sourceString, int length, out IntPtr hstring);
+
+    [DllImport("api-ms-win-core-winrt-string-l1-1-0.dll", PreserveSig = true)]
+    private static extern int WindowsDeleteString(IntPtr hstring);
+
+    [DllImport("api-ms-win-core-winrt-l1-1-0.dll", PreserveSig = true)]
+    private static extern int RoGetActivationFactory(IntPtr activatableClassId, ref Guid iid, out IntPtr factory);
+
+    [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IGraphicsCaptureItemInterop
+    {
+        int CreateForWindow(IntPtr window, ref Guid iid, out IntPtr result);
+        int CreateForMonitor(IntPtr monitor, ref Guid iid, out IntPtr result);
+    }
+
+    [ComImport, Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDirect3DDxgiInterfaceAccess
+    {
+        int GetInterface(ref Guid iid, out IntPtr p);
+    }
+
+    private static bool IsMonitorHdrEnabled(IDXGIOutput1 output)
+    {
+        try
+        {
+            using var output6 = output.QueryInterface<IDXGIOutput6>();
+            return output6.Description1.ColorSpace == ColorSpaceType.RgbFullG2084NoneP2020;
+        }
+        catch { return false; }
     }
 
     [DllImport("user32.dll")]
@@ -204,6 +244,7 @@ internal static class Program
             int srcHeight = 1080;
             int deskLeft = 0;
             int deskTop = 0;
+            IntPtr monitorHandle = IntPtr.Zero;
 
             int seen = 0;
             for (uint aIdx = 0; factory.EnumAdapters1(aIdx, out IDXGIAdapter1 adapter).Success; aIdx++)
@@ -213,6 +254,7 @@ internal static class Program
                     if (seen == outputIdx)
                     {
                         var desc = output.Description;
+                        monitorHandle = desc.Monitor;
                         deskLeft = desc.DesktopCoordinates.Left;
                         deskTop = desc.DesktopCoordinates.Top;
                         srcWidth = desc.DesktopCoordinates.Right - desc.DesktopCoordinates.Left;
@@ -499,16 +541,79 @@ float2 PS_UV(VSOut input) : SV_Target {
             encoder.ProcessMessage(TMessageType.MessageNotifyBeginStreaming, UIntPtr.Zero);
             encoder.ProcessMessage(TMessageType.MessageNotifyStartOfStream, UIntPtr.Zero);
 
-            IDXGIOutputDuplication dup;
+            // Try Windows Graphics Capture (WGC) in FP16 R16G16B16A16Float first; fall back to DXGI DuplicateOutput1
+            IDirect3DDevice? winrtDevice = null;
+            GraphicsCaptureItem? wgcItem = null;
+            Direct3D11CaptureFramePool? wgcPool = null;
+            GraphicsCaptureSession? wgcSession = null;
+            IDXGIOutputDuplication? dup = null;
+            bool wgcActive = false;
+
             try
             {
-                using var output5 = chosenOutput.QueryInterface<IDXGIOutput5>();
-                dup = output5.DuplicateOutput1(device, 0, new[] { Format.R16G16B16A16_Float, Format.B8G8R8A8_UNorm });
+                if (monitorHandle != IntPtr.Zero && GraphicsCaptureSession.IsSupported())
+                {
+                    using var dxgiDev = device.QueryInterface<IDXGIDevice>();
+                    Marshal.ThrowExceptionForHR(CreateDirect3D11DeviceFromDXGIDevice(dxgiDev.NativePointer, out IntPtr rawWinrtDev));
+                    winrtDevice = MarshalInterface<IDirect3DDevice>.FromAbi(rawWinrtDev);
+                    Marshal.Release(rawWinrtDev);
+
+                    string classId = "Windows.Graphics.Capture.GraphicsCaptureItem";
+                    Marshal.ThrowExceptionForHR(WindowsCreateString(classId, classId.Length, out IntPtr hstr));
+                    IntPtr factoryPtr;
+                    try
+                    {
+                        Guid interopIid = typeof(IGraphicsCaptureItemInterop).GUID;
+                        Marshal.ThrowExceptionForHR(RoGetActivationFactory(hstr, ref interopIid, out factoryPtr));
+                    }
+                    finally
+                    {
+                        WindowsDeleteString(hstr);
+                    }
+                    var interop = (IGraphicsCaptureItemInterop)Marshal.GetObjectForIUnknown(factoryPtr);
+                    Marshal.Release(factoryPtr);
+
+                    Guid itemIid = new("79C3F95B-31F7-4EC2-A464-632EF5D30760"); // IGraphicsCaptureItem
+                    Marshal.ThrowExceptionForHR(interop.CreateForMonitor(monitorHandle, ref itemIid, out IntPtr itemPtr));
+                    wgcItem = MarshalInspectable<GraphicsCaptureItem>.FromAbi(itemPtr);
+                    Marshal.Release(itemPtr);
+
+                    wgcPool = Direct3D11CaptureFramePool.CreateFreeThreaded(
+                        winrtDevice,
+                        DirectXPixelFormat.R16G16B16A16Float,
+                        2,
+                        new SizeInt32(srcWidth, srcHeight));
+                    wgcSession = wgcPool.CreateCaptureSession(wgcItem);
+                    wgcSession.IsCursorCaptureEnabled = true;
+                    wgcSession.StartCapture();
+                    wgcActive = true;
+                }
             }
-            catch
+            catch (Exception wgcEx)
             {
-                dup = chosenOutput.DuplicateOutput(device);
+                Console.Error.WriteLine($"WGC_FALLBACK:{wgcEx.Message}");
+                wgcSession?.Dispose(); wgcSession = null;
+                wgcPool?.Dispose(); wgcPool = null;
+                wgcItem = null;
+                winrtDevice?.Dispose(); winrtDevice = null;
+                wgcActive = false;
             }
+
+            if (!wgcActive)
+            {
+                try
+                {
+                    using var output5 = chosenOutput.QueryInterface<IDXGIOutput5>();
+                    dup = output5.DuplicateOutput1(device, 0, new[] { Format.R16G16B16A16_Float, Format.B8G8R8A8_UNorm });
+                }
+                catch
+                {
+                    dup = chosenOutput.DuplicateOutput(device);
+                }
+            }
+            using var _wgcSessScope = wgcSession;
+            using var _wgcPoolScope = wgcPool;
+            using var _wgcDevScope = winrtDevice;
             using var _dupScope = dup;
             using Stream stdout = Console.OpenStandardOutput();
 
@@ -516,51 +621,105 @@ float2 PS_UV(VSOut input) : SV_Target {
             bool encoderAllocates = ((OutputStreamInfoFlags)outStreamInfo.Flags & (OutputStreamInfoFlags.OutputStreamProvidesSamples | OutputStreamInfoFlags.OutputStreamCanProvideSamples)) != 0;
 
             float sdrWhiteScale = GetWindowsSdrWhiteScale();
-            Console.Error.WriteLine($"READY:{outWidth}x{outHeight}@{reqFps}:{encName}:cursor={cursorStreamSupported}:cs1={cs1Ok}:sdrWhite={sdrWhiteScale:F2}");
+            bool hdrOn = IsMonitorHdrEnabled(chosenOutput);
+            Console.Error.WriteLine($"READY:{outWidth}x{outHeight}@{reqFps}:{encName}:cursor={cursorStreamSupported}:cs1={cs1Ok}:wgc={wgcActive}:hdr={hdrOn}:sdrWhite={sdrWhiteScale:F2}");
 
             long freq = Stopwatch.Frequency;
             long intervalTicks = freq / reqFps;
             long frameDuration100Ns = 10_000_000L / reqFps;
             long nextTick = Stopwatch.GetTimestamp();
             long frameIndex = 0;
-            bool srcIsHdr = false;
+            bool srcIsHdr = wgcActive;
             bool loggedFmt = false;
             IntPtr lastCursorHandle = IntPtr.Zero;
             int cursorHotX = 0, cursorHotY = 0;
             byte[] cursorPixels = new byte[64 * 64 * 4];
+            Guid tex2dIid = typeof(ID3D11Texture2D).GUID;
 
             while (true)
             {
-                var res = dup.AcquireNextFrame(0, out _, out IDXGIResource? desktopRes);
-                if (res.Success && desktopRes != null)
+                if (frameIndex % 60 == 0)
                 {
-                    using (desktopRes)
-                    using (var tex = desktopRes.QueryInterface<ID3D11Texture2D>())
+                    hdrOn = IsMonitorHdrEnabled(chosenOutput);
+                }
+
+                if (wgcActive && wgcPool != null)
+                {
+                    using var wgcFrame = wgcPool.TryGetNextFrame();
+                    if (wgcFrame != null)
                     {
-                        var fmt = tex.Description.Format;
-                        if (!loggedFmt)
+                        unsafe
                         {
-                            loggedFmt = true;
-                            Console.Error.WriteLine($"SRC_FORMAT:{fmt}");
-                        }
-                        if (fmt == Format.R16G16B16A16_Float)
-                        {
-                            srcIsHdr = true;
-                            context.CopyResource(hdrTex, tex);
-                        }
-                        else
-                        {
-                            srcIsHdr = false;
-                            context.CopyResource(bgraTex, tex);
+                            IntPtr surfPtr = ((IWinRTObject)wgcFrame.Surface).NativeObject.ThisPtr;
+                            Guid accessIid = new("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1");
+                            if (Marshal.QueryInterface(surfPtr, ref accessIid, out IntPtr accessPtr) == 0 && accessPtr != IntPtr.Zero)
+                            {
+                                try
+                                {
+                                    Guid t2d = tex2dIid;
+                                    int hrGet = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, out IntPtr, int>)(*(IntPtr**)accessPtr)[3])(accessPtr, &t2d, out IntPtr texPtr);
+                                    if (hrGet == 0 && texPtr != IntPtr.Zero)
+                                    {
+                                        using var tex = new ID3D11Texture2D(texPtr);
+                                        var fmt = tex.Description.Format;
+                                        if (!loggedFmt)
+                                        {
+                                            loggedFmt = true;
+                                            Console.Error.WriteLine($"SRC_FORMAT:WGC_{fmt}");
+                                        }
+                                        if (fmt == Format.R16G16B16A16_Float)
+                                        {
+                                            srcIsHdr = true;
+                                            context.CopyResource(hdrTex, tex);
+                                        }
+                                        else
+                                        {
+                                            srcIsHdr = false;
+                                            context.CopyResource(bgraTex, tex);
+                                        }
+                                    }
+                                }
+                                finally
+                                {
+                                    Marshal.Release(accessPtr);
+                                }
+                            }
                         }
                     }
-                    dup.ReleaseFrame();
+                }
+                else if (dup != null)
+                {
+                    var res = dup.AcquireNextFrame(0, out _, out IDXGIResource? desktopRes);
+                    if (res.Success && desktopRes != null)
+                    {
+                        using (desktopRes)
+                        using (var tex = desktopRes.QueryInterface<ID3D11Texture2D>())
+                        {
+                            var fmt = tex.Description.Format;
+                            if (!loggedFmt)
+                            {
+                                loggedFmt = true;
+                                Console.Error.WriteLine($"SRC_FORMAT:{fmt}");
+                            }
+                            if (fmt == Format.R16G16B16A16_Float)
+                            {
+                                srcIsHdr = true;
+                                context.CopyResource(hdrTex, tex);
+                            }
+                            else
+                            {
+                                srcIsHdr = false;
+                                context.CopyResource(bgraTex, tex);
+                            }
+                        }
+                        dup.ReleaseFrame();
+                    }
                 }
 
                 // Composite desktop + cursor -> NV12 (exact Rec.709 Studio 16-235) via HLSL
-                ShaderParams sp = new ShaderParams { IsHdr = srcIsHdr ? 1.0f : 0.0f, SdrWhiteScale = sdrWhiteScale };
+                ShaderParams sp = new ShaderParams { IsHdr = srcIsHdr ? 1.0f : 0.0f, SdrWhiteScale = hdrOn ? sdrWhiteScale : 1.0f };
                 var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
-                if (GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && ci.hCursor != IntPtr.Zero)
+                if (!wgcActive && GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && ci.hCursor != IntPtr.Zero)
                 {
                     if (ci.hCursor != lastCursorHandle)
                     {

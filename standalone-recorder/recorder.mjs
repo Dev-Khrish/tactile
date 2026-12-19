@@ -11,7 +11,7 @@ const LOOPBACK_CS = path.join(BIN_DIR, 'wasapi-loopback.cs')
 const LOOPBACK_EXE = path.join(BIN_DIR, 'wasapi-loopback.exe')
 const DISPLAY_CS = path.join(BIN_DIR, 'display-info.cs')
 const DISPLAY_EXE = path.join(BIN_DIR, 'display-info.exe')
-const NATIVE_CAPTURE_EXE = path.join(__dirname, 'native-capture', 'bin', 'Release', 'net8.0-windows', 'TactileCapture.exe')
+const NATIVE_CAPTURE_EXE = path.join(__dirname, 'native-capture', 'bin', 'Release', 'net8.0-windows10.0.19041.0', 'TactileCapture.exe')
 
 function findBin(name) {
   const winGet = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', `${name}.exe`)
