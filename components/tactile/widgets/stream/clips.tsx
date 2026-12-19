@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Film, FolderOpen, History, Mic, MicOff, X } from 'lucide-react'
+import { Check, Circle, Copy, Eye, EyeOff, Film, FolderOpen, History, Mic, MicOff, Scissors, X } from 'lucide-react'
 import { Pressable, TideLoader, Widget } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
@@ -68,7 +68,13 @@ export function ClipsWidget() {
 
   const [buffering, setBuffering] = useState(false)
   const [bufferedSec, setBufferedSec] = useState(0)
-  const [includeMic, setIncludeMic] = useState(true)
+  const [startedAt, setStartedAt] = useState(0)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [maxDurationSec, setMaxDurationSec] = useState(90)
+  const [customMinDraft, setCustomMinDraft] = useState('5')
+  const [showTopBarControls, setShowTopBarControls] = useState(true)
+  const [clipsDir, setClipsDir] = useState('')
+  const [includeMic, setIncludeMic] = useState(false)
   const [shadowplay, setShadowplay] = useState(false)
   const [totalBytes, setTotalBytes] = useState(0)
   const [clips, setClips] = useState<ClipItem[]>([])
@@ -97,6 +103,10 @@ export function ClipsWidget() {
         const data = await res.json()
         setBuffering(Boolean(data.buffering))
         setBufferedSec(Number(data.bufferedSec || 0))
+        setStartedAt(Number(data.startedAt || 0))
+        if (typeof data.maxDurationSec === 'number') setMaxDurationSec(data.maxDurationSec)
+        if (typeof data.showTopBarControls === 'boolean') setShowTopBarControls(data.showTopBarControls)
+        if (typeof data.clipsDir === 'string') setClipsDir(data.clipsDir)
         if (typeof data.includeMic === 'boolean') setIncludeMic(data.includeMic)
         setShadowplay(Boolean(data.shadowplay))
         setTotalBytes(Number(data.totalBytes || 0))
@@ -108,9 +118,21 @@ export function ClipsWidget() {
 
   useEffect(() => {
     void fetchState()
+    const onUpdated = () => void fetchState()
+    window.addEventListener('tactile:clips-updated', onUpdated)
     const id = setInterval(() => void fetchState(), 4000)
-    return () => clearInterval(id)
+    return () => {
+      window.removeEventListener('tactile:clips-updated', onUpdated)
+      clearInterval(id)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!buffering) return
+    setNowMs(Date.now())
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [buffering])
 
   useEffect(() => {
     if (!cacheInTab) {
@@ -447,7 +469,9 @@ export function ClipsWidget() {
 
   const toggleBuffer = async () => {
     const action = shadowplay && !buffering ? 'shadowplay_toggle' : buffering ? 'stop' : 'start'
-    await postClipApi('/api/clips/buffer', { action, includeMic })
+    const data = await postClipApi('/api/clips/buffer', { action, includeMic, durationSec: maxDurationSec })
+    if (data?.startedAt) setStartedAt(Number(data.startedAt))
+    window.dispatchEvent(new Event('tactile:clips-updated'))
     void fetchState()
   }
 
@@ -455,7 +479,17 @@ export function ClipsWidget() {
     const next = !includeMic
     setIncludeMic(next)
     await postClipApi('/api/clips/mic', { includeMic: next })
+    window.dispatchEvent(new Event('tactile:clips-updated'))
     void fetchState()
+  }
+
+  const updateSettings = async (patch: { durationSec?: number; showTopBarControls?: boolean }) => {
+    const data = await postClipApi('/api/clips/settings', patch)
+    if (data?.ok) {
+      if (typeof data.durationSec === 'number') setMaxDurationSec(data.durationSec)
+      if (typeof data.showTopBarControls === 'boolean') setShowTopBarControls(data.showTopBarControls)
+      window.dispatchEvent(new Event('tactile:clips-updated'))
+    }
   }
 
   const clipThat = async () => {
@@ -465,13 +499,14 @@ export function ClipsWidget() {
     try {
       const data = await postClipApi(
         '/api/clips/save',
-        { durationSec: 90, mode: shadowplay && !buffering ? 'shadowplay' : 'auto' },
+        { durationSec: maxDurationSec, mode: shadowplay && !buffering ? 'shadowplay' : 'auto' },
         18000,
       )
       if (data?.ok) {
         setClippedBanner(true)
         setTimeout(() => setClippedBanner(false), 3000)
-        pushDeckNotification({ title: 'Clipped 1m 30s', body: data.clip?.name || 'Saved to Clips', tone: 'success', mode: 'process' })
+        pushDeckNotification({ title: `Clipped ${formatDuration(maxDurationSec)}`, body: data.clip?.name || 'Saved to Clips', tone: 'success', mode: 'process' })
+        window.dispatchEvent(new Event('tactile:clips-updated'))
         await fetchState()
       } else if (data?.error) {
         setStatusMsg(String(data.error))
@@ -522,7 +557,10 @@ export function ClipsWidget() {
   }
 
   const bufferOn = buffering || shadowplay
-  const fillBars = shadowplay && !buffering ? METER_BARS : Math.round((Math.min(90, bufferedSec) / 90) * METER_BARS)
+  const liveElapsedSec = buffering && startedAt > 0
+    ? Math.max(0, Math.floor((nowMs - startedAt) / 1000))
+    : bufferedSec
+  const fillBars = shadowplay && !buffering ? METER_BARS : Math.round((Math.min(maxDurationSec, bufferedSec) / Math.max(1, maxDurationSec)) * METER_BARS)
 
   // Player View
   if (selectedClip) {
@@ -633,86 +671,192 @@ export function ClipsWidget() {
   return (
     <Widget className="@container flex flex-col p-[clamp(14px,2cqw,20px)]">
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-[10px]">
-        <button
-          type="button"
-          onClick={() => void toggleBuffer()}
-          className="flex items-center gap-[10px] text-left"
-          title="Toggle Replay Buffer"
-        >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-[8px]">
+        <div className="flex items-center gap-[10px]">
           <span className="flex size-[32px] shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-white/75">
             <History className="size-[15px]" />
           </span>
           <span className="leading-tight">
             <span className="flex items-center gap-[5px] text-[10px] font-bold uppercase tracking-[0.12em] text-white/50">
               <span className={cn('size-[6px] rounded-full', bufferOn ? 'bg-[#22c55e]' : 'bg-white/30')} />
-              {bufferOn ? 'REPLAY BUFFER ON' : 'REPLAY BUFFER OFF'}
+              {buffering ? `REC ${formatDuration(liveElapsedSec)}` : shadowplay ? 'SHADOWPLAY ON' : 'RECORDER OFF'}
             </span>
             <span className="block text-[16px] font-bold text-white">Clips</span>
           </span>
-        </button>
+        </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {/* 1. Rec button (always visible) */}
           <button
             type="button"
-            aria-pressed={includeMic}
-            aria-label={includeMic ? 'Mute recording microphone' : 'Enable recording microphone'}
-            onClick={() => void toggleMic()}
+            onClick={() => void toggleBuffer()}
+            className={cn(
+              'flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
+              buffering
+                ? 'border-[#f04545]/50 bg-[#f04545]/20 text-[#ff8a8a] hover:bg-[#f04545]/30'
+                : 'border-white/10 bg-white/[0.05] text-white/85 hover:border-[#46d4bb]/40 hover:text-[#46d4bb]',
+            )}
+            title={buffering ? 'Stop recording' : 'Start recording'}
+          >
+            <Circle className={cn('size-2.5 fill-current', buffering ? 'text-[#f04545]' : 'text-white/55')} />
+            <span className="tc-mono">{buffering ? `REC ${formatDuration(liveElapsedSec)}` : 'Start Rec'}</span>
+          </button>
+
+          {/* 2 & 3. Mic & Clip buttons (appear once recording starts) */}
+          {bufferOn && (
+            <>
+              <button
+                type="button"
+                aria-pressed={includeMic}
+                aria-label={includeMic ? 'Mute recording microphone' : 'Enable recording microphone'}
+                onClick={() => void toggleMic()}
+                className={cn(
+                  'flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
+                  includeMic
+                    ? 'border-[#46d4bb]/40 bg-[#46d4bb]/15 text-[#46d4bb] hover:bg-[#46d4bb]/25'
+                    : 'border-white/10 bg-white/[0.05] text-white/50 hover:text-white',
+                )}
+              >
+                {includeMic ? <Mic className="size-3" /> : <MicOff className="size-3" />}
+                <span>{includeMic ? 'Mic On' : 'Mic Off'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void clipThat()}
+                className="flex h-7 items-center gap-1 rounded-full border border-[#22c55e]/40 bg-[#22c55e]/15 px-2.5 text-[11px] font-semibold text-[#3fd07a] transition-colors hover:bg-[#22c55e]/25 disabled:opacity-60"
+                title={`Save last ${formatDuration(maxDurationSec)}`}
+              >
+                <Scissors className="size-3" />
+                <span>{saving ? 'Saving…' : 'Clip'}</span>
+              </button>
+            </>
+          )}
+
+          {/* Toggle Top Notification Bar controls */}
+          <button
+            type="button"
+            aria-pressed={showTopBarControls}
+            onClick={() => void updateSettings({ showTopBarControls: !showTopBarControls })}
             className={cn(
               'flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
-              includeMic
-                ? 'border-[#46d4bb]/40 bg-[#46d4bb]/15 text-[#46d4bb] hover:bg-[#46d4bb]/25'
-                : 'border-white/10 bg-white/[0.05] text-white/50 hover:text-white',
+              showTopBarControls
+                ? 'border-[#46d4bb]/35 bg-[#46d4bb]/10 text-[#46d4bb]'
+                : 'border-white/10 bg-white/[0.04] text-white/45 hover:text-white',
             )}
+            title="Show or hide Rec / Mic / Clip buttons in the top notification bar"
           >
-            {includeMic ? <Mic className="size-3" /> : <MicOff className="size-3" />}
-            <span>{includeMic ? 'Mic On' : 'Mic Off'}</span>
+            {showTopBarControls ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
+            <span>Bar {showTopBarControls ? 'On' : 'Off'}</span>
           </button>
-          <div className="shrink-0 text-[12px] text-white/45">
-            <strong className="font-bold text-white/85">{clips.length}</strong> clips ·{' '}
+
+          <div className="shrink-0 text-[11px] text-white/45">
+            <strong className="font-bold text-white/85">{clips.length}</strong> ·{' '}
             <strong className="font-bold text-white/85">{formatMb(totalBytes)}</strong>
           </div>
         </div>
       </div>
 
-      {/* Top Full-Width Clipped / Buffer Meter Bar */}
-      <button
-        type="button"
-        disabled={saving}
-        onClick={() => void clipThat()}
-        className={cn(
-          'mt-[10px] flex h-[48px] w-full shrink-0 items-center justify-between gap-[12px] rounded-[14px] border px-[14px] text-left transition-all active:scale-[0.99]',
-          clippedBanner
-            ? 'border-[#22c55e]/50 bg-gradient-to-r from-[#13291c] via-[#173624] to-[#112419]'
-            : 'border-white/[0.08] bg-[#13171d] hover:border-[#22c55e]/40',
-          saving && 'opacity-75',
+      {/* Custom Clip Duration Selector + Save Location */}
+      <div className="mt-[8px] flex shrink-0 flex-wrap items-center justify-between gap-[6px] rounded-[10px] border border-white/[0.06] bg-white/[0.03] px-[10px] py-[6px]">
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">Clip Length:</span>
+          {[
+            { label: '30s', sec: 30 },
+            { label: '90s', sec: 90 },
+            { label: '3m', sec: 180 },
+            { label: '5m', sec: 300 },
+            { label: '10m', sec: 600 },
+          ].map((p) => (
+            <button
+              key={p.sec}
+              type="button"
+              onClick={() => void updateSettings({ durationSec: p.sec })}
+              className={cn(
+                'rounded-md px-2 py-0.5 text-[10px] font-bold transition-colors',
+                maxDurationSec === p.sec
+                  ? 'bg-[#46d4bb] text-[#051a16]'
+                  : 'bg-white/[0.06] text-white/65 hover:bg-white/[0.12] hover:text-white',
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const mins = Number(customMinDraft)
+              if (Number.isFinite(mins) && mins >= 0.25 && mins <= 30) {
+                void updateSettings({ durationSec: Math.round(mins * 60) })
+              }
+            }}
+            className="ml-1 flex items-center gap-1"
+          >
+            <input
+              type="number"
+              min={1}
+              max={30}
+              step={1}
+              value={customMinDraft}
+              onChange={(e) => setCustomMinDraft(e.target.value)}
+              aria-label="Custom clip length in minutes"
+              className="w-10 rounded-md border border-white/10 bg-[#151821] px-1.5 py-0.5 text-center text-[10px] font-bold text-white outline-none focus:border-[#46d4bb]"
+            />
+            <button
+              type="submit"
+              className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-white/80 hover:bg-white/[0.15]"
+            >
+              m Set
+            </button>
+          </form>
+        </div>
+        {clipsDir && (
+          <span className="truncate text-[10px] text-white/40" title={clipsDir}>
+            Saved in: <span className="tc-mono text-white/65">{clipsDir}</span>
+          </span>
         )}
-      >
-        <span className="flex shrink-0 items-center gap-[8px] text-[14px] font-bold text-white">
-          <Check className={cn('size-[15px]', clippedBanner || bufferOn ? 'text-[#22c55e]' : 'text-white/40')} />
-          <span>{saving ? 'Clipping…' : clippedBanner ? 'Clipped' : 'Clip that'}</span>
-        </span>
+      </div>
 
-        <span className="flex min-w-0 flex-1 flex-col items-end justify-center gap-[2px] overflow-hidden">
-          <span className="flex w-full items-center justify-end gap-[2.5px]" aria-hidden="true">
-            {Array.from({ length: METER_BARS }).map((_, idx) => {
-              const lit = bufferOn && idx >= METER_BARS - fillBars
-              const opacity = lit ? 0.25 + ((idx + 1) / METER_BARS) * 0.75 : 1
-              return (
-                <span
-                  key={idx}
-                  className={cn('h-[20px] w-[3px] shrink-0 rounded-[1.5px]', lit ? 'bg-[#22c55e]' : 'bg-white/[0.08]')}
-                  style={lit ? { opacity } : undefined}
-                />
-              )
-            })}
+      {/* Top Full-Width Clipped / Buffer Meter Bar (shown once recording is active) */}
+      {bufferOn && (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void clipThat()}
+          className={cn(
+            'mt-[8px] flex h-[48px] w-full shrink-0 items-center justify-between gap-[12px] rounded-[14px] border px-[14px] text-left transition-all active:scale-[0.99]',
+            clippedBanner
+              ? 'border-[#22c55e]/50 bg-gradient-to-r from-[#13291c] via-[#173624] to-[#112419]'
+              : 'border-white/[0.08] bg-[#13171d] hover:border-[#22c55e]/40',
+            saving && 'opacity-75',
+          )}
+        >
+          <span className="flex shrink-0 items-center gap-[8px] text-[14px] font-bold text-white">
+            <Check className={cn('size-[15px]', clippedBanner || bufferOn ? 'text-[#22c55e]' : 'text-white/40')} />
+            <span>{saving ? 'Clipping…' : clippedBanner ? 'Clipped' : `Clip last ${formatDuration(maxDurationSec)}`}</span>
           </span>
-          <span className="flex w-full justify-between text-[8px] font-medium text-white/35">
-            <span>-1:30</span>
-            <span>now</span>
+
+          <span className="flex min-w-0 flex-1 flex-col items-end justify-center gap-[2px] overflow-hidden">
+            <span className="flex w-full items-center justify-end gap-[2.5px]" aria-hidden="true">
+              {Array.from({ length: METER_BARS }).map((_, idx) => {
+                const lit = bufferOn && idx >= METER_BARS - fillBars
+                const opacity = lit ? 0.25 + ((idx + 1) / METER_BARS) * 0.75 : 1
+                return (
+                  <span
+                    key={idx}
+                    className={cn('h-[20px] w-[3px] shrink-0 rounded-[1.5px]', lit ? 'bg-[#22c55e]' : 'bg-white/[0.08]')}
+                    style={lit ? { opacity } : undefined}
+                  />
+                )
+              })}
+            </span>
+            <span className="flex w-full justify-between text-[8px] font-medium text-white/35">
+              <span>-{formatDuration(maxDurationSec)}</span>
+              <span>now</span>
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+      )}
 
       {statusMsg && (
         <div className="mt-[6px] shrink-0 truncate rounded-[8px] bg-white/[0.06] px-[10px] py-[4px] text-[11px] text-white/80">
@@ -726,7 +870,7 @@ export function ClipsWidget() {
           <div className="col-span-4 flex flex-col items-center justify-center gap-[6px] rounded-[14px] border border-dashed border-white/10 p-[16px] text-center @min-[520px]:col-span-5 @max-[380px]:col-span-3">
             <Film className="size-[22px] text-white/30" />
             <div className="text-[13px] font-semibold text-white/70">No clips yet</div>
-            <div className="text-[11px] text-white/45">Click Clip that above to save the last 1m 30s.</div>
+            <div className="text-[11px] text-white/45">Start Rec above, then click Clip to save the last {formatDuration(maxDurationSec)}.</div>
           </div>
         ) : (
           <>

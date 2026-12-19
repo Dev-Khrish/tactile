@@ -34,7 +34,7 @@ import {
 import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
 import { getAgentsRuleStatus, getAgentsState, installAgentRule, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
-import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, setClipMic, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
+import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, setClipMic, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay, updateClipSettings } from './lib/clips.mjs'
 import {
   clearTwitchChat,
   createTwitchClip,
@@ -469,12 +469,20 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips' && req.method === 'GET') {
     return sendJson(res, 200, getClipsState())
   }
+  if (urlPath === '/api/clips/settings' && req.method === 'POST') {
+    try {
+      const { durationSec, showTopBarControls } = await readBody(req)
+      return sendJson(res, 200, updateClipSettings({ durationSec, showTopBarControls }))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
   if (urlPath === '/api/clips/buffer' && req.method === 'POST') {
     try {
-      const { action, includeMic } = await readBody(req)
+      const { action, includeMic, durationSec } = await readBody(req)
       if (action === 'shadowplay_toggle') return sendJson(res, 200, await toggleShadowPlayReplay())
       if (action === 'stop') return sendJson(res, 200, stopClipBuffer())
-      if (action === 'start') return sendJson(res, 200, await startClipBuffer({ includeMic }))
+      if (action === 'start') return sendJson(res, 200, await startClipBuffer({ includeMic, durationSec }))
       const st = getClipsState()
       return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer({ includeMic }))
     } catch (err) {
@@ -494,7 +502,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips/save' && req.method === 'POST') {
     try {
       const { durationSec, mode } = await readBody(req)
-      return sendJson(res, 200, await saveClip({ durationSec: Number(durationSec) || 90, mode: mode || 'auto' }))
+      return sendJson(res, 200, await saveClip({ durationSec: durationSec ? Number(durationSec) : undefined, mode: mode || 'auto' }))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }

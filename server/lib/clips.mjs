@@ -11,11 +11,12 @@ const BUFFER_DIR = path.resolve('server/data/clips_buffer')
 const THUMBS_DIR = path.resolve('server/data/clips_thumbs')
 const PREVIEWS_DIR = path.resolve('server/data/clips_previews')
 const ACTIVITY_PATH = path.resolve('server/data/clips_activity.json')
+const SETTINGS_PATH = path.resolve('server/data/clips_settings.json')
 const LOOPBACK_CS = path.resolve('server/bin/wasapi-loopback.cs')
 const LOOPBACK_EXE = path.resolve('server/bin/wasapi-loopback.exe')
 
 let replayRec = null
-let replayIncludeMic = true
+let replayIncludeMic = false
 let ffmpegProc = null
 let loopbackProc = null
 let bufferError = ''
@@ -26,6 +27,48 @@ const durationCache = new Map()
 const clipRegistry = new Map() // safeId -> { fullPath, thumbPath, previewPath }
 const previewJobs = new Map() // safeId -> Promise<string>
 let activityStore = null
+let settingsStore = null
+
+function loadClipSettings() {
+  if (settingsStore) return settingsStore
+  try {
+    if (fs.existsSync(SETTINGS_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'))
+      settingsStore = {
+        durationSec: Math.min(1800, Math.max(10, Number(parsed?.durationSec) || 90)),
+        showTopBarControls: parsed?.showTopBarControls !== false,
+      }
+      return settingsStore
+    }
+  } catch {}
+  settingsStore = { durationSec: 90, showTopBarControls: true }
+  return settingsStore
+}
+
+export function updateClipSettings({ durationSec, showTopBarControls } = {}) {
+  const cur = loadClipSettings()
+  const next = {
+    durationSec:
+      durationSec !== undefined
+        ? Math.min(1800, Math.max(10, Math.round(Number(durationSec) || 90)))
+        : cur.durationSec,
+    showTopBarControls:
+      typeof showTopBarControls === 'boolean' ? showTopBarControls : cur.showTopBarControls,
+  }
+  settingsStore = next
+  try {
+    fs.mkdirSync(path.dirname(SETTINGS_PATH), { recursive: true })
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(next), 'utf8')
+  } catch {}
+  if (replayRec?.status().recording) {
+    replayRec.maxDurationSec = next.durationSec
+    replayRec.deque.maxDurationSec = next.durationSec
+    replayRec.deque.maxBytes = Math.ceil(((replayRec.bitrateMbps * 1024 * 1024) / 8) * (next.durationSec + 10))
+    replayRec.audioRing.maxDurationSec = next.durationSec
+    replayRec.micRing.maxDurationSec = next.durationSec
+  }
+  return { ok: true, ...next }
+}
 
 function loadActivity() {
   if (activityStore) return activityStore
@@ -158,16 +201,25 @@ export async function setClipMic(enabled) {
   return { ok: true, buffering: false, includeMic: replayIncludeMic }
 }
 
-export async function startClipBuffer({ includeMic } = {}) {
+export async function startClipBuffer({ includeMic, durationSec } = {}) {
   if (typeof includeMic === 'boolean') replayIncludeMic = includeMic
+  if (durationSec !== undefined) updateClipSettings({ durationSec })
+  const settings = loadClipSettings()
   if (replayRec?.status().recording) {
     const st = replayRec.status()
-    return { ok: true, buffering: true, startedAt: st.startedAt, includeMic: replayIncludeMic, micDevice: detectMicDevice() }
+    return {
+      ok: true,
+      buffering: true,
+      startedAt: st.startedAt,
+      maxDurationSec: settings.durationSec,
+      includeMic: replayIncludeMic,
+      micDevice: detectMicDevice(),
+    }
   }
   bufferError = ''
   fs.mkdirSync(CLIPS_DIR, { recursive: true })
   replayRec = new ReplayRecorder({
-    maxDurationSec: 90,
+    maxDurationSec: settings.durationSec,
     outputDir: CLIPS_DIR,
     includeMic: replayIncludeMic,
   })
@@ -176,10 +228,17 @@ export async function startClipBuffer({ includeMic } = {}) {
     bufferError = res?.error || 'Failed to start replay recorder'
     replayRec = null
     bufferStartedAt = 0
-    return { ok: false, buffering: false, includeMic: replayIncludeMic, error: bufferError }
+    return { ok: false, buffering: false, maxDurationSec: settings.durationSec, includeMic: replayIncludeMic, error: bufferError }
   }
   bufferStartedAt = res.startedAt || Date.now()
-  return { ok: true, buffering: true, startedAt: bufferStartedAt, includeMic: replayIncludeMic, micDevice: detectMicDevice() }
+  return {
+    ok: true,
+    buffering: true,
+    startedAt: bufferStartedAt,
+    maxDurationSec: settings.durationSec,
+    includeMic: replayIncludeMic,
+    micDevice: detectMicDevice(),
+  }
 }
 
 function getCachedDuration(filePath, mtimeMs) {
@@ -228,7 +287,9 @@ export async function toggleShadowPlayReplay() {
   return { ok: true, toggled: true }
 }
 
-export async function saveClip({ durationSec = 90, mode = 'auto' } = {}) {
+export async function saveClip({ durationSec, mode = 'auto' } = {}) {
+  const settings = loadClipSettings()
+  const targetSec = Math.min(1800, Math.max(5, Math.round(Number(durationSec) || settings.durationSec)))
   fs.mkdirSync(CLIPS_DIR, { recursive: true })
   const useShadowPlay = mode === 'shadowplay' || (mode === 'auto' && isShadowPlayRunning() && !ffmpegProc)
 
@@ -263,13 +324,13 @@ export async function saveClip({ durationSec = 90, mode = 'auto' } = {}) {
     const id = `clip_${stamp}`
     const outMp4 = path.join(CLIPS_DIR, `${id}.mp4`)
     const outJpg = path.join(CLIPS_DIR, `${id}.jpg`)
-    const res = await replayRec.saveReplay(durationSec, outMp4)
+    const res = await replayRec.saveReplay(targetSec, outMp4)
     if (!res?.ok) {
       return { ok: false, error: res?.error || 'Failed to save replay clip' }
     }
     ensureThumb(outMp4, outJpg)
     const st = fs.statSync(outMp4)
-    const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || durationSec
+    const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || targetSec
     return {
       ok: true,
       mode: 'buffer',
@@ -306,7 +367,7 @@ export async function saveClip({ durationSec = 90, mode = 'auto' } = {}) {
     return { ok: false, error: bufferError || 'Buffer warming up — wait ~4 seconds and try again.' }
   }
 
-  const maxSegs = Math.max(1, Math.ceil(durationSec / 3))
+  const maxSegs = Math.max(1, Math.ceil(targetSec / 3))
   const chosen = segments.slice(-maxSegs)
   const concatFile = path.join(BUFFER_DIR, 'concat.txt')
   const lines = chosen.map((s) => `file '${s.full.replace(/'/g, "'\\''")}'`).join('\n')
@@ -326,7 +387,7 @@ export async function saveClip({ durationSec = 90, mode = 'auto' } = {}) {
         '-f', 'concat',
         '-safe', '0',
         '-i', concatFile,
-        '-t', String(durationSec),
+        '-t', String(targetSec),
         '-c', 'copy',
         '-bsf:a', 'aac_adtstoasc',
         '-movflags', '+faststart',
@@ -629,11 +690,15 @@ export function getClipsState() {
     void getOrCreateClipPreview(`${c.id}.mp4`)
   }
   const totalBytes = clips.reduce((sum, c) => sum + (Number(c.size) || 0), 0)
+  const settings = loadClipSettings()
   const st = replayRec ? replayRec.status() : { recording: false, startedAt: 0, bufferedSec: 0, error: '' }
   return {
     buffering: Boolean(st.recording),
     startedAt: st.startedAt || bufferStartedAt,
     bufferedSec: st.bufferedSec || 0,
+    maxDurationSec: settings.durationSec,
+    showTopBarControls: settings.showTopBarControls,
+    clipsDir: CLIPS_DIR,
     includeMic: replayIncludeMic,
     micDevice: detectMicDevice(),
     shadowplay: isShadowPlayRunning(),

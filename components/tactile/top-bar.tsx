@@ -94,7 +94,10 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const [unread, setUnread] = useState(0)
   const [clipBuffering, setClipBuffering] = useState(false)
   const [clipSec, setClipSec] = useState(0)
-  const [clipMic, setClipMic] = useState(true)
+  const [clipStartedAt, setClipStartedAt] = useState(0)
+  const [clipDurationSec, setClipDurationSec] = useState(90)
+  const [showClipControls, setShowClipControls] = useState(true)
+  const [clipMic, setClipMic] = useState(false)
   const [clipBusy, setClipBusy] = useState(false)
   const nextId = useRef(1)
   const notifWrapRef = useRef<HTMLDivElement>(null)
@@ -229,13 +232,19 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         if (!active) return
         setClipBuffering(Boolean(d.buffering))
         setClipSec(Number(d.bufferedSec || 0))
+        setClipStartedAt(Number(d.startedAt || 0))
+        if (typeof d.maxDurationSec === 'number') setClipDurationSec(d.maxDurationSec)
+        if (typeof d.showTopBarControls === 'boolean') setShowClipControls(d.showTopBarControls)
         if (typeof d.includeMic === 'boolean') setClipMic(d.includeMic)
       } catch {}
     }
     void syncClips()
+    const onClipsUpdated = () => void syncClips()
+    window.addEventListener('tactile:clips-updated', onClipsUpdated)
     const id = setInterval(() => void syncClips(), 3000)
     return () => {
       active = false
+      window.removeEventListener('tactile:clips-updated', onClipsUpdated)
       clearInterval(id)
     }
   }, [])
@@ -251,7 +260,9 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
       })
       const d = await res.json()
       setClipBuffering(Boolean(d?.buffering))
+      setClipStartedAt(Number(d?.startedAt || 0))
       if (typeof d?.includeMic === 'boolean') setClipMic(d.includeMic)
+      window.dispatchEvent(new Event('tactile:clips-updated'))
       if (d?.ok === false && d?.error) {
         pushDeckNotification({ source: 'Replay Buffer', title: 'Recorder error', body: String(d.error), tone: 'alert' })
       } else {
@@ -277,6 +288,8 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
       })
       const d = await res.json()
       if (typeof d?.includeMic === 'boolean') setClipMic(d.includeMic)
+      if (typeof d?.startedAt === 'number') setClipStartedAt(d.startedAt)
+      window.dispatchEvent(new Event('tactile:clips-updated'))
       pushDeckNotification({
         source: 'Replay Mic',
         title: next ? 'Recording Mic ON' : 'Recording Mic OFF',
@@ -289,6 +302,10 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     setNowMs(Date.now())
   }, [tick])
+  const liveClipSec = clipBuffering && clipStartedAt > 0
+    ? Math.max(0, Math.floor((nowMs - clipStartedAt) / 1000))
+    : clipSec
+  const liveClipLabel = `${String(Math.floor(liveClipSec / 60)).padStart(2, '0')}:${String(liveClipSec % 60).padStart(2, '0')}`
   const now = new Date(nowMs)
   const clockStr = new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
@@ -443,77 +460,89 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
           )}
         </div>
 
-        {/* Right: Fast Rec + Mic Toggle + Quick Clip + Control Centre */}
+        {/* Right: Fast Rec (+ Mic & Quick Clip when recording) + Control Centre */}
         <div className="flex shrink-0 items-center justify-end gap-1.5">
-          <button
-            type="button"
-            disabled={clipBusy}
-            aria-pressed={clipBuffering}
-            aria-label={clipBuffering ? 'Stop replay recording' : 'Start replay recording'}
-            onClick={() => void toggleTopRecording()}
-            className={cn(
-              'flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60',
-              clipBuffering
-                ? 'border-[#f04545]/50 bg-[#f04545]/20 text-[#ff8a8a] hover:bg-[#f04545]/30'
-                : 'border-white/[0.08] bg-white/[0.05] text-white/85 hover:border-[#46d4bb]/40 hover:text-[#46d4bb]',
-            )}
-            title={clipBuffering ? 'Stop recording' : 'Start instant replay recording'}
-          >
-            <Circle aria-hidden="true" className={cn('size-2.5 fill-current', clipBuffering ? 'text-[#f04545]' : 'text-white/55')} />
-            <span className="tc-mono">{clipBuffering ? (compact ? 'REC' : `REC ${clipSec}s`) : 'Rec'}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={clipMic}
-            aria-label={clipMic ? 'Mute recording microphone' : 'Enable recording microphone'}
-            onClick={() => void toggleTopMic()}
-            className={cn(
-              'flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-semibold transition-colors',
-              clipMic
-                ? 'border-[#46d4bb]/35 bg-[#46d4bb]/15 text-[#46d4bb] hover:bg-[#46d4bb]/25'
-                : 'border-white/[0.08] bg-white/[0.05] text-white/55 hover:text-white',
-            )}
-            title={clipMic ? 'Mic included in recording (click to mute)' : 'Mic muted in recording (click to enable)'}
-          >
-            {clipMic ? <Mic aria-hidden="true" className="size-3.5" /> : <MicOff aria-hidden="true" className="size-3.5" />}
-            {!compact && <span>{clipMic ? 'Mic' : 'Muted'}</span>}
-          </button>
-          {!compact && (
-            <button
-              type="button"
-              onClick={() => {
-                void fetch(`${getApiBase()}/api/clips/save`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ durationSec: 90, mode: 'auto' }),
-                })
-                  .then((r) => r.json())
-                  .then((d) => {
-                    if (d?.ok) {
-                      pushDeckNotification({
-                        source: 'Replay Buffer',
-                        title: 'Clipped 1m 30s',
-                        body: d.clip?.name || 'Saved to clips library',
-                        tone: 'success',
-                        mode: 'process',
-                      })
-                    } else if (d?.error) {
-                      pushDeckNotification({
-                        source: 'Replay Buffer',
-                        title: 'Clip failed',
-                        body: String(d.error),
-                        tone: 'alert',
-                      })
-                    }
-                  })
-                  .catch(() => {})
-              }}
-              className="flex h-8 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-xs font-semibold text-white/85 transition-colors hover:border-[#3fd07a]/40 hover:bg-[#3fd07a]/15 hover:text-[#3fd07a]"
-              title="Quick Clip 1m 30s"
-            >
-              <Scissors aria-hidden="true" className="size-3.5" />
-              <span>Clip</span>
-            </button>
+          {showClipControls && (
+            <>
+              <button
+                type="button"
+                disabled={clipBusy}
+                aria-pressed={clipBuffering}
+                aria-label={clipBuffering ? 'Stop replay recording' : 'Start replay recording'}
+                onClick={() => void toggleTopRecording()}
+                className={cn(
+                  'flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60',
+                  clipBuffering
+                    ? 'border-[#f04545]/50 bg-[#f04545]/20 text-[#ff8a8a] hover:bg-[#f04545]/30'
+                    : 'border-white/[0.08] bg-white/[0.05] text-white/85 hover:border-[#46d4bb]/40 hover:text-[#46d4bb]',
+                )}
+                title={clipBuffering ? 'Stop recording' : 'Start instant replay recording'}
+              >
+                <Circle aria-hidden="true" className={cn('size-2.5 fill-current', clipBuffering ? 'text-[#f04545]' : 'text-white/55')} />
+                <span className="tc-mono">{clipBuffering ? (compact ? liveClipLabel : `REC ${liveClipLabel}`) : 'Rec'}</span>
+              </button>
+              {clipBuffering && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={clipMic}
+                    aria-label={clipMic ? 'Mute recording microphone' : 'Enable recording microphone'}
+                    onClick={() => void toggleTopMic()}
+                    className={cn(
+                      'flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-semibold transition-colors',
+                      clipMic
+                        ? 'border-[#46d4bb]/35 bg-[#46d4bb]/15 text-[#46d4bb] hover:bg-[#46d4bb]/25'
+                        : 'border-white/[0.08] bg-white/[0.05] text-white/55 hover:text-white',
+                    )}
+                    title={clipMic ? 'Mic included in recording (click to mute)' : 'Mic muted in recording (click to enable)'}
+                  >
+                    {clipMic ? <Mic aria-hidden="true" className="size-3.5" /> : <MicOff aria-hidden="true" className="size-3.5" />}
+                    {!compact && <span>{clipMic ? 'Mic' : 'Muted'}</span>}
+                  </button>
+                  {!compact && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void fetch(`${getApiBase()}/api/clips/save`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ durationSec: clipDurationSec, mode: 'auto' }),
+                        })
+                          .then((r) => r.json())
+                          .then((d) => {
+                            window.dispatchEvent(new Event('tactile:clips-updated'))
+                            const durLabel = clipDurationSec >= 60
+                              ? `${Math.floor(clipDurationSec / 60)}m${clipDurationSec % 60 ? ` ${clipDurationSec % 60}s` : ''}`
+                              : `${clipDurationSec}s`
+                            if (d?.ok) {
+                              pushDeckNotification({
+                                source: 'Replay Buffer',
+                                title: `Clipped ${durLabel}`,
+                                body: d.clip?.name || 'Saved to clips library',
+                                tone: 'success',
+                                mode: 'process',
+                              })
+                            } else if (d?.error) {
+                              pushDeckNotification({
+                                source: 'Replay Buffer',
+                                title: 'Clip failed',
+                                body: String(d.error),
+                                tone: 'alert',
+                              })
+                            }
+                          })
+                          .catch(() => {})
+                      }}
+                      className="flex h-8 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-xs font-semibold text-white/85 transition-colors hover:border-[#3fd07a]/40 hover:bg-[#3fd07a]/15 hover:text-[#3fd07a]"
+                      title={`Quick Clip (${clipDurationSec}s)`}
+                    >
+                      <Scissors aria-hidden="true" className="size-3.5" />
+                      <span>Clip</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </>
           )}
           <button
             type="button"
