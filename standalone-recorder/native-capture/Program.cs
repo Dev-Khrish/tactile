@@ -44,6 +44,10 @@ internal static class Program
         public float CursorY;
         public float CursorW;
         public float CursorH;
+        public float IsHdr;
+        public float Pad1;
+        public float Pad2;
+        public float Pad3;
     }
 
     private static unsafe byte[] CompileHlsl(string source, string entryPoint, string profile)
@@ -216,10 +220,11 @@ internal static class Program
             using IMFDXGIDeviceManager dxgiManager = MFCreateDXGIDeviceManager();
             dxgiManager.ResetDevice(device);
 
-            // GPU BGRA -> NV12 converter/scaler with exact sRGB -> BT.709 Studio (16-235) HLSL shaders
+            // GPU BGRA/scRGB -> NV12 converter/scaler with exact sRGB -> BT.709 Studio (16-235) HLSL shaders
             const string hlslSource = @"
 cbuffer Params : register(b0) {
     float4 cursorRect; // x, y, w, h in normalized [0..1] screen UV space (w=0 when hidden)
+    float4 flags;      // x = isHdr (1.0 when source is linear scRGB R16G16B16A16_Float)
 };
 Texture2D<float4> bgTex : register(t0);
 Texture2D<float4> curTex : register(t1);
@@ -237,8 +242,21 @@ VSOut VS_FullScreen(uint id : SV_VertexID) {
     return o;
 }
 
+float3 LinearToSrgb(float3 c) {
+    c = max(c, 0.0);
+    float3 lo = c * 12.92;
+    float3 hi = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+    return lerp(lo, hi, step(0.0031308, c));
+}
+
 float3 SampleComposited(float2 uv) {
     float3 rgb = bgTex.SampleLevel(linSamp, uv, 0).rgb;
+    if (flags.x > 0.5) {
+        // scRGB linear HDR/EDR (1.0 = 80 nits, SDR desktop ~2.5-3.75): soft highlight rolloff + sRGB
+        rgb = max(rgb, 0.0);
+        rgb = rgb / (1.0 + rgb * 0.25);
+        rgb = LinearToSrgb(rgb);
+    }
     if (cursorRect.z > 0.0) {
         float2 cuv = (uv - cursorRect.xy) / cursorRect.zw;
         if (cuv.x >= 0.0 && cuv.x <= 1.0 && cuv.y >= 0.0 && cuv.y <= 1.0) {
@@ -275,7 +293,7 @@ float2 PS_UV(VSOut input) : SV_Target {
                 TextureAddressMode.Clamp));
             using var paramBuffer = device.CreateBuffer(new BufferDescription
             {
-                ByteWidth = 16,
+                ByteWidth = 32,
                 Usage = ResourceUsage.Dynamic,
                 BindFlags = BindFlags.ConstantBuffer,
                 CPUAccessFlags = CpuAccessFlags.Write,
@@ -309,6 +327,19 @@ float2 PS_UV(VSOut input) : SV_Target {
                 BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
             });
             using var bgraSrv = device.CreateShaderResourceView(bgraTex);
+
+            using var hdrTex = device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = (uint)srcWidth,
+                Height = (uint)srcHeight,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = Format.R16G16B16A16_Float,
+                SampleDescription = new SampleDescription(1, 0),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.ShaderResource,
+            });
+            using var hdrSrv = device.CreateShaderResourceView(hdrTex);
 
             using var nv12Tex = device.CreateTexture2D(new Texture2DDescription
             {
@@ -425,7 +456,17 @@ float2 PS_UV(VSOut input) : SV_Target {
             encoder.ProcessMessage(TMessageType.MessageNotifyBeginStreaming, UIntPtr.Zero);
             encoder.ProcessMessage(TMessageType.MessageNotifyStartOfStream, UIntPtr.Zero);
 
-            using IDXGIOutputDuplication dup = chosenOutput.DuplicateOutput(device);
+            IDXGIOutputDuplication dup;
+            try
+            {
+                using var output5 = chosenOutput.QueryInterface<IDXGIOutput5>();
+                dup = output5.DuplicateOutput1(device, 0, new[] { Format.R16G16B16A16_Float, Format.B8G8R8A8_UNorm });
+            }
+            catch
+            {
+                dup = chosenOutput.DuplicateOutput(device);
+            }
+            using var _dupScope = dup;
             using Stream stdout = Console.OpenStandardOutput();
 
             var outStreamInfo = encoder.GetOutputStreamInfo(0);
@@ -438,6 +479,8 @@ float2 PS_UV(VSOut input) : SV_Target {
             long frameDuration100Ns = 10_000_000L / reqFps;
             long nextTick = Stopwatch.GetTimestamp();
             long frameIndex = 0;
+            bool srcIsHdr = false;
+            bool loggedFmt = false;
             IntPtr lastCursorHandle = IntPtr.Zero;
             int cursorHotX = 0, cursorHotY = 0;
             byte[] cursorPixels = new byte[64 * 64 * 4];
@@ -450,13 +493,28 @@ float2 PS_UV(VSOut input) : SV_Target {
                     using (desktopRes)
                     using (var tex = desktopRes.QueryInterface<ID3D11Texture2D>())
                     {
-                        context.CopyResource(bgraTex, tex);
+                        var fmt = tex.Description.Format;
+                        if (!loggedFmt)
+                        {
+                            loggedFmt = true;
+                            Console.Error.WriteLine($"SRC_FORMAT:{fmt}");
+                        }
+                        if (fmt == Format.R16G16B16A16_Float)
+                        {
+                            srcIsHdr = true;
+                            context.CopyResource(hdrTex, tex);
+                        }
+                        else
+                        {
+                            srcIsHdr = false;
+                            context.CopyResource(bgraTex, tex);
+                        }
                     }
                     dup.ReleaseFrame();
                 }
 
                 // Composite desktop + cursor -> NV12 (exact Rec.709 Studio 16-235) via HLSL
-                ShaderParams sp = default;
+                ShaderParams sp = new ShaderParams { IsHdr = srcIsHdr ? 1.0f : 0.0f };
                 var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
                 if (GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && ci.hCursor != IntPtr.Zero)
                 {
@@ -512,7 +570,7 @@ float2 PS_UV(VSOut input) : SV_Target {
                 context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
                 context.VSSetShader(vsShader);
                 context.PSSetConstantBuffer(0, paramBuffer);
-                context.PSSetShaderResources(0, new[] { bgraSrv, cursorSrv });
+                context.PSSetShaderResources(0, new[] { srcIsHdr ? hdrSrv : bgraSrv, cursorSrv });
                 context.PSSetSampler(0, linSampler);
 
                 // Pass 1: Y plane (full outWidth x outHeight)

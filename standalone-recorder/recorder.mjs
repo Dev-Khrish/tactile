@@ -399,7 +399,7 @@ export class ReplayRecorder extends EventEmitter {
           })
         })
       }
-      args.push('-use_wallclock_as_timestamps', '1', '-fflags', '+nobuffer', '-probesize', '65536', '-analyzeduration', '500000', '-f', 'h264', '-r', String(fps), '-i', 'pipe:0')
+      args.push('-fflags', '+genpts+nobuffer', '-probesize', '65536', '-analyzeduration', '500000', '-f', 'h264', '-r', String(fps), '-i', 'pipe:0')
       args.push('-map', '0:v', '-c:v', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0')
     } else {
       const exe = ensureCSharpHelper(LOOPBACK_CS, LOOPBACK_EXE)
@@ -652,8 +652,13 @@ export class ReplayRecorder extends EventEmitter {
             '-map', '0:v:0',
             '-map', '1:a:0',
             '-c:v', 'copy',
+            '-colorspace', 'bt709',
+            '-color_primaries', 'bt709',
+            '-color_trc', 'bt709',
+            '-color_range', 'tv',
+            '-af', 'aresample=async=1:first_pts=0,dynaudnorm=f=150:g=15',
             '-c:a', 'aac',
-            '-b:a', '160k',
+            '-b:a', '192k',
             '-avoid_negative_ts', 'make_zero',
             '-shortest',
             '-movflags', '+faststart',
