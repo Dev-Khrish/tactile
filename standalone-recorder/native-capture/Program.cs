@@ -585,6 +585,28 @@ float2 PS_UV(VSOut input) : SV_Target {
                         new SizeInt32(srcWidth, srcHeight));
                     wgcSession = wgcPool.CreateCaptureSession(wgcItem);
                     wgcSession.IsCursorCaptureEnabled = true;
+                    // Disable Windows 11 capture border via IGraphicsCaptureSession3::put_IsBorderRequired(false)
+                    try
+                    {
+                        unsafe
+                        {
+                            IntPtr sessPtr = ((IWinRTObject)wgcSession).NativeObject.ThisPtr;
+                            Guid sess3Iid = new("F2CDD966-22AE-5EA1-9596-3A289344C3BE");
+                            if (Marshal.QueryInterface(sessPtr, ref sess3Iid, out IntPtr sess3Ptr) == 0 && sess3Ptr != IntPtr.Zero)
+                            {
+                                try
+                                {
+                                    int hrBorder = ((delegate* unmanaged[Stdcall]<IntPtr, byte, int>)(*(IntPtr**)sess3Ptr)[7])(sess3Ptr, 0);
+                                    Console.Error.WriteLine($"WGC_BORDER_OFF:hr=0x{hrBorder:X8}");
+                                }
+                                finally
+                                {
+                                    Marshal.Release(sess3Ptr);
+                                }
+                            }
+                        }
+                    }
+                    catch { }
                     wgcSession.StartCapture();
                     wgcActive = true;
                 }
