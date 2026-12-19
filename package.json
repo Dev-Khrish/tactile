@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "serve": "node server/index.mjs",
+    "deploy": "powershell -ExecutionPolicy Bypass -File scripts/deploy-all.ps1",
     "typecheck": "tsc --noEmit",
     "build:launcher": "powershell -NoProfile -Command \"& 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe' /nologo /target:winexe /optimize+ /win32icon:launcher\\tactile.ico /out:Tactile.exe /reference:System.Windows.Forms.dll,System.Drawing.dll launcher\\TactileApp.cs\""
   },
