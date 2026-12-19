@@ -471,8 +471,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (urlPath === '/api/clips/settings' && req.method === 'POST') {
     try {
-      const { durationSec, showTopBarControls } = await readBody(req)
-      return sendJson(res, 200, updateClipSettings({ durationSec, showTopBarControls }))
+      const { durationSec, showTopBarControls, saveDir } = await readBody(req)
+      return sendJson(res, 200, updateClipSettings({ durationSec, showTopBarControls, saveDir }))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }

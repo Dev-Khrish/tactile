@@ -29,24 +29,40 @@ const previewJobs = new Map() // safeId -> Promise<string>
 let activityStore = null
 let settingsStore = null
 
+function getActiveClipsDir() {
+  const s = loadClipSettings()
+  return s.saveDir || CLIPS_DIR
+}
+
 function loadClipSettings() {
   if (settingsStore) return settingsStore
   try {
     if (fs.existsSync(SETTINGS_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'))
+      const rawDir = typeof parsed?.saveDir === 'string' ? parsed.saveDir.trim() : ''
       settingsStore = {
         durationSec: Math.min(1800, Math.max(10, Number(parsed?.durationSec) || 90)),
         showTopBarControls: parsed?.showTopBarControls !== false,
+        saveDir: rawDir ? path.resolve(rawDir) : CLIPS_DIR,
       }
       return settingsStore
     }
   } catch {}
-  settingsStore = { durationSec: 90, showTopBarControls: true }
+  settingsStore = { durationSec: 90, showTopBarControls: true, saveDir: CLIPS_DIR }
   return settingsStore
 }
 
-export function updateClipSettings({ durationSec, showTopBarControls } = {}) {
+export function updateClipSettings({ durationSec, showTopBarControls, saveDir } = {}) {
   const cur = loadClipSettings()
+  const rawDir = typeof saveDir === 'string' ? saveDir.trim() : undefined
+  const nextDir = rawDir === undefined ? cur.saveDir : rawDir ? path.resolve(rawDir) : CLIPS_DIR
+  if (nextDir !== cur.saveDir) {
+    try {
+      fs.mkdirSync(nextDir, { recursive: true })
+    } catch (err) {
+      return { ok: false, error: `Invalid save folder: ${String(err?.message || err)}` }
+    }
+  }
   const next = {
     durationSec:
       durationSec !== undefined
@@ -54,6 +70,7 @@ export function updateClipSettings({ durationSec, showTopBarControls } = {}) {
         : cur.durationSec,
     showTopBarControls:
       typeof showTopBarControls === 'boolean' ? showTopBarControls : cur.showTopBarControls,
+    saveDir: nextDir,
   }
   settingsStore = next
   try {
@@ -62,11 +79,13 @@ export function updateClipSettings({ durationSec, showTopBarControls } = {}) {
   } catch {}
   if (replayRec?.status().recording) {
     replayRec.maxDurationSec = next.durationSec
+    replayRec.outputDir = next.saveDir
     replayRec.deque.maxDurationSec = next.durationSec
     replayRec.deque.maxBytes = Math.ceil(((replayRec.bitrateMbps * 1024 * 1024) / 8) * (next.durationSec + 10))
     replayRec.audioRing.maxDurationSec = next.durationSec
     replayRec.micRing.maxDurationSec = next.durationSec
   }
+  clipRegistry.clear()
   return { ok: true, ...next }
 }
 
@@ -217,10 +236,11 @@ export async function startClipBuffer({ includeMic, durationSec } = {}) {
     }
   }
   bufferError = ''
-  fs.mkdirSync(CLIPS_DIR, { recursive: true })
+  const activeDir = getActiveClipsDir()
+  fs.mkdirSync(activeDir, { recursive: true })
   replayRec = new ReplayRecorder({
     maxDurationSec: settings.durationSec,
-    outputDir: CLIPS_DIR,
+    outputDir: activeDir,
     includeMic: replayIncludeMic,
   })
   const res = await replayRec.start()
@@ -289,8 +309,9 @@ export async function toggleShadowPlayReplay() {
 
 export async function saveClip({ durationSec, mode = 'auto' } = {}) {
   const settings = loadClipSettings()
+  const activeDir = getActiveClipsDir()
   const targetSec = Math.min(1800, Math.max(5, Math.round(Number(durationSec) || settings.durationSec)))
-  fs.mkdirSync(CLIPS_DIR, { recursive: true })
+  fs.mkdirSync(activeDir, { recursive: true })
   const useShadowPlay = mode === 'shadowplay' || (mode === 'auto' && isShadowPlayRunning() && !ffmpegProc)
 
   if (useShadowPlay) {
@@ -322,8 +343,8 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
   if (replayRec?.status().recording) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
     const id = `clip_${stamp}`
-    const outMp4 = path.join(CLIPS_DIR, `${id}.mp4`)
-    const outJpg = path.join(CLIPS_DIR, `${id}.jpg`)
+    const outMp4 = path.join(activeDir, `${id}.mp4`)
+    const outJpg = path.join(activeDir, `${id}.jpg`)
     const res = await replayRec.saveReplay(targetSec, outMp4)
     if (!res?.ok) {
       return { ok: false, error: res?.error || 'Failed to save replay clip' }
@@ -375,8 +396,8 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const id = `clip_${stamp}`
-  const outMp4 = path.join(CLIPS_DIR, `${id}.mp4`)
-  const outJpg = path.join(CLIPS_DIR, `${id}.jpg`)
+  const outMp4 = path.join(activeDir, `${id}.mp4`)
+  const outJpg = path.join(activeDir, `${id}.jpg`)
   const ffmpeg = findBin('ffmpeg')
 
   try {
@@ -446,15 +467,16 @@ function listShadowPlayFiles(spDir) {
 }
 
 export function listClips() {
-  fs.mkdirSync(CLIPS_DIR, { recursive: true })
+  const activeDir = getActiveClipsDir()
+  fs.mkdirSync(activeDir, { recursive: true })
   fs.mkdirSync(THUMBS_DIR, { recursive: true })
   const items = []
 
-  for (const f of fs.readdirSync(CLIPS_DIR)) {
+  for (const f of fs.readdirSync(activeDir)) {
     if (!f.toLowerCase().endsWith('.mp4')) continue
     const id = f.slice(0, -4)
-    const full = path.join(CLIPS_DIR, f)
-    const jpg = path.join(CLIPS_DIR, `${id}.jpg`)
+    const full = path.join(activeDir, f)
+    const jpg = path.join(activeDir, `${id}.jpg`)
     const st = fs.statSync(full)
     clipRegistry.set(id, { fullPath: full, thumbPath: jpg })
     items.push({
@@ -496,7 +518,7 @@ export function renameClip(id, newName) {
   if (!cleanId || !safeName) return { ok: false, error: 'Invalid clip name' }
   if (!clipRegistry.has(cleanId)) listClips()
   const reg = clipRegistry.get(cleanId)
-  const oldMp4 = reg?.fullPath || path.join(CLIPS_DIR, `${cleanId}.mp4`)
+  const oldMp4 = reg?.fullPath || path.join(getActiveClipsDir(), `${cleanId}.mp4`)
   if (!fs.existsSync(oldMp4)) return { ok: false, error: 'Clip not found' }
 
   const dir = path.dirname(oldMp4)
@@ -505,8 +527,8 @@ export function renameClip(id, newName) {
   fs.renameSync(oldMp4, newMp4)
 
   if (!cleanId.startsWith('sp_')) {
-    const oldJpg = path.join(CLIPS_DIR, `${cleanId}.jpg`)
-    const newJpg = path.join(CLIPS_DIR, `${safeName}.jpg`)
+    const oldJpg = path.join(dir, `${cleanId}.jpg`)
+    const newJpg = path.join(dir, `${safeName}.jpg`)
     if (fs.existsSync(oldJpg)) {
       try { fs.renameSync(oldJpg, newJpg) } catch {}
     }
@@ -526,7 +548,7 @@ export function deleteClip(id) {
     try { fs.unlinkSync(reg.thumbPath) } catch {}
   }
   for (const ext of ['.mp4', '.jpg']) {
-    const p = path.join(CLIPS_DIR, `${clean}${ext}`)
+    const p = path.join(getActiveClipsDir(), `${clean}${ext}`)
     if (fs.existsSync(p)) {
       try { fs.unlinkSync(p) } catch {}
     }
@@ -548,7 +570,7 @@ export function getClipFilePath(filename) {
       if (fs.existsSync(reg.fullPath) && ensureThumb(reg.fullPath, reg.thumbPath)) return reg.thumbPath
     }
   }
-  const local = path.join(CLIPS_DIR, clean)
+  const local = path.join(getActiveClipsDir(), clean)
   return fs.existsSync(local) ? local : ''
 }
 
@@ -698,7 +720,7 @@ export function getClipsState() {
     bufferedSec: st.bufferedSec || 0,
     maxDurationSec: settings.durationSec,
     showTopBarControls: settings.showTopBarControls,
-    clipsDir: CLIPS_DIR,
+    clipsDir: getActiveClipsDir(),
     includeMic: replayIncludeMic,
     micDevice: detectMicDevice(),
     shadowplay: isShadowPlayRunning(),
