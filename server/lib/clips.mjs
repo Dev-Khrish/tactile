@@ -250,9 +250,9 @@ export async function startClipBuffer({ includeMic, durationSec } = {}) {
     maxDurationSec: settings.durationSec,
     outputDir: activeDir,
     resolution: 'native',
-    fps: 'auto',
+    fps: 'native',
     includeMic: replayIncludeMic,
-    bitrateMbps: 32,
+    bitrateMbps: 50,
   })
   const res = await replayRec.start()
   if (!res?.ok) {
@@ -593,28 +593,22 @@ export async function getOrCreateClipPreview(filename) {
   } catch {}
 
   fs.mkdirSync(PREVIEWS_DIR, { recursive: true })
-  const previewPath = path.join(PREVIEWS_DIR, `${id}.fmp4.mp4`)
+  const previewPath = path.join(PREVIEWS_DIR, `${id}.native.fmp4.mp4`)
   if (fs.existsSync(previewPath)) return previewPath
   if (previewJobs.has(id)) return previewJobs.get(id)
 
   const job = new Promise((resolve) => {
     const tmpPath = path.join(PREVIEWS_DIR, `${id}.tmp.mp4`)
     const ffmpeg = findBin('ffmpeg')
-    const runEncode = (inputArgs, codecArgs, onFail) => {
+    const runRemux = (args, onFail) => {
       const p = spawn(
         ffmpeg,
         [
           '-y',
           '-hide_banner',
           '-loglevel', 'error',
-          ...inputArgs,
           '-i', srcPath,
-          '-vf', 'scale=960:-2,fps=30,format=yuv420p',
-          '-g', '30',
-          '-keyint_min', '30',
-          ...codecArgs,
-          '-c:a', 'aac',
-          '-b:a', '128k',
+          ...args,
           '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
           tmpPath,
         ],
@@ -631,9 +625,11 @@ export async function getOrCreateClipPreview(filename) {
       p.on('error', onFail)
     }
 
-    runEncode(['-hwaccel', 'cuda'], ['-c:v', 'h264_nvenc', '-preset', 'p1', '-profile:v', 'baseline', '-cq', '28'], () => {
-      runEncode([], ['-c:v', 'h264_nvenc', '-preset', 'p1', '-profile:v', 'baseline', '-cq', '28'], () => {
-        runEncode([], ['-c:v', 'libx264', '-preset', 'ultrafast', '-profile:v', 'baseline', '-crf', '28'], () => {
+    // Stream-copy original native video + audio without any downscaling or quality loss
+    runRemux(['-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k'], () => {
+      // Fallback: re-encode at native resolution & framerate only if source codec isn't H.264
+      runRemux(['-map', '0:v:0', '-map', '0:a:0?', '-pix_fmt', 'yuv420p', '-c:v', 'h264_nvenc', '-preset', 'p2', '-cq', '16', '-c:a', 'aac', '-b:a', '192k'], () => {
+        runRemux(['-map', '0:v:0', '-map', '0:a:0?', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-c:a', 'aac', '-b:a', '192k'], () => {
           resolve(srcPath)
         })
       })
