@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { ReplayRecorder } from '../../standalone-recorder/recorder.mjs'
+import { createReplayRecorder } from '../../standalone-recorder/recorder.mjs'
 import { sendHotkeyOnWindows } from './windows.mjs'
 
 const CLIPS_DIR = path.resolve('server/data/clips')
@@ -214,8 +214,15 @@ process.on('exit', () => {
 export async function setClipMic(enabled) {
   replayIncludeMic = Boolean(enabled)
   if (replayRec?.status().recording) {
-    stopClipBuffer()
-    return await startClipBuffer({ includeMic: replayIncludeMic })
+    const res = replayRec.setMicrophone(replayIncludeMic)
+    const st = replayRec.status()
+    return {
+      ok: res?.ok !== false,
+      buffering: true,
+      startedAt: st.startedAt || bufferStartedAt,
+      includeMic: Boolean(res?.microphone ?? replayIncludeMic),
+      microphoneError: res?.microphoneError || st.microphoneError || '',
+    }
   }
   return { ok: true, buffering: false, includeMic: replayIncludeMic }
 }
@@ -231,17 +238,21 @@ export async function startClipBuffer({ includeMic, durationSec } = {}) {
       buffering: true,
       startedAt: st.startedAt,
       maxDurationSec: settings.durationSec,
-      includeMic: replayIncludeMic,
+      includeMic: Boolean(st.microphone ?? replayIncludeMic),
+      microphoneError: st.microphoneError || '',
       micDevice: detectMicDevice(),
     }
   }
   bufferError = ''
   const activeDir = getActiveClipsDir()
   fs.mkdirSync(activeDir, { recursive: true })
-  replayRec = new ReplayRecorder({
+  replayRec = createReplayRecorder({
     maxDurationSec: settings.durationSec,
     outputDir: activeDir,
+    resolution: 'native',
+    fps: 'auto',
     includeMic: replayIncludeMic,
+    bitrateMbps: 32,
   })
   const res = await replayRec.start()
   if (!res?.ok) {
@@ -667,7 +678,7 @@ export function getClipsState() {
   }
   const totalBytes = clips.reduce((sum, c) => sum + (Number(c.size) || 0), 0)
   const settings = loadClipSettings()
-  const st = replayRec ? replayRec.status() : { recording: false, startedAt: 0, bufferedSec: 0, error: '' }
+  const st = replayRec ? replayRec.status() : { recording: false, startedAt: 0, bufferedSec: 0, microphone: replayIncludeMic, microphoneError: '', saving: false, error: '' }
   return {
     buffering: Boolean(st.recording),
     startedAt: st.startedAt || bufferStartedAt,
@@ -675,7 +686,9 @@ export function getClipsState() {
     maxDurationSec: settings.durationSec,
     showTopBarControls: settings.showTopBarControls,
     clipsDir: getActiveClipsDir(),
-    includeMic: replayIncludeMic,
+    includeMic: st.recording ? Boolean(st.microphone) : replayIncludeMic,
+    microphoneError: st.microphoneError || '',
+    saving: Boolean(st.saving),
     micDevice: detectMicDevice(),
     shadowplay: isShadowPlayRunning(),
     shadowplayDir: getShadowPlayDir(),
