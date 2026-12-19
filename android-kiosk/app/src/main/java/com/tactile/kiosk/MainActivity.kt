@@ -190,8 +190,25 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 20, 0, 0)
         }
+        val density = resources.displayMetrics.density
+        val reconnectBtn = Button(this).apply {
+            text = "Reconnect Now"
+            setTextColor(Color.parseColor("#071C18"))
+            setBackgroundColor(Color.parseColor("#46D4BB"))
+            setPadding((24 * density).toInt(), (10 * density).toInt(), (24 * density).toInt(), (10 * density).toInt())
+            setOnClickListener {
+                retryRunnable?.let { handler.removeCallbacks(it) }
+                connectToPcHost()
+            }
+        }
         statusOverlay.addView(title)
         statusOverlay.addView(statusText)
+        statusOverlay.addView(reconnectBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = (20 * density).toInt()
+        })
         root.addView(
             statusOverlay,
             FrameLayout.LayoutParams(
@@ -201,7 +218,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         // Hidden bottom-right hotspot: tap 7 times within 3 seconds to trigger complex exit
-        val density = resources.displayMetrics.density
         val hotspotSize = (56 * density).toInt()
         val exitHotspot = View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -227,10 +243,28 @@ class MainActivity : AppCompatActivity() {
         connectToPcHost()
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (statusOverlay.visibility == View.VISIBLE || currentHostUrl == null || webView.url.isNullOrBlank()) {
+            connectToPcHost()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (statusOverlay.visibility == View.VISIBLE || currentHostUrl == null || webView.url.isNullOrBlank()) {
+            connectToPcHost()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         isResumed = true
         applyImmersiveMode()
+        if (statusOverlay.visibility == View.VISIBLE || currentHostUrl == null || webView.url.isNullOrBlank()) {
+            connectToPcHost()
+        }
         startHealthWatchdog(immediate = true)
     }
 
@@ -371,21 +405,40 @@ class MainActivity : AppCompatActivity() {
         return found.get()
     }
 
+    private fun probeCandidatesParallel(candidates: List<String>, timeoutMs: Int): String? {
+        if (candidates.isEmpty()) return null
+        val found = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val latch = java.util.concurrent.CountDownLatch(candidates.size)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(candidates.size.coerceAtMost(6))
+        for (url in candidates) {
+            pool.submit {
+                try {
+                    if (found.get() == null && probeUrl(url, timeoutMs)) {
+                        found.compareAndSet(null, url)
+                        while (latch.count > 0) latch.countDown()
+                    }
+                } finally {
+                    latch.countDown()
+                }
+            }
+        }
+        try {
+            latch.await((timeoutMs + 250).toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {}
+        pool.shutdownNow()
+        return found.get()
+    }
+
     private fun connectToPcHost() {
         if (connecting) return
+        retryRunnable?.let { handler.removeCallbacks(it) }
         connecting = true
         statusOverlay.visibility = View.VISIBLE
         statusText.text = "Connecting to PC host..."
 
         Thread {
             val candidates = getHostCandidates()
-            var reachableUrl: String? = null
-            for (url in candidates) {
-                if (probeUrl(url, 1200)) {
-                    reachableUrl = url
-                    break
-                }
-            }
+            var reachableUrl: String? = probeCandidatesParallel(candidates, 1200)
             if (reachableUrl == null && prefs.getString(KEY_CUSTOM_URL, "")?.trim().isNullOrEmpty()) {
                 handler.post { statusText.text = "Scanning local network for TACTILE..." }
                 reachableUrl = discoverLanHost()
