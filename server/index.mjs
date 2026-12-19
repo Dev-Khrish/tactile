@@ -34,7 +34,7 @@ import {
 import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
 import { getAgentsRuleStatus, getAgentsState, installAgentRule, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
-import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
+import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, setClipMic, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay } from './lib/clips.mjs'
 import {
   clearTwitchChat,
   createTwitchClip,
@@ -471,12 +471,22 @@ const server = http.createServer(async (req, res) => {
   }
   if (urlPath === '/api/clips/buffer' && req.method === 'POST') {
     try {
-      const { action } = await readBody(req)
+      const { action, includeMic } = await readBody(req)
       if (action === 'shadowplay_toggle') return sendJson(res, 200, await toggleShadowPlayReplay())
       if (action === 'stop') return sendJson(res, 200, stopClipBuffer())
-      if (action === 'start') return sendJson(res, 200, await startClipBuffer())
+      if (action === 'start') return sendJson(res, 200, await startClipBuffer({ includeMic }))
       const st = getClipsState()
-      return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer())
+      return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer({ includeMic }))
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) })
+    }
+  }
+  if (urlPath === '/api/clips/mic' && req.method === 'POST') {
+    try {
+      const { includeMic } = await readBody(req)
+      const st = getClipsState()
+      const next = typeof includeMic === 'boolean' ? includeMic : !st.includeMic
+      return sendJson(res, 200, await setClipMic(next))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }

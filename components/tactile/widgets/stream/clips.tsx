@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Film, FolderOpen, History, X } from 'lucide-react'
+import { Check, Copy, Film, FolderOpen, History, Mic, MicOff, X } from 'lucide-react'
 import { Pressable, TideLoader, Widget } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
@@ -68,6 +68,7 @@ export function ClipsWidget() {
 
   const [buffering, setBuffering] = useState(false)
   const [bufferedSec, setBufferedSec] = useState(0)
+  const [includeMic, setIncludeMic] = useState(true)
   const [shadowplay, setShadowplay] = useState(false)
   const [totalBytes, setTotalBytes] = useState(0)
   const [clips, setClips] = useState<ClipItem[]>([])
@@ -96,6 +97,7 @@ export function ClipsWidget() {
         const data = await res.json()
         setBuffering(Boolean(data.buffering))
         setBufferedSec(Number(data.bufferedSec || 0))
+        if (typeof data.includeMic === 'boolean') setIncludeMic(data.includeMic)
         setShadowplay(Boolean(data.shadowplay))
         setTotalBytes(Number(data.totalBytes || 0))
         if (Array.isArray(data.clips)) setClips(data.clips)
@@ -445,7 +447,14 @@ export function ClipsWidget() {
 
   const toggleBuffer = async () => {
     const action = shadowplay && !buffering ? 'shadowplay_toggle' : buffering ? 'stop' : 'start'
-    await postClipApi('/api/clips/buffer', { action })
+    await postClipApi('/api/clips/buffer', { action, includeMic })
+    void fetchState()
+  }
+
+  const toggleMic = async () => {
+    const next = !includeMic
+    setIncludeMic(next)
+    await postClipApi('/api/clips/mic', { includeMic: next })
     void fetchState()
   }
 
@@ -643,9 +652,26 @@ export function ClipsWidget() {
           </span>
         </button>
 
-        <div className="shrink-0 text-[12px] text-white/45">
-          <strong className="font-bold text-white/85">{clips.length}</strong> clips ·{' '}
-          <strong className="font-bold text-white/85">{formatMb(totalBytes)}</strong>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={includeMic}
+            aria-label={includeMic ? 'Mute recording microphone' : 'Enable recording microphone'}
+            onClick={() => void toggleMic()}
+            className={cn(
+              'flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
+              includeMic
+                ? 'border-[#46d4bb]/40 bg-[#46d4bb]/15 text-[#46d4bb] hover:bg-[#46d4bb]/25'
+                : 'border-white/10 bg-white/[0.05] text-white/50 hover:text-white',
+            )}
+          >
+            {includeMic ? <Mic className="size-3" /> : <MicOff className="size-3" />}
+            <span>{includeMic ? 'Mic On' : 'Mic Off'}</span>
+          </button>
+          <div className="shrink-0 text-[12px] text-white/45">
+            <strong className="font-bold text-white/85">{clips.length}</strong> clips ·{' '}
+            <strong className="font-bold text-white/85">{formatMb(totalBytes)}</strong>
+          </div>
         </div>
       </div>
 

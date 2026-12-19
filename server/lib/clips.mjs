@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { ReplayRecorder } from '../../standalone-recorder/recorder.mjs'
 import { sendHotkeyOnWindows } from './windows.mjs'
 
 const CLIPS_DIR = path.resolve('server/data/clips')
@@ -13,6 +14,8 @@ const ACTIVITY_PATH = path.resolve('server/data/clips_activity.json')
 const LOOPBACK_CS = path.resolve('server/bin/wasapi-loopback.cs')
 const LOOPBACK_EXE = path.resolve('server/bin/wasapi-loopback.exe')
 
+let replayRec = null
+let replayIncludeMic = true
 let ffmpegProc = null
 let loopbackProc = null
 let bufferError = ''
@@ -126,6 +129,10 @@ function findFreePort() {
 }
 
 export function stopClipBuffer() {
+  if (replayRec) {
+    try { replayRec.stop() } catch {}
+    replayRec = null
+  }
   if (loopbackProc) {
     try { loopbackProc.kill() } catch {}
     loopbackProc = null
@@ -135,112 +142,44 @@ export function stopClipBuffer() {
     ffmpegProc = null
   }
   bufferStartedAt = 0
-  return { ok: true, buffering: false }
+  return { ok: true, buffering: false, includeMic: replayIncludeMic }
 }
 
 process.on('exit', () => {
   stopClipBuffer()
 })
 
-export async function startClipBuffer() {
-  if (ffmpegProc) {
-    return { ok: true, buffering: true, startedAt: bufferStartedAt, micDevice: detectMicDevice() }
+export async function setClipMic(enabled) {
+  replayIncludeMic = Boolean(enabled)
+  if (replayRec?.status().recording) {
+    stopClipBuffer()
+    return await startClipBuffer({ includeMic: replayIncludeMic })
+  }
+  return { ok: true, buffering: false, includeMic: replayIncludeMic }
+}
+
+export async function startClipBuffer({ includeMic } = {}) {
+  if (typeof includeMic === 'boolean') replayIncludeMic = includeMic
+  if (replayRec?.status().recording) {
+    const st = replayRec.status()
+    return { ok: true, buffering: true, startedAt: st.startedAt, includeMic: replayIncludeMic, micDevice: detectMicDevice() }
   }
   bufferError = ''
   fs.mkdirSync(CLIPS_DIR, { recursive: true })
-  fs.mkdirSync(BUFFER_DIR, { recursive: true })
-
-  for (const f of fs.readdirSync(BUFFER_DIR)) {
-    if (f.endsWith('.ts') || f === 'concat.txt') {
-      try { fs.unlinkSync(path.join(BUFFER_DIR, f)) } catch {}
-    }
-  }
-
-  const ffmpeg = findBin('ffmpeg')
-  const exe = ensureLoopbackExe()
-  if (!exe) {
-    bufferError = 'WASAPI loopback helper unavailable'
-    return { ok: false, buffering: false, error: bufferError }
-  }
-
-  const mic = detectMicDevice()
-  const port = await findFreePort()
-  const segPattern = path.join(BUFFER_DIR, 'seg_%02d.ts')
-
-  const args = [
-    '-hide_banner',
-    '-loglevel', 'warning',
-    '-y',
-    '-thread_queue_size', '1024',
-    '-f', 'gdigrab',
-    '-framerate', '30',
-    '-draw_mouse', '1',
-    '-i', 'desktop',
-    '-thread_queue_size', '1024',
-    '-f', 's16le',
-    '-ar', '48000',
-    '-ac', '2',
-    '-listen', '1',
-    '-i', `tcp://127.0.0.1:${port}`,
-  ]
-
-  if (mic) {
-    args.push('-thread_queue_size', '1024', '-f', 'dshow', '-audio_buffer_size', '50', '-i', `audio=${mic}`)
-    args.push(
-      '-filter_complex',
-      '[1:a]aresample=async=1:first_pts=0[desk];[2:a]aresample=async=1:first_pts=0[mic];[desk][mic]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]',
-    )
-  } else {
-    args.push('-filter_complex', '[1:a]aresample=async=1:first_pts=0[aout]')
-  }
-
-  args.push(
-    '-map', '0:v',
-    '-map', '[aout]',
-    '-c:v', 'libx264',
-    '-preset', 'ultrafast',
-    '-tune', 'zerolatency',
-    '-pix_fmt', 'yuv420p',
-    '-g', '30',
-    '-keyint_min', '30',
-    '-c:a', 'aac',
-    '-b:a', '192k',
-    '-f', 'segment',
-    '-segment_time', '3',
-    '-segment_wrap', '32',
-    '-reset_timestamps', '1',
-    segPattern,
-  )
-
-  const ff = spawn(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-  ffmpegProc = ff
-  bufferStartedAt = Date.now()
-
-  ff.stderr.on('data', (chunk) => {
-    const msg = String(chunk || '').trim()
-    if (msg && /error|failed|cannot/i.test(msg)) bufferError = msg.slice(0, 180)
+  replayRec = new ReplayRecorder({
+    maxDurationSec: 90,
+    outputDir: CLIPS_DIR,
+    includeMic: replayIncludeMic,
   })
-  ff.on('exit', () => {
-    if (ffmpegProc === ff) {
-      ffmpegProc = null
-      bufferStartedAt = 0
-    }
-    if (loopbackProc) {
-      try { loopbackProc.kill() } catch {}
-      loopbackProc = null
-    }
-  })
-
-  setTimeout(() => {
-    if (ffmpegProc !== ff) return
-    const lb = spawn(exe, [String(port)], { windowsHide: true, stdio: 'ignore' })
-    loopbackProc = lb
-    lb.on('exit', () => {
-      if (loopbackProc === lb) loopbackProc = null
-    })
-  }, 250)
-
-  return { ok: true, buffering: true, startedAt: bufferStartedAt, micDevice: mic }
+  const res = await replayRec.start()
+  if (!res?.ok) {
+    bufferError = res?.error || 'Failed to start replay recorder'
+    replayRec = null
+    bufferStartedAt = 0
+    return { ok: false, buffering: false, includeMic: replayIncludeMic, error: bufferError }
+  }
+  bufferStartedAt = res.startedAt || Date.now()
+  return { ok: true, buffering: true, startedAt: bufferStartedAt, includeMic: replayIncludeMic, micDevice: detectMicDevice() }
 }
 
 function getCachedDuration(filePath, mtimeMs) {
@@ -316,6 +255,34 @@ export async function saveClip({ durationSec = 90, mode = 'auto' } = {}) {
       mode: 'shadowplay',
       triggered: true,
       message: 'Sent Alt+F10 to ShadowPlay (make sure Instant Replay is ON in Alt+Z).',
+    }
+  }
+
+  if (replayRec?.status().recording) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const id = `clip_${stamp}`
+    const outMp4 = path.join(CLIPS_DIR, `${id}.mp4`)
+    const outJpg = path.join(CLIPS_DIR, `${id}.jpg`)
+    const res = await replayRec.saveReplay(durationSec, outMp4)
+    if (!res?.ok) {
+      return { ok: false, error: res?.error || 'Failed to save replay clip' }
+    }
+    ensureThumb(outMp4, outJpg)
+    const st = fs.statSync(outMp4)
+    const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || durationSec
+    return {
+      ok: true,
+      mode: 'buffer',
+      clip: {
+        id,
+        name: id,
+        source: 'Buffer',
+        durationSec: actualSec,
+        createdAt: st.mtimeMs,
+        size: st.size,
+        url: `/api/clips/file/${id}.mp4`,
+        thumbUrl: fs.existsSync(outJpg) ? `/api/clips/file/${id}.jpg` : '',
+      },
     }
   }
 
@@ -662,14 +629,16 @@ export function getClipsState() {
     void getOrCreateClipPreview(`${c.id}.mp4`)
   }
   const totalBytes = clips.reduce((sum, c) => sum + (Number(c.size) || 0), 0)
+  const st = replayRec ? replayRec.status() : { recording: false, startedAt: 0, bufferedSec: 0, error: '' }
   return {
-    buffering: Boolean(ffmpegProc),
-    startedAt: bufferStartedAt,
-    bufferedSec: bufferStartedAt ? Math.min(90, Math.floor((Date.now() - bufferStartedAt) / 1000)) : 0,
+    buffering: Boolean(st.recording),
+    startedAt: st.startedAt || bufferStartedAt,
+    bufferedSec: st.bufferedSec || 0,
+    includeMic: replayIncludeMic,
     micDevice: detectMicDevice(),
     shadowplay: isShadowPlayRunning(),
     shadowplayDir: getShadowPlayDir(),
-    error: bufferError,
+    error: st.error || bufferError,
     totalBytes,
     clips,
   }

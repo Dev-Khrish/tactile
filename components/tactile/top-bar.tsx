@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Bell, CheckCircle2, Home, Info, MicOff, Radio, Scissors, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Bell, CheckCircle2, Circle, Home, Info, Mic, MicOff, Radio, Scissors, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useDevice } from './store'
 import { useTick } from './ui'
 import { cn } from '@/lib/utils'
@@ -92,6 +92,10 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
   const [toastItem, setToastItem] = useState<DeckNotificationItem | null>(null)
   const [openHistory, setOpenHistory] = useState(false)
   const [unread, setUnread] = useState(0)
+  const [clipBuffering, setClipBuffering] = useState(false)
+  const [clipSec, setClipSec] = useState(0)
+  const [clipMic, setClipMic] = useState(true)
+  const [clipBusy, setClipBusy] = useState(false)
   const nextId = useRef(1)
   const notifWrapRef = useRef<HTMLDivElement>(null)
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -214,6 +218,72 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
     }
     prevSceneRef.current = device.obsScene
   }, [device.obsScene])
+
+  useEffect(() => {
+    let active = true
+    const syncClips = async () => {
+      try {
+        const res = await fetch(`${getApiBase()}/api/clips`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+        if (!res.ok || !active) return
+        const d = await res.json()
+        if (!active) return
+        setClipBuffering(Boolean(d.buffering))
+        setClipSec(Number(d.bufferedSec || 0))
+        if (typeof d.includeMic === 'boolean') setClipMic(d.includeMic)
+      } catch {}
+    }
+    void syncClips()
+    const id = setInterval(() => void syncClips(), 3000)
+    return () => {
+      active = false
+      clearInterval(id)
+    }
+  }, [])
+
+  const toggleTopRecording = async () => {
+    if (clipBusy) return
+    setClipBusy(true)
+    try {
+      const res = await fetch(`${getApiBase()}/api/clips/buffer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: clipBuffering ? 'stop' : 'start', includeMic: clipMic }),
+      })
+      const d = await res.json()
+      setClipBuffering(Boolean(d?.buffering))
+      if (typeof d?.includeMic === 'boolean') setClipMic(d.includeMic)
+      if (d?.ok === false && d?.error) {
+        pushDeckNotification({ source: 'Replay Buffer', title: 'Recorder error', body: String(d.error), tone: 'alert' })
+      } else {
+        pushDeckNotification({
+          source: 'Replay Buffer',
+          title: d?.buffering ? 'Recording started' : 'Recording stopped',
+          tone: d?.buffering ? 'success' : 'info',
+        })
+      }
+    } catch {} finally {
+      setClipBusy(false)
+    }
+  }
+
+  const toggleTopMic = async () => {
+    const next = !clipMic
+    setClipMic(next)
+    try {
+      const res = await fetch(`${getApiBase()}/api/clips/mic`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ includeMic: next }),
+      })
+      const d = await res.json()
+      if (typeof d?.includeMic === 'boolean') setClipMic(d.includeMic)
+      pushDeckNotification({
+        source: 'Replay Mic',
+        title: next ? 'Recording Mic ON' : 'Recording Mic OFF',
+        tone: 'info',
+      })
+    } catch {}
+  }
 
   const [nowMs, setNowMs] = useState(() => Date.now())
   useEffect(() => {
@@ -373,8 +443,41 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
           )}
         </div>
 
-        {/* Right: Quick Clip + Control Centre */}
-        <div className="flex shrink-0 items-center justify-end gap-[6px]">
+        {/* Right: Fast Rec + Mic Toggle + Quick Clip + Control Centre */}
+        <div className="flex shrink-0 items-center justify-end gap-1.5">
+          <button
+            type="button"
+            disabled={clipBusy}
+            aria-pressed={clipBuffering}
+            aria-label={clipBuffering ? 'Stop replay recording' : 'Start replay recording'}
+            onClick={() => void toggleTopRecording()}
+            className={cn(
+              'flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60',
+              clipBuffering
+                ? 'border-[#f04545]/50 bg-[#f04545]/20 text-[#ff8a8a] hover:bg-[#f04545]/30'
+                : 'border-white/[0.08] bg-white/[0.05] text-white/85 hover:border-[#46d4bb]/40 hover:text-[#46d4bb]',
+            )}
+            title={clipBuffering ? 'Stop recording' : 'Start instant replay recording'}
+          >
+            <Circle aria-hidden="true" className={cn('size-2.5 fill-current', clipBuffering ? 'text-[#f04545]' : 'text-white/55')} />
+            <span className="tc-mono">{clipBuffering ? (compact ? 'REC' : `REC ${clipSec}s`) : 'Rec'}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={clipMic}
+            aria-label={clipMic ? 'Mute recording microphone' : 'Enable recording microphone'}
+            onClick={() => void toggleTopMic()}
+            className={cn(
+              'flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-semibold transition-colors',
+              clipMic
+                ? 'border-[#46d4bb]/35 bg-[#46d4bb]/15 text-[#46d4bb] hover:bg-[#46d4bb]/25'
+                : 'border-white/[0.08] bg-white/[0.05] text-white/55 hover:text-white',
+            )}
+            title={clipMic ? 'Mic included in recording (click to mute)' : 'Mic muted in recording (click to enable)'}
+          >
+            {clipMic ? <Mic aria-hidden="true" className="size-3.5" /> : <MicOff aria-hidden="true" className="size-3.5" />}
+            {!compact && <span>{clipMic ? 'Mic' : 'Muted'}</span>}
+          </button>
           {!compact && (
             <button
               type="button"
