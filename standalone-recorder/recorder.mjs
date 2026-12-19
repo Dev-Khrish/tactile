@@ -142,6 +142,23 @@ function probeHardwarePipeline(ffmpeg, bitrateMbps = 32) {
  * - Evicts oldest fragments when exceeding maxDurationSec or maxBytes (`replay_buffer_purge`)
  * - Snapshots last N seconds non-destructively (`replay_buffer_save`)
  */
+function parseMdhdTimescale(moovBuf) {
+  const idx = moovBuf.indexOf(Buffer.from('mdhd'))
+  if (idx < 4 || idx + 20 > moovBuf.length) return 15360
+  const ver = moovBuf[idx + 4]
+  const off = ver === 1 ? idx + 24 : idx + 16
+  if (off + 4 > moovBuf.length) return 15360
+  return moovBuf.readUInt32BE(off) || 15360
+}
+
+function parseMoofTfdt(moofBuf) {
+  const idx = moofBuf.indexOf(Buffer.from('tfdt'))
+  if (idx < 4 || idx + 12 > moofBuf.length) return null
+  const ver = moofBuf[idx + 4]
+  if (ver === 1 && idx + 16 <= moofBuf.length) return Number(moofBuf.readBigUInt64BE(idx + 8))
+  return moofBuf.readUInt32BE(idx + 8)
+}
+
 export class ReplayBufferDeque {
   constructor({ maxDurationSec = 90, gopSec = 1, maxBytes = 512 * 1024 * 1024 } = {}) {
     this.maxDurationSec = Math.max(5, maxDurationSec)
@@ -154,6 +171,7 @@ export class ReplayBufferDeque {
     this.totalBytes = 0
     this.totalFrags = 0
     this.videoZeroTs = 0
+    this.timescale = 15360
   }
 
   clear() {
@@ -164,6 +182,7 @@ export class ReplayBufferDeque {
     this.totalBytes = 0
     this.totalFrags = 0
     this.videoZeroTs = 0
+    this.timescale = 15360
   }
 
   pushBox(type, boxBuf) {
@@ -171,6 +190,7 @@ export class ReplayBufferDeque {
       this.initChunks.push(boxBuf)
       if (type === 'moov') {
         this.initSegment = Buffer.concat(this.initChunks)
+        this.timescale = parseMdhdTimescale(this.initSegment)
         this.initChunks = []
       }
       return
@@ -180,11 +200,15 @@ export class ReplayBufferDeque {
       return
     }
     if (type === 'mdat' && this.pendingMoof) {
+      const tfdt = parseMoofTfdt(this.pendingMoof)
       const frag = Buffer.concat([this.pendingMoof, boxBuf])
       this.pendingMoof = null
       const fragMs = this.gopSec * 1000
       const zero = this.videoZeroTs || (Date.now() - fragMs)
-      const startTs = zero + this.totalFrags * fragMs
+      const startTs = tfdt !== null ? zero + Math.round((tfdt / this.timescale) * 1000) : (zero + this.totalFrags * fragMs)
+      if (this.fragments.length > 0) {
+        this.fragments[this.fragments.length - 1].endTs = startTs
+      }
       const endTs = startTs + fragMs
       this.totalFrags++
       this.fragments.push({ buf: frag, bytes: frag.length, startTs, endTs, ts: Date.now() })
@@ -405,6 +429,14 @@ export class ReplayRecorder extends EventEmitter {
             resolve()
           })
         })
+        if (port > 0) {
+          const lb = spawn(LOOPBACK_EXE, [String(port)], { windowsHide: true, stdio: 'ignore' })
+          this.loopbackProc = lb
+          lb.on('exit', () => {
+            if (this.loopbackProc === lb) this.loopbackProc = null
+          })
+          useLoopback = false // already spawned early so PCM streams before frame #0
+        }
       }
       args.push('-fflags', '+genpts+nobuffer', '-probesize', '65536', '-analyzeduration', '500000', '-f', 'h264', '-r', String(fps), '-i', 'pipe:0')
       args.push('-map', '0:v', '-c:v', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0')
