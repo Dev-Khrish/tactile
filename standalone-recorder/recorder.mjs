@@ -178,7 +178,9 @@ export class ReplayBufferDeque {
     if (type === 'mdat' && this.pendingMoof) {
       const frag = Buffer.concat([this.pendingMoof, boxBuf])
       this.pendingMoof = null
-      this.fragments.push({ buf: frag, bytes: frag.length, ts: Date.now() })
+      const now = Date.now()
+      const prevEnd = this.fragments.length > 0 ? this.fragments[this.fragments.length - 1].endTs : (this.streamStartTs || now - this.gopSec * 1000)
+      this.fragments.push({ buf: frag, bytes: frag.length, startTs: prevEnd, endTs: now, ts: now })
       this.totalBytes += frag.length
       this.purge()
     }
@@ -196,8 +198,8 @@ export class ReplayBufferDeque {
     if (!this.initSegment || this.fragments.length === 0) return null
     const count = Math.max(1, Math.ceil(durationSec / this.gopSec))
     const slice = this.fragments.slice(-count)
-    const endTs = slice[slice.length - 1].ts
-    const startTs = Math.max(0, slice[0].ts - this.gopSec * 1000)
+    const endTs = slice[slice.length - 1].endTs
+    const startTs = slice[0].startTs
     return {
       initSegment: this.initSegment,
       chunks: slice.map((f) => f.buf),
@@ -236,9 +238,14 @@ class AudioRingBuffer {
 
   snapshot(startTs, endTs) {
     if (this.chunks.length === 0) return null
-    const selected = this.chunks.filter((c) => c.ts >= startTs && c.ts <= endTs + 500)
+    const selected = this.chunks.filter((c) => c.ts >= startTs && c.ts <= endTs + 250)
     const list = selected.length > 0 ? selected : this.chunks
-    const combined = Buffer.concat(list.map((c) => c.buf))
+    let combined = Buffer.concat(list.map((c) => c.buf))
+    if (selected.length > 0 && selected[0].ts > startTs + 30) {
+      const leadMs = Math.min(2000, selected[0].ts - startTs)
+      const leadBytes = Math.round((leadMs / 1000) * 48000) * 4
+      if (leadBytes > 0) combined = Buffer.concat([Buffer.alloc(leadBytes), combined])
+    }
     const alignedLen = combined.length - (combined.length % 4)
     return alignedLen > 0 ? combined.subarray(0, alignedLen) : null
   }
@@ -485,6 +492,7 @@ export class ReplayRecorder extends EventEmitter {
     this.captureProc = nativeCaptureProc
     this.ffmpegProc = ff
     this.startedAt = Date.now()
+    this.deque.streamStartTs = this.startedAt
     this.activeMeta = {
       width,
       height,
@@ -644,6 +652,7 @@ export class ReplayRecorder extends EventEmitter {
             '-hide_banner',
             '-loglevel', 'error',
             '-y',
+            '-fflags', '+genpts',
             '-i', tmpFrag,
             '-f', 's16le',
             '-ar', '48000',
@@ -656,10 +665,12 @@ export class ReplayRecorder extends EventEmitter {
             '-color_primaries', 'bt709',
             '-color_trc', 'bt709',
             '-color_range', 'tv',
-            '-af', 'aresample=async=1:first_pts=0,dynaudnorm=f=150:g=15',
+            '-af', 'aresample=async=1:first_pts=0',
             '-c:a', 'aac',
+            '-profile:a', 'aac_low',
+            '-ac', '2',
+            '-ar', '48000',
             '-b:a', '192k',
-            '-avoid_negative_ts', 'make_zero',
             '-shortest',
             '-movflags', '+faststart',
             outPath,
@@ -672,6 +683,10 @@ export class ReplayRecorder extends EventEmitter {
             '-map', '0:v?',
             '-map', '0:a?',
             '-c', 'copy',
+            '-colorspace', 'bt709',
+            '-color_primaries', 'bt709',
+            '-color_trc', 'bt709',
+            '-color_range', 'tv',
             '-avoid_negative_ts', 'make_zero',
             '-movflags', '+faststart',
             outPath,
