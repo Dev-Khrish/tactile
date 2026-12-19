@@ -256,7 +256,7 @@ export function SystemMonitorWidget() {
               setProcs(visibleApps)
             }
           }
-          return
+          if (sysRes.ok || procRes.ok) return
         } catch {}
       }
     }

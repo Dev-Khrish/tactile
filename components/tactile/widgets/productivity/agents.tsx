@@ -316,12 +316,19 @@ export function AgentsWidget() {
   }
 
   const copyConnectPrompt = async () => {
+    let copied = false
     try {
-      await navigator.clipboard?.writeText(connectPrompt)
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(connectPrompt)
+        copied = true
+      }
     } catch {}
-    await postAgent('/api/clipboard', { text: connectPrompt })
-    setCopiedPrompt(true)
-    setTimeout(() => setCopiedPrompt(false), 1800)
+    const hostRes = await postAgent('/api/clipboard', { text: connectPrompt })
+    if (hostRes) copied = true
+    if (copied) {
+      setCopiedPrompt(true)
+      setTimeout(() => setCopiedPrompt(false), 1800)
+    }
   }
 
   const runDemoSequence = async () => {

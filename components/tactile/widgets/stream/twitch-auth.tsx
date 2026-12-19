@@ -103,12 +103,18 @@ export function TwitchAuthPanel() {
   const disconnect = async () => {
     setBusy(true)
     try {
-      await fetch(`${base}/api/twitch/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(4000) })
+      const res = await fetch(`${base}/api/twitch/auth/logout`, { method: 'POST', signal: AbortSignal.timeout(4000) })
+      if (!res.ok) {
+        setStatusMsg('Could not disconnect Twitch')
+        return
+      }
       setConnected(false)
       setLogin('')
       setDeviceCode('')
       setUserCode('')
       window.dispatchEvent(new Event('tactile:twitch-auth'))
+    } catch {
+      setStatusMsg('Network error disconnecting Twitch')
     } finally {
       setBusy(false)
     }

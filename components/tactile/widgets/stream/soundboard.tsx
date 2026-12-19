@@ -49,8 +49,6 @@ export function SoundboardWidget() {
   }, [])
 
   const trigger = async (id: string) => {
-    setPlayingId(id)
-    setTimeout(() => setPlayingId((c) => (c === id ? null : c)), 700)
     for (const base of getApiCandidates()) {
       try {
         const res = await fetch(`${base}/api/soundboard`, {
@@ -59,7 +57,11 @@ export function SoundboardWidget() {
           body: JSON.stringify({ id }),
           signal: AbortSignal.timeout(4000),
         })
-        if (res.ok) return
+        if (res.ok) {
+          setPlayingId(id)
+          setTimeout(() => setPlayingId((c) => (c === id ? null : c)), 700)
+          return
+        }
       } catch {}
     }
   }
@@ -68,13 +70,13 @@ export function SoundboardWidget() {
     setPlayingId(null)
     for (const base of getApiCandidates()) {
       try {
-        await fetch(`${base}/api/soundboard`, {
+        const res = await fetch(`${base}/api/soundboard`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'stop' }),
           signal: AbortSignal.timeout(3000),
         })
-        return
+        if (res.ok) return
       } catch {}
     }
   }

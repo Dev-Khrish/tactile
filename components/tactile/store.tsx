@@ -447,7 +447,11 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
 
     const syncAll = async () => {
-      const base = syncBaseRef.current || getApiCandidates()[0]
+      if (!syncBaseRef.current) {
+        await connect()
+        return
+      }
+      const base = syncBaseRef.current
       try {
         const res = await fetch(`${base}/api/state?profile=${PROFILE_ID}`, {
           cache: 'no-store',
@@ -797,7 +801,13 @@ function MusicProvider({ children }: { children: ReactNode }) {
           break
         } catch {}
       }
-      if (cancelled || !reachedServer) return
+      if (cancelled) return
+      if (!reachedServer) {
+        setLiveConnected(false)
+        setLiveTrack(null)
+        setPlaying(false)
+        return
+      }
       if (data?.active && data.title) {
         setLiveConnected(true)
         setLiveTrack({
@@ -828,15 +838,18 @@ function MusicProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const sendControl = useCallback(async (action: string, extra?: { position?: number; value?: boolean }) => {
+  const sendControl = useCallback(async (action: string, extra?: { position?: number; value?: boolean }): Promise<boolean> => {
     const base = activeBaseRef.current || getApiCandidates()[0]
     try {
-      await fetch(`${base}/api/spotify/control`, {
+      const res = await fetch(`${base}/api/spotify/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, ...extra }),
       })
-    } catch {}
+      return res.ok
+    } catch {
+      return false
+    }
   }, [])
 
   useEffect(() => {
@@ -863,8 +876,13 @@ function MusicProvider({ children }: { children: ReactNode }) {
       repeat,
       liveConnected,
       toggle: () => {
-        setPlaying((p) => !p)
-        void sendControl('toggle')
+        setPlaying((prev) => {
+          const next = !prev
+          void sendControl('toggle').then((ok) => {
+            if (!ok) setPlaying(prev)
+          })
+          return next
+        })
       },
       next: () => {
         void sendControl('next')

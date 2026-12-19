@@ -9,10 +9,18 @@ export function FocusTimer() {
   const [seconds, setSeconds] = useState(25 * 60)
 
   useEffect(() => {
-    if (!running || seconds === 0) return
-    const interval = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000)
+    if (!running) return
+    const interval = window.setInterval(() => {
+      setSeconds((value) => {
+        if (value <= 1) {
+          setRunning(false)
+          return 0
+        }
+        return value - 1
+      })
+    }, 1000)
     return () => window.clearInterval(interval)
-  }, [running, seconds])
+  }, [running])
 
   const minutes = Math.floor(seconds / 60).toString().padStart(2, '0')
   const remainder = (seconds % 60).toString().padStart(2, '0')
@@ -26,13 +34,30 @@ export function FocusTimer() {
         </div>
         <div className="mt-[12px] text-[18px] text-white/45">25 min focus · 5 min break</div>
       </div>
-      <button
-        type="button"
-        onClick={() => setRunning((value) => !value)}
-        className="mt-[14px] flex h-[68px] items-center justify-center gap-[10px] rounded-[18px] bg-[#46d4bb] text-[20px] font-bold text-[#071c18] transition-transform active:scale-[0.98]"
-      >
-        {running ? <Pause /> : <Play />} {running ? 'Pause session' : 'Start focus'}
-      </button>
+      <div className="mt-[14px] flex gap-[10px]">
+        <button
+          type="button"
+          onClick={() => {
+            if (seconds === 0) setSeconds(25 * 60)
+            setRunning((value) => !value)
+          }}
+          className="flex h-[68px] flex-1 items-center justify-center gap-[10px] rounded-[18px] bg-[#46d4bb] text-[20px] font-bold text-[#071c18] transition-transform active:scale-[0.98]"
+        >
+          {running ? <Pause /> : <Play />} {seconds === 0 ? 'Restart focus' : running ? 'Pause session' : 'Start focus'}
+        </button>
+        {seconds !== 25 * 60 && (
+          <button
+            type="button"
+            onClick={() => {
+              setRunning(false)
+              setSeconds(25 * 60)
+            }}
+            className="flex h-[68px] items-center justify-center rounded-[18px] bg-white/[0.08] px-[20px] text-[16px] font-bold text-white/80 hover:bg-white/[0.14]"
+          >
+            Reset
+          </button>
+        )}
+      </div>
     </Widget>
   )
 }

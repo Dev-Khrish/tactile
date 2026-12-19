@@ -390,7 +390,8 @@ export function DeckWidget() {
       | '/api/power'
       | '/api/audio-outputs/switch'
       | '/api/sound'
-      | '/api/obs',
+      | '/api/obs'
+      | '/api/mixer/set',
     body: Record<string, unknown>,
   ) => {
     for (const base of getApiCandidates()) {
@@ -470,22 +471,33 @@ export function DeckWidget() {
       void (async () => {
         for (const st of seq) await runSingleAction(st.action, st.payload)
       })()
-      if (!isAlt) return
+      return
     }
 
     switch (slot.action) {
-      case 'live':
-        device.set({ live: !device.live, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
-        void launchOnHost('/api/obs', { action: 'stream' })
+      case 'live': {
+        const prev = device.live
+        device.set({ live: !prev, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
+        void launchOnHost('/api/obs', { action: 'stream' }).then((ok) => {
+          if (!ok) device.set({ live: prev })
+        })
         break
-      case 'record':
-        device.set({ recording: !device.recording, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
-        void launchOnHost('/api/obs', { action: 'record' })
+      }
+      case 'record': {
+        const prev = device.recording
+        device.set({ recording: !prev, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
+        void launchOnHost('/api/obs', { action: 'record' }).then((ok) => {
+          if (!ok) device.set({ recording: prev })
+        })
         break
+      }
       case 'obs_scene':
         if (slot.payload) {
+          const prev = device.obsScene
           device.set({ obsScene: slot.payload, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
-          void launchOnHost('/api/obs', { action: 'scene', value: slot.payload })
+          void launchOnHost('/api/obs', { action: 'scene', value: slot.payload }).then((ok) => {
+            if (!ok) device.set({ obsScene: prev })
+          })
         } else setDeck(clickPatch)
         break
       case 'obs_mute':
@@ -545,14 +557,21 @@ export function DeckWidget() {
         music.next()
         setDeck(clickPatch)
         break
-      case 'mic_toggle':
-        device.set({ micMuted: !device.micMuted, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
+      case 'mic_toggle': {
+        const nextMicMuted = !device.micMuted
+        device.set({ micMuted: nextMicMuted, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
+        void launchOnHost('/api/mixer/set', { target: 'mic', muted: nextMicMuted })
         break
-      case 'pc_mute':
-        setDeck({ pcMuted: !pcMuted, ...clickPatch })
+      }
+      case 'pc_mute': {
+        const nextPcMuted = !pcMuted
+        setDeck({ pcMuted: nextPcMuted, ...clickPatch })
+        void launchOnHost('/api/mixer/set', { target: 'master', muted: nextPcMuted })
         break
+      }
       case 'discord_mute':
         setDeck({ discordMuted: !discordMuted, ...clickPatch })
+        void launchOnHost('/api/mixer/set', { target: 'discord', muted: !discordMuted })
         break
       case 'night_light':
         device.set({ nightLight: !device.nightLight, deckState: { ...ds, profileIndex, page, brightness, activeGame, pcMuted, discordMuted, customActive, ...clickPatch } })
@@ -638,9 +657,9 @@ export function DeckWidget() {
 
   const addPage = () => {
     if (!activeProfile) return
-    updateConfig((prev) => ({
-      ...prev,
-      profiles: prev.profiles.map((prof) =>
+    const nextConfig: DeckConfig = {
+      ...config,
+      profiles: config.profiles.map((prof) =>
         prof.id !== activeProfile.id
           ? prof
           : {
@@ -655,31 +674,35 @@ export function DeckWidget() {
               ],
             },
       ),
-    }))
-    setDeck({ page: activeProfile.pages.length })
+    }
+    setLocalConfig(nextConfig)
+    saveDeckConfig(nextConfig)
+    setDeck({ config: nextConfig, page: activeProfile.pages.length })
   }
 
   const deleteCurrentPage = () => {
     if (!activeProfile || activeProfile.pages.length <= 1) return
-    updateConfig((prev) => ({
-      ...prev,
-      profiles: prev.profiles.map((prof) =>
+    const nextConfig: DeckConfig = {
+      ...config,
+      profiles: config.profiles.map((prof) =>
         prof.id !== activeProfile.id
           ? prof
           : { ...prof, pages: prof.pages.filter((_, idx) => idx !== safePageIndex) },
       ),
-    }))
-    setDeck({ page: Math.max(0, page - 1) })
+    }
+    setLocalConfig(nextConfig)
+    saveDeckConfig(nextConfig)
+    setDeck({ config: nextConfig, page: Math.max(0, page - 1) })
   }
 
   const createProfile = () => {
     const name = newProfileName.trim()
     if (!name) return
     const newId = makeSlotId('prof')
-    updateConfig((prev) => ({
-      ...prev,
+    const nextConfig: DeckConfig = {
+      ...config,
       profiles: [
-        ...prev.profiles,
+        ...config.profiles,
         {
           id: newId,
           name,
@@ -692,19 +715,23 @@ export function DeckWidget() {
           ],
         },
       ],
-    }))
-    setDeck({ profileIndex: 1 + config.profiles.length, page: 0 })
+    }
+    setLocalConfig(nextConfig)
+    saveDeckConfig(nextConfig)
+    setDeck({ config: nextConfig, profileIndex: 1 + config.profiles.length, page: 0 })
     setNewProfileName('')
     setAddingProfile(false)
   }
 
   const deleteCurrentProfile = () => {
     if (!activeProfile || config.profiles.length <= 1) return
-    updateConfig((prev) => ({
-      ...prev,
-      profiles: prev.profiles.filter((p) => p.id !== activeProfile.id),
-    }))
-    setDeck({ profileIndex: 1, page: 0 })
+    const nextConfig: DeckConfig = {
+      ...config,
+      profiles: config.profiles.filter((p) => p.id !== activeProfile.id),
+    }
+    setLocalConfig(nextConfig)
+    saveDeckConfig(nextConfig)
+    setDeck({ config: nextConfig, profileIndex: 1, page: 0 })
   }
 
   const resetAllProfiles = () => {

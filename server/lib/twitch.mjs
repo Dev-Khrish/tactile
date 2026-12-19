@@ -187,37 +187,45 @@ export async function pollTwitchDeviceToken(deviceCode) {
   }
 }
 
+let refreshInFlight = null
+
 async function refreshTwitchToken() {
-  const s = readStore()
-  const clientId = String(process.env.TWITCH_CLIENT_ID || s.clientId || '').trim()
-  if (!clientId || !s.refreshToken) return false
-  try {
-    const res = await fetch(TOKEN_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        grant_type: 'refresh_token',
-        refresh_token: s.refreshToken,
-      }),
-      signal: AbortSignal.timeout(6000),
-    })
-    const data = await res.json().catch(() => null)
-    if (res.ok && data?.access_token) {
-      writeStore({
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token || s.refreshToken,
-        expiresAt: data.expires_in ? Date.now() + Number(data.expires_in) * 1000 : 0,
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = (async () => {
+    const s = readStore()
+    const clientId = String(process.env.TWITCH_CLIENT_ID || s.clientId || '').trim()
+    if (!clientId || !s.refreshToken) return false
+    try {
+      const res = await fetch(TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: clientId,
+          grant_type: 'refresh_token',
+          refresh_token: s.refreshToken,
+        }),
+        signal: AbortSignal.timeout(6000),
       })
-      return true
+      const data = await res.json().catch(() => null)
+      if (res.ok && data?.access_token) {
+        writeStore({
+          accessToken: data.access_token,
+          refreshToken: data.refresh_token || s.refreshToken,
+          expiresAt: data.expires_in ? Date.now() + Number(data.expires_in) * 1000 : 0,
+        })
+        return true
+      }
+      if (res.status === 401 || (res.status === 400 && /invalid refresh/i.test(String(data?.message || '')))) {
+        clearAuthTokens()
+      }
+      return false
+    } catch {
+      return false
     }
-    if (res.status === 401 || (res.status === 400 && /invalid refresh/i.test(String(data?.message || '')))) {
-      clearAuthTokens()
-    }
-    return false
-  } catch {
-    return false
-  }
+  })().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
 }
 
 export async function logoutTwitch() {

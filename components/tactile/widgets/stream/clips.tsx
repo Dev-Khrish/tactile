@@ -537,8 +537,8 @@ export function ClipsWidget() {
         pushDeckNotification({ title: `Clipped ${formatDuration(maxDurationSec)}`, body: data.clip?.name || 'Saved to Clips', tone: 'success', mode: 'process' })
         window.dispatchEvent(new Event('tactile:clips-updated'))
         await fetchState()
-      } else if (data?.error) {
-        setStatusMsg(String(data.error))
+      } else {
+        setStatusMsg(data?.error ? String(data.error) : 'Could not save clip (server unreachable)')
         setTimeout(() => setStatusMsg(''), 3500)
       }
     } finally {
@@ -575,6 +575,18 @@ export function ClipsWidget() {
   const removeClip = async (id: string) => {
     const data = await postClipApi('/api/clips/delete', { id })
     if (data?.ok) {
+      const t = evictTimersRef.current.get(id)
+      if (t) {
+        clearTimeout(t)
+        evictTimersRef.current.delete(id)
+      }
+      clipMemRef.current.delete(id)
+      setCachedUrls((prev) => {
+        if (!(id in prev)) return prev
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
       const oldBlob = blobCacheRef.current.get(id)
       if (oldBlob) {
         URL.revokeObjectURL(oldBlob)
@@ -582,6 +594,9 @@ export function ClipsWidget() {
       }
       if (selectedId === id) setSelectedId(null)
       await fetchState()
+    } else {
+      setStatusMsg(data?.error ? String(data.error) : 'Could not delete clip')
+      setTimeout(() => setStatusMsg(''), 3500)
     }
   }
 

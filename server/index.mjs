@@ -94,11 +94,28 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj))
 }
 
-function readBody(req) {
+function readBody(req, maxBytes = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let body = ''
-    req.on('data', (chunk) => (body += chunk))
+    let bytes = 0
+    let done = false
+    req.on('error', (err) => {
+      if (!done) { done = true; reject(err) }
+    })
+    req.on('data', (chunk) => {
+      if (done) return
+      bytes += chunk.length
+      if (bytes > maxBytes) {
+        done = true
+        reject(new Error('Request body too large'))
+        req.destroy()
+        return
+      }
+      body += chunk
+    })
     req.on('end', () => {
+      if (done) return
+      done = true
       try {
         resolve(JSON.parse(body || '{}'))
       } catch (err) {
@@ -119,7 +136,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   const parsedUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
-  const urlPath = decodeURIComponent(parsedUrl.pathname)
+  let urlPath = '/'
+  try {
+    urlPath = decodeURIComponent(parsedUrl.pathname)
+  } catch {
+    return sendJson(res, 400, { ok: false, error: 'Malformed URL encoding' })
+  }
   const profile = parsedUrl.searchParams.get('profile') || 'default'
 
   // State & Todos sync
@@ -229,29 +251,39 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, getTwitchAuthStatus())
   }
   if (urlPath === '/api/twitch/auth/config' && req.method === 'POST') {
-    return sendJson(res, 200, saveTwitchConfig(await readBody(req)))
+    try { return sendJson(res, 200, saveTwitchConfig(await readBody(req))) }
+    catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/auth/start' && req.method === 'POST') {
-    const body = await readBody(req)
-    return sendJson(res, 200, await startTwitchDeviceLogin(body?.clientId))
+    try {
+      const body = await readBody(req)
+      return sendJson(res, 200, await startTwitchDeviceLogin(body?.clientId))
+    } catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/auth/poll' && req.method === 'POST') {
-    const body = await readBody(req)
-    return sendJson(res, 200, await pollTwitchDeviceToken(body?.deviceCode))
+    try {
+      const body = await readBody(req)
+      return sendJson(res, 200, await pollTwitchDeviceToken(body?.deviceCode))
+    } catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/auth/logout' && req.method === 'POST') {
-    return sendJson(res, 200, await logoutTwitch())
+    try { return sendJson(res, 200, await logoutTwitch()) }
+    catch (err) { return sendJson(res, 500, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/chat' && req.method === 'POST') {
-    const body = await readBody(req)
-    return sendJson(res, 200, await sendTwitchChatMessage(body))
+    try {
+      const body = await readBody(req)
+      return sendJson(res, 200, await sendTwitchChatMessage(body))
+    } catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/chat/stream' && req.method === 'GET') {
     return subscribeTwitchChat(req, res)
   }
   if (urlPath === '/api/twitch/chat/clear' && req.method === 'POST') {
-    const body = await readBody(req)
-    return sendJson(res, 200, await clearTwitchChat(body))
+    try {
+      const body = await readBody(req)
+      return sendJson(res, 200, await clearTwitchChat(body))
+    } catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/categories' && req.method === 'GET') {
     return sendJson(res, 200, await searchTwitchCategories(parsedUrl.searchParams.get('q') || ''))
@@ -263,19 +295,24 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, await getTwitchChatHistory(parsedUrl.searchParams.get('channel') || ''))
   }
   if (urlPath === '/api/twitch/channel' && req.method === 'POST') {
-    return sendJson(res, 200, await updateTwitchChannel(await readBody(req)))
+    try { return sendJson(res, 200, await updateTwitchChannel(await readBody(req))) }
+    catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/chat-settings' && req.method === 'POST') {
-    return sendJson(res, 200, await updateTwitchChatSettings(await readBody(req)))
+    try { return sendJson(res, 200, await updateTwitchChatSettings(await readBody(req))) }
+    catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/marker' && req.method === 'POST') {
-    return sendJson(res, 200, await createTwitchMarker(await readBody(req)))
+    try { return sendJson(res, 200, await createTwitchMarker(await readBody(req))) }
+    catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/clip' && req.method === 'POST') {
-    return sendJson(res, 200, await createTwitchClip(await readBody(req)))
+    try { return sendJson(res, 200, await createTwitchClip(await readBody(req))) }
+    catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/twitch/commercial' && req.method === 'POST') {
-    return sendJson(res, 200, await runTwitchCommercial(await readBody(req)))
+    try { return sendJson(res, 200, await runTwitchCommercial(await readBody(req))) }
+    catch (err) { return sendJson(res, 400, { ok: false, error: String(err) }) }
   }
   if (urlPath === '/api/news' && req.method === 'GET') {
     try {
@@ -566,6 +603,10 @@ const server = http.createServer(async (req, res) => {
       if (m) {
         const start = Number(m[1])
         const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1
+        if (start >= stat.size || start > end) {
+          res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` })
+          return res.end()
+        }
         res.writeHead(206, {
           'Content-Range': `bytes ${start}-${end}/${stat.size}`,
           'Accept-Ranges': 'bytes',
@@ -573,7 +614,9 @@ const server = http.createServer(async (req, res) => {
           'Content-Type': mime,
           'Cache-Control': 'public, max-age=3600',
         })
-        fs.createReadStream(filePath, { start, end, highWaterMark: 1024 * 1024 }).pipe(res)
+        const rs = fs.createReadStream(filePath, { start, end, highWaterMark: 1024 * 1024 })
+        rs.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end() })
+        rs.pipe(res)
         return
       }
     }
@@ -583,7 +626,9 @@ const server = http.createServer(async (req, res) => {
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'public, max-age=3600',
     })
-    fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 }).pipe(res)
+    const rs = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 })
+    rs.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end() })
+    rs.pipe(res)
     return
   }
   if (urlPath === '/api/obs' && req.method === 'POST') {
@@ -656,7 +701,7 @@ const server = http.createServer(async (req, res) => {
         server.closeAllConnections?.()
         server.close()
       } catch {}
-      const child = spawn(process.execPath, [path.resolve('server/index.mjs')], {
+      const child = spawn(process.execPath, [import.meta.filename || path.resolve('server/index.mjs')], {
         cwd: process.cwd(),
         detached: true,
         stdio: 'ignore',
@@ -691,8 +736,13 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Static files from out/
-  let filePath = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath)
+  // Static files from out/ (prevent path traversal)
+  const resolvedRoot = path.resolve(ROOT)
+  let filePath = path.resolve(resolvedRoot, '.' + (urlPath === '/' ? '/index.html' : urlPath))
+  if (filePath !== resolvedRoot && !filePath.startsWith(resolvedRoot + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' })
+    return res.end('Forbidden')
+  }
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
     filePath = fs.existsSync(filePath + '.html') ? filePath + '.html' : path.join(filePath, 'index.html')
   } else if (!fs.existsSync(filePath) && fs.existsSync(filePath + '.html')) {
@@ -708,7 +758,9 @@ const server = http.createServer(async (req, res) => {
     'Access-Control-Allow-Origin': '*',
     ...(ext === '.html' ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
   })
-  fs.createReadStream(filePath).pipe(res)
+  const staticStream = fs.createReadStream(filePath)
+  staticStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end() })
+  staticStream.pipe(res)
 })
 
 server.listen(PORT, '0.0.0.0', () => {

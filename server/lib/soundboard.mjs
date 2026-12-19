@@ -147,6 +147,9 @@ export function resolveSoundPath(idOrPath) {
     const candidate = path.join(SFX_DIR, `${raw}.wav`)
     if (fs.existsSync(candidate)) return candidate
   }
-  if (raw.toLowerCase().endsWith('.wav') && fs.existsSync(raw)) return raw
+  const resolved = path.resolve(raw)
+  if (raw.toLowerCase().endsWith('.wav') && resolved.startsWith(path.resolve(SFX_DIR) + path.sep) && fs.existsSync(resolved)) {
+    return resolved
+  }
   return ''
 }

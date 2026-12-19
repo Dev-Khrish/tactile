@@ -51,23 +51,34 @@ export function ClipboardWidget() {
 
   const pasteOnWindows = async (value: string, idx: number) => {
     setStatusIdx({ idx, msg: 'Pasting…' })
-    try {
-      const res = await fetch(`${apiBase}/api/clipboard/paste`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: value }),
-      })
-      setStatusIdx({ idx, msg: res.ok ? 'Pasted to PC!' : 'Failed' })
-    } catch {
-      setStatusIdx({ idx, msg: 'Offline' })
+    let ok = false
+    for (const base of [apiBase, ...getApiCandidates()].filter(Boolean)) {
+      try {
+        const res = await fetch(`${base}/api/clipboard/paste`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: value }),
+          signal: AbortSignal.timeout(4000),
+        })
+        if (res.ok) {
+          ok = true
+          break
+        }
+      } catch {}
     }
+    setStatusIdx({ idx, msg: ok ? 'Pasted to PC!' : 'Failed' })
     window.setTimeout(() => setStatusIdx(null), 1300)
   }
 
-  const copyLocal = (value: string, idx: number) => {
-    void navigator.clipboard?.writeText(value)
-    setStatusIdx({ idx, msg: 'Copied' })
-    window.setTimeout(() => setStatusIdx(null), 1100)
+  const copyLocal = async (value: string, idx: number) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(value)
+      setStatusIdx({ idx, msg: 'Copied' })
+    } catch {
+      setStatusIdx({ idx, msg: 'Use HTTPS or PC Paste' })
+    }
+    window.setTimeout(() => setStatusIdx(null), 1300)
   }
 
   return (

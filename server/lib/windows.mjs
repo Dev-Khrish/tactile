@@ -142,10 +142,12 @@ export async function getMixerState() {
 }
 
 export async function setMixer(body) {
+  const b = body && typeof body === 'object' ? body : {}
+  const rawVol = Number(b.volume)
   const payload = {
-    target: String(body.target || 'master'),
-    volume: typeof body.volume === 'number' ? Math.round(body.volume) : null,
-    mute: typeof body.muted === 'boolean' ? (body.muted ? 'true' : 'false') : null,
+    target: String(b.target || 'master'),
+    volume: typeof b.volume === 'number' && Number.isFinite(rawVol) ? Math.max(0, Math.min(100, Math.round(rawVol))) : null,
+    mute: typeof b.muted === 'boolean' ? (b.muted ? 'true' : 'false') : null,
   }
   const result = await callWorker('audio_set', payload, 6000)
   mixerCache.ts = 0
@@ -246,18 +248,26 @@ export async function pasteToWindows(text) {
 }
 
 export async function openUrlOnWindows(url) {
+  let safeUrl
+  try {
+    const parsed = new URL(String(url || '').trim())
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Unsupported URL protocol')
+    safeUrl = parsed.toString()
+  } catch {
+    throw new Error('Invalid URL')
+  }
   if (process.platform === 'darwin') {
-    await execFileAsync('open', [url], { timeout: 5000 })
+    await execFileAsync('open', [safeUrl], { timeout: 5000 })
     return
   }
   if (process.platform !== 'win32') {
-    await execFileAsync('xdg-open', [url], { timeout: 5000 })
+    await execFileAsync('xdg-open', [safeUrl], { timeout: 5000 })
     return
   }
   try {
-    await callWorker('open_url', { url }, 5000)
+    await callWorker('open_url', { url: safeUrl }, 5000)
   } catch {
-    const child = spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true })
+    const child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', safeUrl], { detached: true, stdio: 'ignore', windowsHide: true })
     child.unref()
   }
 }
@@ -289,22 +299,22 @@ export async function listInstalledApps() {
 }
 
 export async function sendHotkeyOnWindows(keys) {
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32') throw new Error('Hotkeys are only supported on Windows')
   await callWorker('hotkey', { keys: String(keys || '') }, 4000)
 }
 
 export async function typeTextOnWindows(text) {
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32') throw new Error('Typing is only supported on Windows')
   await callWorker('type_text', { text: String(text || '') }, 4000)
 }
 
 export async function runScriptOnWindows(script) {
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32') throw new Error('Scripts are only supported on Windows')
   await callWorker('run_script', { script: String(script || '') }, 5000)
 }
 
 export async function runPowerActionOnWindows(action) {
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32') throw new Error('Power actions are only supported on Windows')
   await callWorker('power', { action: String(action || '') }, 5000)
 }
 

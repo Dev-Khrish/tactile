@@ -10,8 +10,11 @@ function readTailLines(filePath, maxBytes = 64 * 1024) {
     const len = st.size - start
     const fd = fs.openSync(filePath, 'r')
     const buf = Buffer.allocUnsafe(len)
-    fs.readSync(fd, buf, 0, len, start)
-    fs.closeSync(fd)
+    try {
+      fs.readSync(fd, buf, 0, len, start)
+    } finally {
+      fs.closeSync(fd)
+    }
     let text = buf.toString('utf8')
     if (start > 0) {
       const nl = text.indexOf('\n')

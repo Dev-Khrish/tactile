@@ -62,12 +62,20 @@ export function ScratchpadWidget() {
     })
   }
 
+  const clearPendingSync = () => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+  }
+
   const handleTextChange = (value: string) => {
     setDraft(value)
     lastLocalEditRef.current = Date.now()
-    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current)
+    clearPendingSync()
     const targetId = activeNote.id
     syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null
       const next = notes.map((n) =>
         n.id === targetId ? { ...n, text: value, updatedAt: Date.now() } : n,
       )
@@ -76,6 +84,7 @@ export function ScratchpadWidget() {
   }
 
   const addNote = () => {
+    clearPendingSync()
     const color = NOTE_COLORS[notes.length % NOTE_COLORS.length]
     const created: ScratchpadNote = {
       id: `note-${Date.now()}`,
@@ -83,12 +92,14 @@ export function ScratchpadWidget() {
       color,
       updatedAt: Date.now(),
     }
-    const next = [...notes, created].slice(-10)
+    const baseNotes = notes.map((n) => (n.id === activeNote.id ? { ...n, text: draft, updatedAt: Date.now() } : n))
+    const next = [...baseNotes, created].slice(-10)
     setDraft('')
     commitNotes(next, created.id)
   }
 
   const deleteActiveNote = () => {
+    clearPendingSync()
     if (notes.length <= 1) {
       setDraft('')
       commitNotes([{ ...activeNote, text: '', updatedAt: Date.now() }], activeNote.id)
@@ -101,8 +112,9 @@ export function ScratchpadWidget() {
   }
 
   const setColor = (color: string) => {
+    clearPendingSync()
     const next = notes.map((n) =>
-      n.id === activeNote.id ? { ...n, color, updatedAt: Date.now() } : n,
+      n.id === activeNote.id ? { ...n, text: draft, color, updatedAt: Date.now() } : n,
     )
     commitNotes(next)
   }

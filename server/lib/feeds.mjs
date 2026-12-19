@@ -570,7 +570,7 @@ export async function getTwitchChannelInfo(channel = '') {
     const followText = fRes.ok ? (await fRes.text()).trim() : ''
     const num = Number(vText.replace(/,/g, ''))
     const followersNum = Number(followText.replace(/,/g, ''))
-    const live = Number.isFinite(num) && !/offline/i.test(vText)
+    const live = vRes.ok && vText.length > 0 && Number.isFinite(num) && !/offline/i.test(vText)
     const payload = {
       ok: true,
       channel: ch,

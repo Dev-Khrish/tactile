@@ -44,15 +44,24 @@ export function EndTaskWidget() {
   const killProcess = async (name: string) => {
     setKilling(name)
     try {
-      const res = await fetch(`${apiBase}/api/processes/kill`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name }),
-      })
-      if (res.ok) setProcesses((prev) => prev.filter((p) => p.name !== name))
-    } catch {}
-    setKilling(null)
-    void refresh()
+      for (const base of [apiBase, ...getApiCandidates()].filter(Boolean)) {
+        try {
+          const res = await fetch(`${base}/api/processes/kill`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name }),
+            signal: AbortSignal.timeout(4000),
+          })
+          if (res.ok) {
+            setProcesses((prev) => prev.filter((p) => p.name !== name))
+            break
+          }
+        } catch {}
+      }
+    } finally {
+      setKilling(null)
+      await refresh()
+    }
   }
 
   const fmtMem = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`)

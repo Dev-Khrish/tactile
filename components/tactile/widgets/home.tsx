@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { getApiCandidates } from '@/lib/api'
 import { Widget, useTick } from '../ui'
-import { useDevice } from '../store'
+import { LAYOUTS, useDevice } from '../store'
 
 export function HomeWidget() {
   const tick = useTick(1000)
@@ -223,8 +223,9 @@ export function HomeWidget() {
               type="button"
               aria-label={`Open ${name} widget`}
               onClick={() => {
+                const visibleCols = LAYOUTS.find((l) => l.id === layout)?.cols.length ?? 1
                 const existing = slots.indexOf(widget)
-                if (layout !== 'full' && existing !== -1) {
+                if (layout !== 'full' && existing !== -1 && existing < visibleCols) {
                   set({ homeScreen: false, activeSlot: existing })
                 } else {
                   const nextSlots = [...slots]

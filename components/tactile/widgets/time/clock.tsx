@@ -11,15 +11,25 @@ export function ClockWidget() {
   useEffect(() => setNow(new Date()), [tick])
   const tzOpt = timezone && timezone !== 'auto' ? { timeZone: timezone } : {}
   const hour12 = timeFormat === '12h'
-  const parts = now
-    ? new Intl.DateTimeFormat('en-US', {
+  let parts: Intl.DateTimeFormatPart[] = []
+  if (now) {
+    try {
+      parts = new Intl.DateTimeFormat('en-US', {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
         hour12,
         ...tzOpt,
       }).formatToParts(now)
-    : []
+    } catch {
+      parts = new Intl.DateTimeFormat('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12,
+      }).formatToParts(now)
+    }
+  }
   const getPart = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
   const hh = now ? getPart('hour') : '--'
   const mm = now ? getPart('minute') : '--'

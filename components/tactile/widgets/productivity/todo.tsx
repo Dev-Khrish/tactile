@@ -168,7 +168,7 @@ export function TodoWidget() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ tasks: nextTasks, lists: nextLists }))
     } catch {}
-    const base = apiBaseRef.current
+    const base = apiBaseRef.current || getApiCandidates()[0]
     void fetch(`${base}/api/todos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -289,7 +289,7 @@ export function TodoWidget() {
     return []
   }, [nav, hideDoneInToday, doneToday, doneAll, activeListName, activeTasks])
 
-  const title = isListNav ? activeListName! : NAV.find((n) => n.key === nav)!.label
+  const title = isListNav ? (activeListName ?? 'List') : (NAV.find((n) => n.key === nav)?.label ?? 'Today')
   const todayTotal = openToday.length + doneToday.length
   const ringPct = todayTotal ? doneToday.length / todayTotal : 0
 

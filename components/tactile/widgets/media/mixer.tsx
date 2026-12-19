@@ -153,6 +153,9 @@ export function MixerWidget() {
             }),
           )
           return
+        } else {
+          setLive(false)
+          return
         }
       } catch {}
     }
@@ -172,7 +175,8 @@ export function MixerWidget() {
 
   const pushMixer = (target: string, patch: { volume?: number; muted?: boolean }) => {
     pendingUntilRef.current.set(target, Date.now() + 1800)
-    const prev = sendTimerRef.current.get(target)
+    const timerKey = `${target}:${patch.volume !== undefined ? 'v' : 'm'}`
+    const prev = sendTimerRef.current.get(timerKey)
     if (prev) clearTimeout(prev)
     const timer = setTimeout(() => {
       const base = apiBaseRef.current || getApiCandidates()[0]
@@ -182,7 +186,7 @@ export function MixerWidget() {
         body: JSON.stringify({ target, ...patch }),
       }).catch(() => {})
     }, 35)
-    sendTimerRef.current.set(target, timer)
+    sendTimerRef.current.set(timerKey, timer)
   }
 
   const changeVolume = (key: string, v: number) => {

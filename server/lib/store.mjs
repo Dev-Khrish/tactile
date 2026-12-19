@@ -44,21 +44,29 @@ try {
   todoStore = DEFAULT_TODOS
 }
 
+function safeProfileKey(profile) {
+  const clean = String(profile || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+  if (!clean || clean === '__proto__' || clean === 'constructor' || clean === 'prototype') return 'default'
+  return clean
+}
+
 export function getProfileRecord(profile = 'default') {
-  if (!profileStore[profile]) {
-    profileStore[profile] = { version: 0, updatedAt: Date.now(), state: null }
+  const key = safeProfileKey(profile)
+  if (!Object.prototype.hasOwnProperty.call(profileStore, key)) {
+    profileStore[key] = { version: 0, updatedAt: Date.now(), state: null }
   }
-  return profileStore[profile]
+  return profileStore[key]
 }
 
 export function saveProfileState(profile, patch) {
-  const current = getProfileRecord(profile)
+  const key = safeProfileKey(profile)
+  const current = getProfileRecord(key)
   const next = {
     version: current.version + 1,
     updatedAt: Date.now(),
     state: { ...(current.state || {}), ...patch },
   }
-  profileStore[profile] = next
+  profileStore[key] = next
   try {
     fs.mkdirSync(path.dirname(PROFILES_FILE), { recursive: true })
     fs.writeFileSync(PROFILES_FILE, JSON.stringify(profileStore, null, 2))

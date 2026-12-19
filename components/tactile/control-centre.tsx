@@ -238,31 +238,47 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target: 'next' }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => null)
+      if (!res.ok || data?.ok === false) {
+        pushDeckNotification({ source: 'Audio', title: 'Could not switch output', body: String(data?.error || `HTTP ${res.status}`), tone: 'alert' })
+        return
+      }
       if (data?.active || data?.name) setActiveAudioName(String(data.active || data.name))
-    } catch {}
+    } catch {
+      pushDeckNotification({ source: 'Audio', title: 'Audio switch failed', body: 'Server unreachable', tone: 'alert' })
+    }
   }
 
   const toggleMasterMute = async () => {
-    const nextMuted = !pcMuted
+    const prev = pcMuted
+    const nextMuted = !prev
     setPcMuted(nextMuted)
     try {
-      await fetch(`${getApiBase()}/api/mixer/set`, {
+      const res = await fetch(`${getApiBase()}/api/mixer/set`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target: 'master', muted: nextMuted }),
       })
-    } catch {}
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    } catch {
+      setPcMuted(prev)
+      pushDeckNotification({ source: 'Audio', title: 'Mute failed', body: 'Could not reach host mixer', tone: 'alert' })
+    }
   }
 
   const triggerPower = async (mode: 'lock' | 'sleep') => {
     try {
-      await fetch(`${getApiBase()}/api/power`, {
+      const res = await fetch(`${getApiBase()}/api/power`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify({ action: mode }),
       })
-    } catch {}
+      if (!res.ok) {
+        pushDeckNotification({ source: 'Power', title: `${mode} failed`, body: `HTTP ${res.status}`, tone: 'alert' })
+      }
+    } catch {
+      pushDeckNotification({ source: 'Power', title: `${mode} failed`, body: 'Server unreachable', tone: 'alert' })
+    }
   }
 
   const updateGalleryScroll = () => {
@@ -973,8 +989,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
               aria-valuenow={d.masterVolume}
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowUp') d.set({ masterVolume: Math.min(100, d.masterVolume + 3) })
-                if (e.key === 'ArrowDown') d.set({ masterVolume: Math.max(0, d.masterVolume - 3) })
+                if (e.key === 'ArrowUp') { e.preventDefault(); pushMasterVolume(Math.min(100, d.masterVolume + 3)) }
+                if (e.key === 'ArrowDown') { e.preventDefault(); pushMasterVolume(Math.max(0, d.masterVolume - 3)) }
               }}
               onPointerDown={(e) => {
                 dragging.current = true

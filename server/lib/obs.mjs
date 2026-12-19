@@ -340,7 +340,10 @@ function ensureLiveWatcher(port = 0, password = '') {
       ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }))
     })
 
+  let cleaned = false
   const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
     if (liveSocket === ws) {
       liveSocket = null
       liveReq = null
@@ -457,7 +460,9 @@ export async function runObsAction({ action, value = '', sceneName = '', sceneIt
       }
     }
     if (action === 'volume') {
-      const mul = Math.max(0, Math.min(1, Number(volumeMul)))
+      const raw = Number(volumeMul)
+      if (!Number.isFinite(raw)) return { ok: false, error: 'Invalid volume' }
+      const mul = Math.max(0, Math.min(1, raw))
       return { ok: true, data: await req('SetInputVolume', { inputName: value, inputVolumeMul: mul }) }
     }
     if (action === 'mute') {
@@ -476,7 +481,10 @@ export async function runObsAction({ action, value = '', sceneName = '', sceneIt
       if (value === 'start') return { ok: true, data: await req('StartStream') }
       return { ok: true, data: await req('ToggleStream') }
     }
-    return { ok: true, data: await req('SaveReplayBuffer') }
+    if (action === 'replay') {
+      return { ok: true, data: await req('SaveReplayBuffer') }
+    }
+    return { ok: false, error: `Unknown OBS action: ${String(action || '')}` }
   }
 
   if (liveReq) {
@@ -494,9 +502,13 @@ export async function runObsAction({ action, value = '', sceneName = '', sceneIt
 export async function getObsStatus({ port, password }) {
   const cfg = readObsLocalConfig()
   if (liveReq) {
-    const snap = await fetchLiveSnapshot(liveReq, cfg, port)
-    emitObsState(snap)
-    return snap
+    try {
+      const snap = await fetchLiveSnapshot(liveReq, cfg, port)
+      emitObsState(snap)
+      return snap
+    } catch {
+      return offlineSnapshot(cfg, port)
+    }
   }
   try {
     return await withObsSocket({ port, password }, (req) => fetchLiveSnapshot(req, cfg, port))

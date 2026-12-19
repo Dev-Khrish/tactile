@@ -445,13 +445,13 @@ export function ObsWidget() {
   }
 
   const clipThat = () => {
-    setClipped(true)
-    setTimeout(() => setClipped(false), 2000)
     if (obsConnected) void postApi('/api/obs', { action: 'replay', port: obsPort ?? 0, password: obsPassword ?? '' })
     void postApiJson('/api/clips/save', { durationSec: 90, mode: 'auto' }).then((data) => {
       if (data?.ok) {
+        setClipped(true)
+        setTimeout(() => setClipped(false), 2000)
         pushDeckNotification({
-          title: 'Clipped 1m 30s',
+          title: 'Clipped!',
           body: data.clip?.name || 'Saved to Clips',
           tone: 'success',
           mode: 'process',
@@ -517,31 +517,29 @@ export function ObsWidget() {
         <Pressable
           onPress={() => {
             if (streamBusy) return
+            if (!obsConnected) {
+              pushDeckNotification({ title: 'OBS not connected', body: 'Start OBS WebSocket first', tone: 'alert' })
+              return
+            }
             const prevLive = live
             const nextLive = !prevLive
             locksRef.current.streamUntil = Date.now() + 5000
             setStreamBusy(nextLive ? 'starting' : 'stopping')
             set({ live: nextLive })
-            if (obsConnected) {
-              void postApiJson('/api/obs', {
-                action: 'stream',
-                value: nextLive ? 'start' : 'stop',
-                port: obsPort ?? 0,
-                password: obsPassword ?? '',
-              }).then((res) => {
-                if (res && res.ok === false) {
-                  locksRef.current.streamUntil = 0
-                  set({ live: prevLive })
-                  if (res.error) {
-                    pushDeckNotification({ title: 'OBS Stream Error', body: String(res.error), tone: 'alert' })
-                  }
-                }
-              }).finally(() => {
-                setTimeout(() => setStreamBusy(null), 1500)
-              })
-            } else {
-              setTimeout(() => setStreamBusy(null), 500)
-            }
+            void postApiJson('/api/obs', {
+              action: 'stream',
+              value: nextLive ? 'start' : 'stop',
+              port: obsPort ?? 0,
+              password: obsPassword ?? '',
+            }).then((res) => {
+              if (!res || res.ok === false) {
+                locksRef.current.streamUntil = 0
+                set({ live: prevLive })
+                pushDeckNotification({ title: 'OBS Stream Error', body: String(res?.error || 'OBS unreachable'), tone: 'alert' })
+              }
+            }).finally(() => {
+              setTimeout(() => setStreamBusy(null), 1500)
+            })
           }}
           label="Toggle Go Live"
           className={cn(
@@ -559,28 +557,29 @@ export function ObsWidget() {
         <Pressable
           onPress={() => {
             if (recBusy) return
+            if (!obsConnected) {
+              pushDeckNotification({ title: 'OBS not connected', body: 'Start OBS WebSocket first', tone: 'alert' })
+              return
+            }
             const prevRec = recording
             const nextRec = !prevRec
             locksRef.current.recUntil = Date.now() + 5000
             setRecBusy(nextRec ? 'starting' : 'stopping')
             set({ recording: nextRec })
-            if (obsConnected) {
-              void postApiJson('/api/obs', {
-                action: 'record',
-                value: nextRec ? 'start' : 'stop',
-                port: obsPort ?? 0,
-                password: obsPassword ?? '',
-              }).then((res) => {
-                if (res && res.ok === false) {
-                  locksRef.current.recUntil = 0
-                  set({ recording: prevRec })
-                }
-              }).finally(() => {
-                setTimeout(() => setRecBusy(null), 1500)
-              })
-            } else {
-              setTimeout(() => setRecBusy(null), 500)
-            }
+            void postApiJson('/api/obs', {
+              action: 'record',
+              value: nextRec ? 'start' : 'stop',
+              port: obsPort ?? 0,
+              password: obsPassword ?? '',
+            }).then((res) => {
+              if (!res || res.ok === false) {
+                locksRef.current.recUntil = 0
+                set({ recording: prevRec })
+                pushDeckNotification({ title: 'OBS Record Error', body: String(res?.error || 'OBS unreachable'), tone: 'alert' })
+              }
+            }).finally(() => {
+              setTimeout(() => setRecBusy(null), 1500)
+            })
           }}
           label="Toggle Record"
           className={cn(

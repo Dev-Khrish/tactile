@@ -304,7 +304,7 @@ export async function toggleShadowPlayReplay() {
     return { ok: false, error: 'NVIDIA Overlay is not running.' }
   }
   await sendHotkeyOnWindows('Alt+Shift+F10')
-  return { ok: true, toggled: true }
+  return { ok: true, triggered: true }
 }
 
 export async function saveClip({ durationSec, mode = 'auto' } = {}) {
@@ -312,9 +312,12 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
   const activeDir = getActiveClipsDir()
   const targetSec = Math.min(1800, Math.max(5, Math.round(Number(durationSec) || settings.durationSec)))
   fs.mkdirSync(activeDir, { recursive: true })
-  const useShadowPlay = mode === 'shadowplay' || (mode === 'auto' && isShadowPlayRunning() && !ffmpegProc)
+  const isRecording = Boolean(replayRec?.status().recording)
 
-  if (useShadowPlay) {
+  if (mode === 'shadowplay') {
+    if (!isShadowPlayRunning()) {
+      return { ok: false, error: 'NVIDIA Overlay is not running.' }
+    }
     const spDir = getShadowPlayDir()
     const beforeNewest = listShadowPlayFiles(spDir)[0]?.mtimeMs || 0
     try {
@@ -333,108 +336,40 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
       }
     }
     return {
-      ok: true,
-      mode: 'shadowplay',
+      ok: false,
       triggered: true,
-      message: 'Sent Alt+F10 to ShadowPlay (make sure Instant Replay is ON in Alt+Z).',
+      error: 'ShadowPlay did not save a new clip (make sure Instant Replay is ON in Alt+Z).',
     }
   }
 
-  if (replayRec?.status().recording) {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    const id = `clip_${stamp}`
-    const outMp4 = path.join(activeDir, `${id}.mp4`)
-    const outJpg = path.join(activeDir, `${id}.jpg`)
-    const res = await replayRec.saveReplay(targetSec, outMp4)
-    if (!res?.ok) {
-      return { ok: false, error: res?.error || 'Failed to save replay clip' }
-    }
-    ensureThumb(outMp4, outJpg)
-    const st = fs.statSync(outMp4)
-    const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || targetSec
-    return {
-      ok: true,
-      mode: 'buffer',
-      clip: {
-        id,
-        name: id,
-        source: 'Buffer',
-        durationSec: actualSec,
-        createdAt: st.mtimeMs,
-        size: st.size,
-        url: `/api/clips/file/${id}.mp4`,
-        thumbUrl: fs.existsSync(outJpg) ? `/api/clips/file/${id}.jpg` : '',
-      },
-    }
+  if (!isRecording) {
+    return { ok: false, error: 'Recording is not active. Start recording first.' }
   }
-
-  if (!fs.existsSync(BUFFER_DIR)) {
-    return { ok: false, error: 'Buffer is not running. Turn on 90s Buffer first.' }
-  }
-
-  const now = Date.now()
-  const segments = fs
-    .readdirSync(BUFFER_DIR)
-    .filter((f) => f.endsWith('.ts'))
-    .map((f) => {
-      const full = path.join(BUFFER_DIR, f)
-      const st = fs.statSync(full)
-      return { name: f, full, mtimeMs: st.mtimeMs, size: st.size }
-    })
-    .filter((s) => s.size > 4096 && now - s.mtimeMs > 350)
-    .sort((a, b) => a.mtimeMs - b.mtimeMs)
-
-  if (segments.length === 0) {
-    return { ok: false, error: bufferError || 'Buffer warming up — wait ~4 seconds and try again.' }
-  }
-
-  const maxSegs = Math.max(1, Math.ceil(targetSec / 3))
-  const chosen = segments.slice(-maxSegs)
-  const concatFile = path.join(BUFFER_DIR, 'concat.txt')
-  const lines = chosen.map((s) => `file '${s.full.replace(/'/g, "'\\''")}'`).join('\n')
-  fs.writeFileSync(concatFile, lines, 'utf8')
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const id = `clip_${stamp}`
   const outMp4 = path.join(activeDir, `${id}.mp4`)
   const outJpg = path.join(activeDir, `${id}.jpg`)
-  const ffmpeg = findBin('ffmpeg')
-
-  try {
-    execFileSync(
-      ffmpeg,
-      [
-        '-y',
-        '-f', 'concat',
-        '-safe', '0',
-        '-i', concatFile,
-        '-t', String(targetSec),
-        '-c', 'copy',
-        '-bsf:a', 'aac_adtstoasc',
-        '-movflags', '+faststart',
-        outMp4,
-      ],
-      { windowsHide: true, timeout: 15000 },
-    )
-    ensureThumb(outMp4, outJpg)
-    const st = fs.statSync(outMp4)
-    const actualSec = getCachedDuration(outMp4, st.mtimeMs) || chosen.length * 3
-    return {
-      ok: true,
-      mode: 'buffer',
-      clip: {
-        id,
-        name: id,
-        source: 'Buffer',
-        durationSec: actualSec,
-        createdAt: st.mtimeMs,
-        size: st.size,
-        url: `/api/clips/file/${id}.mp4`,
-        thumbUrl: fs.existsSync(outJpg) ? `/api/clips/file/${id}.jpg` : '',
-      },
-    }
-  } catch (err) {
-    return { ok: false, error: String(err?.message || err) }
+  const res = await replayRec.saveReplay(targetSec, outMp4)
+  if (!res?.ok) {
+    return { ok: false, error: res?.error || 'Failed to save replay clip' }
+  }
+  ensureThumb(outMp4, outJpg)
+  const st = fs.statSync(outMp4)
+  const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || targetSec
+  return {
+    ok: true,
+    mode: 'buffer',
+    clip: {
+      id,
+      name: id,
+      source: 'Buffer',
+      durationSec: actualSec,
+      createdAt: st.mtimeMs,
+      size: st.size,
+      url: `/api/clips/file/${id}.mp4`,
+      thumbUrl: fs.existsSync(outJpg) ? `/api/clips/file/${id}.jpg` : '',
+    },
   }
 }
 
@@ -446,10 +381,12 @@ function walkMp4Files(dir, defaultFolder, depth = 0, out = []) {
       if (entry.isDirectory()) {
         walkMp4Files(full, entry.name, depth + 1, out)
       } else if (entry.name.toLowerCase().endsWith('.mp4')) {
-        const st = fs.statSync(full)
-        if (st.size > 1024) {
-          out.push({ full, folder: defaultFolder, file: entry.name, mtimeMs: st.mtimeMs, size: st.size })
-        }
+        try {
+          const st = fs.statSync(full)
+          if (st.size > 1024) {
+            out.push({ full, folder: defaultFolder, file: entry.name, mtimeMs: st.mtimeMs, size: st.size })
+          }
+        } catch {}
       }
     }
   } catch {}
@@ -477,18 +414,20 @@ export function listClips() {
     const id = f.slice(0, -4)
     const full = path.join(activeDir, f)
     const jpg = path.join(activeDir, `${id}.jpg`)
-    const st = fs.statSync(full)
-    clipRegistry.set(id, { fullPath: full, thumbPath: jpg })
-    items.push({
-      id,
-      name: id,
-      source: 'Buffer',
-      durationSec: getCachedDuration(full, st.mtimeMs) || 90,
-      createdAt: st.mtimeMs,
-      size: st.size,
-      url: `/api/clips/file/${encodeURIComponent(id + '.mp4')}`,
-      thumbUrl: fs.existsSync(jpg) ? `/api/clips/file/${encodeURIComponent(id + '.jpg')}` : '',
-    })
+    try {
+      const st = fs.statSync(full)
+      clipRegistry.set(id, { fullPath: full, thumbPath: jpg })
+      items.push({
+        id,
+        name: id,
+        source: 'Buffer',
+        durationSec: getCachedDuration(full, st.mtimeMs) || 90,
+        createdAt: st.mtimeMs,
+        size: st.size,
+        url: `/api/clips/file/${encodeURIComponent(id + '.mp4')}`,
+        thumbUrl: fs.existsSync(jpg) ? `/api/clips/file/${encodeURIComponent(id + '.jpg')}` : '',
+      })
+    } catch {}
   }
 
   const spDir = getShadowPlayDir()
@@ -533,6 +472,10 @@ export function renameClip(id, newName) {
       try { fs.renameSync(oldJpg, newJpg) } catch {}
     }
   }
+  const oldPreview = path.join(PREVIEWS_DIR, `${cleanId}.fmp4.mp4`)
+  if (fs.existsSync(oldPreview)) {
+    try { fs.unlinkSync(oldPreview) } catch {}
+  }
   clipRegistry.clear()
   return { ok: true, clips: listClips() }
 }
@@ -540,19 +483,30 @@ export function renameClip(id, newName) {
 export function deleteClip(id) {
   const clean = path.basename(String(id || '')).replace(/[^a-zA-Z0-9._-]/g, '')
   if (!clean) return { ok: false, error: 'Invalid clip id' }
+  if (!clipRegistry.has(clean)) listClips()
   const reg = clipRegistry.get(clean)
-  if (reg?.fullPath && fs.existsSync(reg.fullPath)) {
-    try { fs.unlinkSync(reg.fullPath) } catch {}
-  }
-  if (reg?.thumbPath && fs.existsSync(reg.thumbPath)) {
-    try { fs.unlinkSync(reg.thumbPath) } catch {}
-  }
-  for (const ext of ['.mp4', '.jpg']) {
-    const p = path.join(getActiveClipsDir(), `${clean}${ext}`)
+  let deletedAny = false
+  let unlinkErr = ''
+  const targets = [
+    reg?.fullPath,
+    reg?.thumbPath,
+    path.join(getActiveClipsDir(), `${clean}.mp4`),
+    path.join(getActiveClipsDir(), `${clean}.jpg`),
+    path.join(PREVIEWS_DIR, `${clean}.fmp4.mp4`),
+  ].filter(Boolean)
+  for (const p of new Set(targets)) {
     if (fs.existsSync(p)) {
-      try { fs.unlinkSync(p) } catch {}
+      try {
+        fs.unlinkSync(p)
+        deletedAny = true
+      } catch (err) {
+        unlinkErr = String(err?.message || err)
+      }
     }
   }
+  clipRegistry.delete(clean)
+  if (unlinkErr) return { ok: false, error: `Could not delete clip: ${unlinkErr}` }
+  if (!deletedAny) return { ok: false, error: 'Clip not found' }
   return { ok: true }
 }
 
@@ -579,7 +533,7 @@ export function copyClipFileToClipboard(id) {
   if (!cleanId) return { ok: false, error: 'Invalid clip id' }
   if (!clipRegistry.has(cleanId)) listClips()
   const reg = clipRegistry.get(cleanId)
-  const full = reg?.fullPath || path.join(CLIPS_DIR, `${cleanId}.mp4`)
+  const full = reg?.fullPath || path.join(getActiveClipsDir(), `${cleanId}.mp4`)
   if (!fs.existsSync(full)) return { ok: false, error: 'Clip file not found' }
   try {
     const escaped = full.replace(/'/g, "''")
@@ -604,7 +558,7 @@ export function showClipInFolder(id) {
   if (!cleanId) return { ok: false, error: 'Invalid clip id' }
   if (!clipRegistry.has(cleanId)) listClips()
   const reg = clipRegistry.get(cleanId)
-  const full = reg?.fullPath || path.join(CLIPS_DIR, `${cleanId}.mp4`)
+  const full = reg?.fullPath || path.join(getActiveClipsDir(), `${cleanId}.mp4`)
   if (!fs.existsSync(full)) return { ok: false, error: 'Clip file not found' }
   try {
     spawn('explorer.exe', [`/select,${full}`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
@@ -620,7 +574,7 @@ export async function getOrCreateClipPreview(filename) {
   const id = clean.slice(0, -4)
   if (!clipRegistry.has(id)) listClips()
   const reg = clipRegistry.get(id)
-  const srcPath = reg?.fullPath || path.join(CLIPS_DIR, clean)
+  const srcPath = reg?.fullPath || path.join(getActiveClipsDir(), clean)
   if (!fs.existsSync(srcPath)) return ''
 
   try {

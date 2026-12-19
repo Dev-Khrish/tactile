@@ -249,6 +249,8 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
     }
   }, [])
 
+  const [clipSaveBusy, setClipSaveBusy] = useState(false)
+
   const toggleTopRecording = async () => {
     if (clipBusy) return
     setClipBusy(true)
@@ -257,45 +259,78 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: clipBuffering ? 'stop' : 'start', includeMic: clipMic }),
+        signal: AbortSignal.timeout(15000),
       })
-      const d = await res.json()
-      setClipBuffering(Boolean(d?.buffering))
-      setClipStartedAt(Number(d?.startedAt || 0))
-      if (typeof d?.includeMic === 'boolean') setClipMic(d.includeMic)
-      window.dispatchEvent(new Event('tactile:clips-updated'))
-      if (d?.ok === false && d?.error) {
-        pushDeckNotification({ source: 'Replay Buffer', title: 'Recorder error', body: String(d.error), tone: 'alert' })
-      } else {
+      const d = await res.json().catch(() => null)
+      if (!res.ok || !d || d.ok === false) {
         pushDeckNotification({
           source: 'Replay Buffer',
-          title: d?.buffering ? 'Recording started' : 'Recording stopped',
-          tone: d?.buffering ? 'success' : 'info',
+          title: 'Recorder error',
+          body: String(d?.error || `HTTP ${res.status}`),
+          tone: 'alert',
         })
+        return
       }
-    } catch {} finally {
+      setClipBuffering(Boolean(d.buffering))
+      setClipStartedAt(Number(d.startedAt || 0))
+      if (typeof d.includeMic === 'boolean') setClipMic(d.includeMic)
+      window.dispatchEvent(new Event('tactile:clips-updated'))
+      pushDeckNotification({
+        source: 'Replay Buffer',
+        title: d.buffering ? 'Recording started' : 'Recording stopped',
+        tone: d.buffering ? 'success' : 'info',
+      })
+    } catch (err) {
+      pushDeckNotification({
+        source: 'Replay Buffer',
+        title: 'Recorder unreachable',
+        body: err instanceof Error ? err.message : 'Request failed',
+        tone: 'alert',
+      })
+    } finally {
       setClipBusy(false)
     }
   }
 
   const toggleTopMic = async () => {
-    const next = !clipMic
+    const prev = clipMic
+    const next = !prev
     setClipMic(next)
     try {
       const res = await fetch(`${getApiBase()}/api/clips/mic`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ includeMic: next }),
+        signal: AbortSignal.timeout(12000),
       })
-      const d = await res.json()
-      if (typeof d?.includeMic === 'boolean') setClipMic(d.includeMic)
-      if (typeof d?.startedAt === 'number') setClipStartedAt(d.startedAt)
+      const d = await res.json().catch(() => null)
+      if (!res.ok || !d || d.ok === false) {
+        setClipMic(prev)
+        pushDeckNotification({
+          source: 'Replay Mic',
+          title: 'Mic toggle failed',
+          body: String(d?.error || `HTTP ${res.status}`),
+          tone: 'alert',
+        })
+        return
+      }
+      if (typeof d.includeMic === 'boolean') setClipMic(d.includeMic)
+      if (typeof d.startedAt === 'number') setClipStartedAt(d.startedAt)
       window.dispatchEvent(new Event('tactile:clips-updated'))
       pushDeckNotification({
         source: 'Replay Mic',
         title: next ? 'Recording Mic ON' : 'Recording Mic OFF',
         tone: 'info',
       })
-    } catch {}
+    } catch {
+      setClipMic(prev)
+      pushDeckNotification({
+        source: 'Replay Mic',
+        title: 'Mic toggle failed',
+        body: 'Server unreachable',
+        tone: 'alert',
+      })
+    }
   }
 
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -502,19 +537,26 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
                   {!compact && (
                     <button
                       type="button"
+                      disabled={clipSaveBusy}
                       onClick={() => {
+                        if (clipSaveBusy) return
+                        setClipSaveBusy(true)
                         void fetch(`${getApiBase()}/api/clips/save`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ durationSec: clipDurationSec, mode: 'auto' }),
+                          signal: AbortSignal.timeout(18000),
                         })
-                          .then((r) => r.json())
-                          .then((d) => {
+                          .then(async (r) => {
+                            const d = await r.json().catch(() => null)
+                            return { ok: r.ok, status: r.status, d }
+                          })
+                          .then(({ ok, status, d }) => {
                             window.dispatchEvent(new Event('tactile:clips-updated'))
                             const durLabel = clipDurationSec >= 60
                               ? `${Math.floor(clipDurationSec / 60)}m${clipDurationSec % 60 ? ` ${clipDurationSec % 60}s` : ''}`
                               : `${clipDurationSec}s`
-                            if (d?.ok) {
+                            if (ok && d?.ok) {
                               pushDeckNotification({
                                 source: 'Replay Buffer',
                                 title: `Clipped ${durLabel}`,
@@ -522,22 +564,30 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
                                 tone: 'success',
                                 mode: 'process',
                               })
-                            } else if (d?.error) {
+                            } else {
                               pushDeckNotification({
                                 source: 'Replay Buffer',
                                 title: 'Clip failed',
-                                body: String(d.error),
+                                body: String(d?.error || `HTTP ${status}`),
                                 tone: 'alert',
                               })
                             }
                           })
-                          .catch(() => {})
+                          .catch(() => {
+                            pushDeckNotification({
+                              source: 'Replay Buffer',
+                              title: 'Clip failed',
+                              body: 'Server unreachable or timed out',
+                              tone: 'alert',
+                            })
+                          })
+                          .finally(() => setClipSaveBusy(false))
                       }}
-                      className="flex h-8 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-xs font-semibold text-white/85 transition-colors hover:border-[#3fd07a]/40 hover:bg-[#3fd07a]/15 hover:text-[#3fd07a]"
+                      className="flex h-8 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-xs font-semibold text-white/85 transition-colors hover:border-[#3fd07a]/40 hover:bg-[#3fd07a]/15 hover:text-[#3fd07a] disabled:opacity-60"
                       title={`Quick Clip (${clipDurationSec}s)`}
                     >
                       <Scissors aria-hidden="true" className="size-3.5" />
-                      <span>Clip</span>
+                      <span>{clipSaveBusy ? 'Saving…' : 'Clip'}</span>
                     </button>
                   )}
                 </>

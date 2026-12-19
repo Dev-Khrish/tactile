@@ -178,7 +178,7 @@ export function GitPulseWidget() {
         } else if (json.error) {
           showBanner(json.error, false)
         }
-        if ((action === 'commit' || action === 'commit_push') && json.actionOk !== false) {
+        if ((action === 'commit' || action === 'commit_push') && json.ok !== false && json.actionOk !== false) {
           setCommitMsg('')
         }
         break

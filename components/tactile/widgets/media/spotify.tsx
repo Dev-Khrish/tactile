@@ -25,8 +25,9 @@ export function SpotifyWidget() {
   }, [])
 
   const seekFrom = (e: PointerEvent<HTMLDivElement>) => {
-    if (!m.track) return
-    const rect = barRef.current!.getBoundingClientRect()
+    if (!m.track || !barRef.current) return
+    const rect = barRef.current.getBoundingClientRect()
+    if (rect.width <= 0) return
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
     m.seek(ratio * m.track.duration)
   }
@@ -40,9 +41,9 @@ export function SpotifyWidget() {
       if (synced[i].time <= m.position + 0.2) active = i
       else break
     }
-  } else if (track) {
+  } else if (track && track.duration > 0) {
     const per = track.duration / Math.max(1, lines.length)
-    active = Math.min(lines.length - 1, Math.floor(m.position / per))
+    active = per > 0 ? Math.max(0, Math.min(lines.length - 1, Math.floor(m.position / per))) : 0
   }
   const wide = containerWidth >= 820
   const lyricRowHeight = wide ? Math.max(54, Math.min(78, containerWidth * 0.05)) : Math.max(42, Math.min(56, containerWidth * 0.07))

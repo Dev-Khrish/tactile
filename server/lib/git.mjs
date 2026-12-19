@@ -202,14 +202,14 @@ export async function runGitPulseAction({ action, path: inputPath = '', message 
   if (action === 'fetch') {
     const res = await runGit(repoPath, ['fetch', '--all', '--prune'], 15000)
     const state = await getGitPulseState(repoPath)
-    return { ...state, actionOk: res.ok, actionMessage: res.ok ? 'Fetched remotes' : res.stderr || 'Fetch failed' }
+    return { ...state, ok: res.ok, actionOk: res.ok, actionMessage: res.ok ? 'Fetched remotes' : res.stderr || 'Fetch failed' }
   }
 
   if (action === 'pull') {
     const res = await runGit(repoPath, ['pull', '--ff-only'], 15000)
     const state = await getGitPulseState(repoPath)
     const errLine = res.stderr.split(/\r?\n/).find((l) => /fatal:|error:|aborting/i.test(l)) || res.stderr
-    return { ...state, actionOk: res.ok, actionMessage: res.ok ? (res.stdout || 'Up to date') : errLine || 'Pull failed' }
+    return { ...state, ok: res.ok, actionOk: res.ok, actionMessage: res.ok ? (res.stdout || 'Up to date') : errLine || 'Pull failed' }
   }
 
   if (action === 'commit' || action === 'commit_push') {
@@ -217,7 +217,7 @@ export async function runGitPulseAction({ action, path: inputPath = '', message 
     const addRes = await runGit(repoPath, ['add', '-A'], 10000)
     if (!addRes.ok) {
       const state = await getGitPulseState(repoPath)
-      return { ...state, actionOk: false, actionMessage: addRes.stderr || 'git add failed' }
+      return { ...state, ok: false, actionOk: false, actionMessage: addRes.stderr || 'git add failed' }
     }
     const commitRes = await runGit(repoPath, ['commit', '-m', msg], 15000)
     if (!commitRes.ok) {
@@ -225,6 +225,7 @@ export async function runGitPulseAction({ action, path: inputPath = '', message 
       const nothing = /nothing to commit/i.test(commitRes.stdout + commitRes.stderr)
       return {
         ...state,
+        ok: false,
         actionOk: false,
         actionMessage: nothing ? 'Nothing to commit' : commitRes.stderr || commitRes.stdout || 'Commit failed',
       }
@@ -241,6 +242,7 @@ export async function runGitPulseAction({ action, path: inputPath = '', message 
     const errLine = pushRes.stderr.split(/\r?\n/).find((l) => /fatal:|error:|rejected/i.test(l)) || pushRes.stderr
     return {
       ...state,
+      ok: pushRes.ok,
       actionOk: pushRes.ok,
       actionMessage: pushRes.ok ? 'Committed & pushed' : errLine || 'Committed locally, push failed',
     }
@@ -251,6 +253,7 @@ export async function runGitPulseAction({ action, path: inputPath = '', message 
     if (pre.dirtyCount > 0 && pre.ahead === 0) {
       return {
         ...pre,
+        ok: false,
         actionOk: false,
         actionMessage: 'Uncommitted changes — commit first',
       }
@@ -264,11 +267,15 @@ export async function runGitPulseAction({ action, path: inputPath = '', message 
     const errLine = res.stderr.split(/\r?\n/).find((l) => /fatal:|error:|rejected/i.test(l)) || res.stderr
     return {
       ...state,
+      ok: res.ok,
       actionOk: res.ok,
       actionMessage: res.ok ? (upToDate ? 'Up to date' : 'Pushed to remote') : errLine || 'Push failed',
     }
   }
 
+  if (action && action !== 'refresh') {
+    return { ok: false, actionOk: false, error: `Unknown git action: ${String(action)}` }
+  }
   const state = await getGitPulseState(repoPath)
   return { ...state, actionOk: true, actionMessage: 'Refreshed' }
 }

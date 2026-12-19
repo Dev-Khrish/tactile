@@ -334,6 +334,8 @@ export function updateAgentFromBridge(body = {}) {
     persistAgents(true)
     broadcastAgents()
     return { ok: true, agent: agentsStore.get(id) }
+  } else {
+    return { ok: false, error: `Unknown agent action: ${String(action || '')}` }
   }
 
   agentsStore.set(id, a)
@@ -359,6 +361,7 @@ export function replyToAgent({ agent, action = 'answer', value = '' } = {}) {
     a.lastReply = { action, value: action, ts: now, consumed: false }
   } else if (action === 'reset') {
     agentsStore.set(id, createEmptyAgent(id))
+    persistAgents(true)
     broadcastAgents()
     return { ok: true, agent: agentsStore.get(id) }
   } else {
@@ -390,7 +393,10 @@ export function pollAgentReply(agent, peek = false) {
     return { ok: true, hasReply: false, state: a?.state || 'idle', value: '' }
   }
   const reply = { ...a.lastReply }
-  if (!peek) a.lastReply.consumed = true
+  if (!peek) {
+    a.lastReply.consumed = true
+    persistAgents(false)
+  }
   return { ok: true, hasReply: true, action: reply.action, value: reply.value, ts: reply.ts, state: a.state }
 }
 
