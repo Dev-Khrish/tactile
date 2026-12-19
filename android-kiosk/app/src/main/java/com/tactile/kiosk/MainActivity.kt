@@ -72,7 +72,8 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_CUSTOM_URL = "custom_url"
         private const val DEFAULT_PIN = "000000"
         private const val USB_HOST_URL = "http://127.0.0.1:3000"
-        private const val WIFI_HOST_URL = "http://192.168.1.100:3000"
+        private const val WIFI_HOST_URL = "http://192.168.1.2:3000"
+        private const val KEY_LAST_FOUND_URL = "last_found_url"
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -304,11 +305,70 @@ class MainActivity : AppCompatActivity() {
 
     private fun getHostCandidates(): List<String> {
         val custom = prefs.getString(KEY_CUSTOM_URL, "")?.trim().orEmpty()
-        return if (custom.isNotEmpty()) {
-            listOf(custom.trimEnd('/'))
-        } else {
-            listOf(USB_HOST_URL, WIFI_HOST_URL)
+        if (custom.isNotEmpty()) {
+            return listOf(custom.trimEnd('/'))
         }
+        val list = linkedSetOf(USB_HOST_URL, WIFI_HOST_URL)
+        val last = prefs.getString(KEY_LAST_FOUND_URL, "")?.trim().orEmpty()
+        if (last.isNotEmpty()) list.add(last.trimEnd('/'))
+        return list.toList()
+    }
+
+    private fun probeUrl(url: String, timeoutMs: Int): Boolean {
+        return try {
+            val conn = URL("$url/api/version").openConnection() as HttpURLConnection
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            conn.requestMethod = "GET"
+            val ok = conn.responseCode in 200..399
+            conn.disconnect()
+            ok
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun discoverLanHost(): String? {
+        val prefixes = linkedSetOf<String>()
+        try {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (ifaces.hasMoreElements()) {
+                val iface = ifaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                        val parts = addr.hostAddress?.split('.') ?: continue
+                        if (parts.size == 4) {
+                            prefixes.add("${parts[0]}.${parts[1]}.${parts[2]}")
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        if (prefixes.isEmpty()) prefixes.add("192.168.1")
+
+        val found = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(32)
+        for (prefix in prefixes) {
+            val futures = (1..254).map { host ->
+                pool.submit {
+                    if (found.get() != null) return@submit
+                    val candidate = "http://$prefix.$host:3000"
+                    if (probeUrl(candidate, 350)) {
+                        found.compareAndSet(null, candidate)
+                    }
+                }
+            }
+            for (f in futures) {
+                try { f.get() } catch (_: Exception) {}
+                if (found.get() != null) break
+            }
+            if (found.get() != null) break
+        }
+        pool.shutdownNow()
+        return found.get()
     }
 
     private fun connectToPcHost() {
@@ -321,25 +381,21 @@ class MainActivity : AppCompatActivity() {
             val candidates = getHostCandidates()
             var reachableUrl: String? = null
             for (url in candidates) {
-                try {
-                    val conn = URL("$url/api/state?profile=default").openConnection() as HttpURLConnection
-                    conn.connectTimeout = 1500
-                    conn.readTimeout = 1500
-                    conn.requestMethod = "GET"
-                    if (conn.responseCode in 200..399) {
-                        reachableUrl = url
-                        conn.disconnect()
-                        break
-                    }
-                    conn.disconnect()
-                } catch (_: Exception) {
+                if (probeUrl(url, 1200)) {
+                    reachableUrl = url
+                    break
                 }
+            }
+            if (reachableUrl == null && prefs.getString(KEY_CUSTOM_URL, "")?.trim().isNullOrEmpty()) {
+                handler.post { statusText.text = "Scanning local network for TACTILE..." }
+                reachableUrl = discoverLanHost()
             }
 
             handler.post {
                 connecting = false
                 if (reachableUrl != null) {
                     currentHostUrl = reachableUrl
+                    prefs.edit().putString(KEY_LAST_FOUND_URL, reachableUrl).apply()
                     healthFailCount = 0
                     webView.clearCache(true)
                     webView.loadUrl(reachableUrl)

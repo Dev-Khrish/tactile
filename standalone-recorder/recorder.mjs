@@ -394,20 +394,16 @@ export class ReplayRecorder extends EventEmitter {
       const exe = ensureCSharpHelper(LOOPBACK_CS, LOOPBACK_EXE)
       if (exe) {
         useLoopback = true
-        this.audioServer = net.createServer((sock) => {
-          sock.on('data', (chunk) => this.audioRing.push(chunk))
-          sock.on('error', () => {})
-        })
-        await new Promise((resolve) => {
-          this.audioServer.listen(0, '127.0.0.1', () => {
-            const addr = this.audioServer.address()
-            port = typeof addr === 'object' && addr ? addr.port : 0
-            resolve()
-          })
-        })
+        port = await findFreePort()
       }
       args.push('-fflags', '+genpts+nobuffer', '-probesize', '65536', '-analyzeduration', '500000', '-f', 'h264', '-r', String(fps), '-i', 'pipe:0')
+      if (useLoopback) {
+        args.push('-f', 's16le', '-ar', '48000', '-ac', '2', '-listen', '1', '-i', `tcp://127.0.0.1:${port}`)
+      }
       args.push('-map', '0:v', '-c:v', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0')
+      if (useLoopback) {
+        args.push('-map', '1:a', '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '192k')
+      }
     } else {
       const exe = ensureCSharpHelper(LOOPBACK_CS, LOOPBACK_EXE)
       if (!exe) {
@@ -466,7 +462,6 @@ export class ReplayRecorder extends EventEmitter {
     }
     if (nativeCaptureProc) {
       args.push(
-        '-avoid_negative_ts', 'make_zero',
         '-flush_packets', '1',
         '-f', 'mp4',
         '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
@@ -687,7 +682,6 @@ export class ReplayRecorder extends EventEmitter {
             '-color_primaries', 'bt709',
             '-color_trc', 'bt709',
             '-color_range', 'tv',
-            '-avoid_negative_ts', 'make_zero',
             '-movflags', '+faststart',
             outPath,
           ]
