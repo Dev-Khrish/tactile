@@ -60,6 +60,11 @@ class MainActivity : AppCompatActivity() {
     }
     private var connecting = false
     private var retryRunnable: Runnable? = null
+    private var healthRunnable: Runnable? = null
+    private var currentHostUrl: String? = null
+    private var healthFailCount = 0
+    private var checkingHealth = false
+    private var isResumed = false
 
     companion object {
         private const val PREFS_NAME = "tactile_kiosk_prefs"
@@ -124,6 +129,14 @@ class MainActivity : AppCompatActivity() {
                     if (request?.isForMainFrame == true) {
                         showWaitingAndRetry()
                     }
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    connectToPcHost()
+                    return true
                 }
             }
 
@@ -215,7 +228,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        isResumed = true
         applyImmersiveMode()
+        startHealthWatchdog(immediate = true)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isResumed = false
+        healthRunnable?.let { handler.removeCallbacks(it) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -226,6 +247,51 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         retryRunnable?.let { handler.removeCallbacks(it) }
+        healthRunnable?.let { handler.removeCallbacks(it) }
+    }
+
+    private fun startHealthWatchdog(immediate: Boolean = false) {
+        healthRunnable?.let { handler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (!isResumed) return
+                checkHostHealth()
+                handler.postDelayed(this, 4000L)
+            }
+        }
+        healthRunnable = r
+        handler.postDelayed(r, if (immediate) 250L else 4000L)
+    }
+
+    private fun checkHostHealth() {
+        if (connecting || checkingHealth || statusOverlay.visibility == View.VISIBLE) return
+        val host = currentHostUrl ?: return
+        checkingHealth = true
+        Thread {
+            var ok = false
+            try {
+                val conn = URL("$host/api/version").openConnection() as HttpURLConnection
+                conn.connectTimeout = 1500
+                conn.readTimeout = 1500
+                conn.requestMethod = "GET"
+                ok = conn.responseCode in 200..399
+                conn.disconnect()
+            } catch (_: Exception) {
+                ok = false
+            }
+            handler.post {
+                checkingHealth = false
+                if (ok) {
+                    healthFailCount = 0
+                } else {
+                    healthFailCount++
+                    if (healthFailCount >= 2 && !connecting) {
+                        healthFailCount = 0
+                        connectToPcHost()
+                    }
+                }
+            }
+        }.start()
     }
 
     private fun applyImmersiveMode() {
@@ -273,6 +339,8 @@ class MainActivity : AppCompatActivity() {
             handler.post {
                 connecting = false
                 if (reachableUrl != null) {
+                    currentHostUrl = reachableUrl
+                    healthFailCount = 0
                     webView.clearCache(true)
                     webView.loadUrl(reachableUrl)
                 } else {
