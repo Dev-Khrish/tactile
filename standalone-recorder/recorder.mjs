@@ -152,6 +152,8 @@ export class ReplayBufferDeque {
     this.pendingMoof = null
     this.fragments = []
     this.totalBytes = 0
+    this.totalFrags = 0
+    this.videoZeroTs = 0
   }
 
   clear() {
@@ -160,6 +162,8 @@ export class ReplayBufferDeque {
     this.pendingMoof = null
     this.fragments = []
     this.totalBytes = 0
+    this.totalFrags = 0
+    this.videoZeroTs = 0
   }
 
   pushBox(type, boxBuf) {
@@ -178,9 +182,12 @@ export class ReplayBufferDeque {
     if (type === 'mdat' && this.pendingMoof) {
       const frag = Buffer.concat([this.pendingMoof, boxBuf])
       this.pendingMoof = null
-      const now = Date.now()
-      const prevEnd = this.fragments.length > 0 ? this.fragments[this.fragments.length - 1].endTs : (now - this.gopSec * 1000)
-      this.fragments.push({ buf: frag, bytes: frag.length, startTs: prevEnd, endTs: now, ts: now })
+      const fragMs = this.gopSec * 1000
+      const zero = this.videoZeroTs || (Date.now() - fragMs)
+      const startTs = zero + this.totalFrags * fragMs
+      const endTs = startTs + fragMs
+      this.totalFrags++
+      this.fragments.push({ buf: frag, bytes: frag.length, startTs, endTs, ts: Date.now() })
       this.totalBytes += frag.length
       this.purge()
     }
@@ -296,22 +303,11 @@ export class ReplayRecorder extends EventEmitter {
 
     let fps = disp.hz
     if (this.fpsOption === 'auto') {
-      // Pick cleanest integer divisor of monitor Hz in [50..100] to avoid 3:4 vblank judder & stay <= H.264 Level 5.2
-      if (disp.hz > 100) {
-        let best = 60
-        for (const div of [2, 3, 4]) {
-          const cand = Math.round(disp.hz / div)
-          if (disp.hz % div === 0 && cand >= 50 && cand <= 100) {
-            best = cand
-            break
-          }
-        }
-        fps = best
-      }
+      fps = Math.min(60, Math.max(30, disp.hz))
     } else if (this.fpsOption !== 'native') {
-      fps = Math.max(15, Math.min(360, Number(this.fpsOption) || disp.hz))
+      fps = Math.max(15, Math.min(120, Number(this.fpsOption) || disp.hz))
     }
-    if (hw.encoder === 'libx264' && fps > 60) fps = 60
+    if (fps > 60) fps = 60
 
     const targetHeights = { '2160p': 2160, '1440p': 1440, '1080p': 1080, '720p': 720 }
     const reqH = targetHeights[String(this.resolution).toLowerCase()]
@@ -345,7 +341,11 @@ export class ReplayRecorder extends EventEmitter {
           if (!settled) { settled = true; resolve({ ok: false, error: 'TactileCapture timeout' }) }
         }, 2500)
         nc.stderr.on('data', (d) => {
-          errBuf += String(d)
+          const s = String(d)
+          errBuf += s
+          if (s.includes('FIRST_FRAME') && !this.deque.videoZeroTs) {
+            this.deque.videoZeroTs = Date.now()
+          }
           const m = errBuf.match(/READY:([^\r\n]+)/)
           if (m && !settled) {
             settled = true

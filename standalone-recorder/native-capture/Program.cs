@@ -649,10 +649,11 @@ float2 PS_UV(VSOut input) : SV_Target {
             long freq = Stopwatch.Frequency;
             long intervalTicks = freq / reqFps;
             long frameDuration100Ns = 10_000_000L / reqFps;
-            long nextTick = Stopwatch.GetTimestamp();
+            long startStamp = Stopwatch.GetTimestamp();
             long frameIndex = 0;
             bool srcIsHdr = wgcActive;
             bool loggedFmt = false;
+            bool loggedFirstFrame = false;
             IntPtr lastCursorHandle = IntPtr.Zero;
             int cursorHotX = 0, cursorHotY = 0;
             byte[] cursorPixels = new byte[64 * 64 * 4];
@@ -660,6 +661,26 @@ float2 PS_UV(VSOut input) : SV_Target {
 
             while (true)
             {
+                long elapsedTicks = Stopwatch.GetTimestamp() - startStamp;
+                long targetFrame = (elapsedTicks * reqFps) / freq;
+                if (frameIndex > targetFrame)
+                {
+                    long waitTicks = ((frameIndex * freq) / reqFps) - elapsedTicks;
+                    if (waitTicks > 0 && hiResTimer != IntPtr.Zero)
+                    {
+                        long due100Ns = -(waitTicks * 10_000_000L / freq);
+                        if (due100Ns < 0)
+                        {
+                            SetWaitableTimer(hiResTimer, ref due100Ns, 0, IntPtr.Zero, IntPtr.Zero, false);
+                            WaitForSingleObject(hiResTimer, 20);
+                        }
+                    }
+                    else
+                    {
+                        Thread.Sleep(1);
+                    }
+                    continue;
+                }
                 if (frameIndex % 60 == 0)
                 {
                     hdrOn = IsMonitorHdrEnabled(chosenOutput);
@@ -812,6 +833,11 @@ float2 PS_UV(VSOut input) : SV_Target {
 
                 context.OMSetRenderTargets((ID3D11RenderTargetView?)null);
 
+                if (!loggedFirstFrame)
+                {
+                    loggedFirstFrame = true;
+                    Console.Error.WriteLine("FIRST_FRAME");
+                }
                 using (IMFSample inSample = MFCreateSample())
                 using (IMFMediaBuffer dxgiBuf = MFCreateDXGISurfaceBuffer(typeof(ID3D11Texture2D).GUID, nv12Tex, 0, false))
                 {
@@ -873,22 +899,6 @@ float2 PS_UV(VSOut input) : SV_Target {
                 }
 
                 frameIndex++;
-                nextTick += intervalTicks;
-                long now = Stopwatch.GetTimestamp();
-                long remainingTicks = nextTick - now;
-                if (remainingTicks < -intervalTicks * 3)
-                {
-                    nextTick = now;
-                }
-                else if (remainingTicks > 0 && hiResTimer != IntPtr.Zero)
-                {
-                    long due100Ns = -(remainingTicks * 10_000_000L / freq);
-                    if (due100Ns < 0)
-                    {
-                        SetWaitableTimer(hiResTimer, ref due100Ns, 0, IntPtr.Zero, IntPtr.Zero, false);
-                        WaitForSingleObject(hiResTimer, 50);
-                    }
-                }
             }
         }
         catch (Exception ex)
