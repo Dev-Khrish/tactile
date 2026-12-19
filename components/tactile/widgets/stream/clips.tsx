@@ -477,7 +477,7 @@ export function ClipsWidget() {
     setRecBusy(true)
     setStatusMsg('')
     try {
-      const action = shadowplay && !buffering ? 'shadowplay_toggle' : buffering ? 'stop' : 'start'
+      const action = buffering ? 'stop' : 'start'
       const data = await postClipApi('/api/clips/buffer', { action, includeMic, durationSec: maxDurationSec }, 15000)
       if (!data) {
         setStatusMsg('Could not reach recorder (timeout or offline).')
@@ -528,7 +528,7 @@ export function ClipsWidget() {
     try {
       const data = await postClipApi(
         '/api/clips/save',
-        { durationSec: maxDurationSec, mode: shadowplay && !buffering ? 'shadowplay' : 'auto' },
+        { durationSec: maxDurationSec, mode: 'auto' },
         18000,
       )
       if (data?.ok) {
@@ -600,7 +600,7 @@ export function ClipsWidget() {
     }
   }
 
-  const bufferOn = buffering || shadowplay
+  const bufferOn = buffering
   const liveElapsedSec = buffering && startedAt > 0
     ? Math.max(0, Math.floor((nowMs - startedAt) / 1000))
     : bufferedSec
@@ -722,7 +722,7 @@ export function ClipsWidget() {
           <span className="leading-tight">
             <span className="flex items-center gap-[5px] text-[10px] font-bold uppercase tracking-[0.12em] text-white/50">
               <span className={cn('size-[6px] rounded-full', bufferOn ? 'bg-[#22c55e]' : 'bg-white/30')} />
-              {buffering ? `REC ${formatDuration(liveElapsedSec)}` : shadowplay ? 'SHADOWPLAY ON' : 'RECORDER OFF'}
+              {buffering ? `REC ${formatDuration(liveElapsedSec)}` : 'RECORDER OFF'}
             </span>
             <span className="block text-[16px] font-bold text-white">Clips</span>
           </span>
