@@ -232,24 +232,47 @@ export async function getProcesses(mode = 'apps') {
 
 export async function killProcessByName(name) {
   const clean = String(name || '').trim().replace(/\.exe$/i, '')
-  if (!clean || !/^[a-zA-Z0-9._ -]+$/.test(clean)) throw new Error('Invalid process name')
+  if (!clean || /[\\/:*?"<>|]/.test(clean)) throw new Error('Invalid process name')
   if (process.platform !== 'win32') {
     await execFileAsync('pkill', ['-9', '-x', clean], { timeout: 5000 })
     return
   }
+
+  let lastErr = ''
   try {
     await execFileAsync('taskkill.exe', ['/F', '/T', '/IM', `${clean}.exe`], { windowsHide: true, timeout: 6000 })
-    return
   } catch (err) {
-    const msg = String(err?.stderr || err?.stdout || err?.message || err)
-    if (/not found/i.test(msg)) return
-    // Fallback to Stop-Process without failing the whole batch on one exited PID
-    try {
-      await callWorker('kill_process', { name: clean }, 5000)
-      return
-    } catch {}
-    throw new Error(/access is denied/i.test(msg) ? `Access denied — ${clean} requires Administrator` : msg)
+    lastErr = String(err?.stderr || err?.stdout || err?.message || err)
+    if (/not found/i.test(lastErr)) return
   }
+
+  // Verify whether any instance is still running (taskkill /T can exit non-zero if a child already exited)
+  const isStillRunning = async () => {
+    try {
+      const { stdout } = await execFileAsync(
+        'tasklist.exe',
+        ['/FI', `IMAGENAME eq ${clean}.exe`, '/FO', 'CSV', '/NH'],
+        { windowsHide: true, timeout: 3000 },
+      )
+      return stdout.toLowerCase().includes(`"${clean.toLowerCase()}.exe"`)
+    } catch {
+      return false
+    }
+  }
+
+  if (!(await isStillRunning())) return
+
+  // Try direct Stop-Process without /T
+  try {
+    await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `Get-Process -Name '${clean.replace(/'/g, "''")}' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue`],
+      { windowsHide: true, timeout: 5000 },
+    )
+  } catch {}
+
+  if (!(await isStillRunning())) return
+  throw new Error(/access is denied/i.test(lastErr) ? `Access denied — ${clean} requires Administrator` : (lastErr || `Could not terminate ${clean}`))
 }
 
 export async function getWindowsClipboard() {

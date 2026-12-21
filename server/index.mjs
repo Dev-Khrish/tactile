@@ -650,7 +650,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/processes/kill' && req.method === 'POST') {
     try {
       const { name } = await readBody(req)
-      if (!name || !/^[a-zA-Z0-9._ -]+$/.test(name)) return sendJson(res, 400, { ok: false, error: 'Invalid process name' })
+      if (!name || typeof name !== 'string' || /[\\/:*?"<>|]/.test(name.trim())) return sendJson(res, 400, { ok: false, error: 'Invalid process name' })
       const protectedNames = new Set(['idle', 'system', 'csrss', 'wininit', 'services', 'lsass', 'svchost', 'dwm', 'explorer', 'node'])
       if (protectedNames.has(name.toLowerCase())) return sendJson(res, 403, { ok: false, error: 'Protected process' })
       await killProcessByName(name)
