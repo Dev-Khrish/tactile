@@ -250,9 +250,9 @@ export async function startClipBuffer({ includeMic, durationSec } = {}) {
     maxDurationSec: settings.durationSec,
     outputDir: activeDir,
     resolution: 'native',
-    fps: 'native',
+    fps: 'auto',
     includeMic: replayIncludeMic,
-    bitrateMbps: 50,
+    bitrateMbps: 32,
   })
   const res = await replayRec.start()
   if (!res?.ok) {
@@ -669,8 +669,10 @@ export function getClipsState() {
     if (sb !== sa) return sb - sa
     return b.createdAt - a.createdAt
   })
-  for (const c of ranked.slice(0, 3)) {
-    void getOrCreateClipPreview(`${c.id}.mp4`)
+  if (!replayRec?.status().recording) {
+    for (const c of ranked.slice(0, 3)) {
+      void getOrCreateClipPreview(`${c.id}.mp4`)
+    }
   }
   const totalBytes = clips.reduce((sum, c) => sum + (Number(c.size) || 0), 0)
   const settings = loadClipSettings()
