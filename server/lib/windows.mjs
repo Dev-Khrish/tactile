@@ -238,41 +238,25 @@ export async function killProcessByName(name) {
     return
   }
 
-  let lastErr = ''
   try {
-    await execFileAsync('taskkill.exe', ['/F', '/T', '/IM', `${clean}.exe`], { windowsHide: true, timeout: 6000 })
-  } catch (err) {
-    lastErr = String(err?.stderr || err?.stdout || err?.message || err)
-    if (/not found/i.test(lastErr)) return
-  }
-
-  // Verify whether any instance is still running (taskkill /T can exit non-zero if a child already exited)
-  const isStillRunning = async () => {
-    try {
-      const { stdout } = await execFileAsync(
-        'tasklist.exe',
-        ['/FI', `IMAGENAME eq ${clean}.exe`, '/FO', 'CSV', '/NH'],
-        { windowsHide: true, timeout: 3000 },
-      )
-      return stdout.toLowerCase().includes(`"${clean.toLowerCase()}.exe"`)
-    } catch {
-      return false
+    const res = await callWorker('kill_process', { name: clean }, 8000)
+    if (res && res.ok === false) {
+      throw new Error(res.error || `Could not terminate ${clean}`)
     }
+    return
+  } catch (err) {
+    const msg = String(err?.message || err)
+    if (/Access denied/i.test(msg)) throw err
   }
 
-  if (!(await isStillRunning())) return
-
-  // Try direct Stop-Process without /T
+  // Fallback if worker was busy/restarting
   try {
-    await execFileAsync(
-      'powershell.exe',
-      ['-NoProfile', '-Command', `Get-Process -Name '${clean.replace(/'/g, "''")}' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue`],
-      { windowsHide: true, timeout: 5000 },
-    )
-  } catch {}
-
-  if (!(await isStillRunning())) return
-  throw new Error(/access is denied/i.test(lastErr) ? `Access denied — ${clean} requires Administrator` : (lastErr || `Could not terminate ${clean}`))
+    await execFileAsync('taskkill.exe', ['/F', '/IM', `${clean}.exe`], { windowsHide: true, timeout: 6000 })
+  } catch (err) {
+    const msg = String(err?.stderr || err?.stdout || err?.message || err)
+    if (/not found/i.test(msg)) return
+    throw new Error(/access is denied/i.test(msg) ? `Access denied — ${clean} requires Administrator` : msg)
+  }
 }
 
 export async function getWindowsClipboard() {

@@ -1,4 +1,4 @@
-$ErrorActionPreference = "SilentlyContinue"
+﻿$ErrorActionPreference = "SilentlyContinue"
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -698,8 +698,27 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       "media_control" { $data = Handle-MediaControl ([string]$req.arg) }
       "processes" { $data = Handle-Processes ([string]$req.mode) }
       "kill_process" {
-        Stop-Process -Name ([string]$req.name) -Force -ErrorAction Stop
-        $data = @{ ok = $true }
+        $targetName = ([string]$req.name).Trim() -replace '\.exe$',''
+        $procs = @(Get-Process -Name $targetName -ErrorAction SilentlyContinue)
+        if ($procs.Count -eq 0) {
+          $data = @{ ok = $true }
+        } else {
+          foreach ($p in $procs) {
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+          }
+          Start-Sleep -Milliseconds 120
+          $left = @(Get-Process -Name $targetName -ErrorAction SilentlyContinue)
+          foreach ($p in $left) {
+            try { & taskkill.exe /F /PID $p.Id 2>$null | Out-Null } catch {}
+          }
+          Start-Sleep -Milliseconds 120
+          $finalLeft = @(Get-Process -Name $targetName -ErrorAction SilentlyContinue)
+          if ($finalLeft.Count -eq 0) {
+            $data = @{ ok = $true }
+          } else {
+            $data = @{ ok = $false; error = "Access denied — $targetName requires Administrator" }
+          }
+        }
       }
       "clipboard_get" {
         Ensure-WinForms

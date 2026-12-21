@@ -54,7 +54,7 @@ export function EndTaskWidget() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name }),
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.timeout(12000),
           })
           const data = await res.json().catch(() => null)
           if (res.ok && data?.ok !== false) {
