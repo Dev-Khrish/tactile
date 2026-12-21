@@ -231,7 +231,25 @@ export async function getProcesses(mode = 'apps') {
 }
 
 export async function killProcessByName(name) {
-  await callWorker('kill_process', { name: String(name || '') }, 5000)
+  const clean = String(name || '').trim().replace(/\.exe$/i, '')
+  if (!clean || !/^[a-zA-Z0-9._ -]+$/.test(clean)) throw new Error('Invalid process name')
+  if (process.platform !== 'win32') {
+    await execFileAsync('pkill', ['-9', '-x', clean], { timeout: 5000 })
+    return
+  }
+  try {
+    await execFileAsync('taskkill.exe', ['/F', '/T', '/IM', `${clean}.exe`], { windowsHide: true, timeout: 6000 })
+    return
+  } catch (err) {
+    const msg = String(err?.stderr || err?.stdout || err?.message || err)
+    if (/not found/i.test(msg)) return
+    // Fallback to Stop-Process without failing the whole batch on one exited PID
+    try {
+      await callWorker('kill_process', { name: clean }, 5000)
+      return
+    } catch {}
+    throw new Error(/access is denied/i.test(msg) ? `Access denied — ${clean} requires Administrator` : msg)
+  }
 }
 
 export async function getWindowsClipboard() {

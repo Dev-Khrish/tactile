@@ -13,6 +13,7 @@ export function EndTaskWidget() {
   const [loading, setLoading] = useState(true)
   const [advanced, setAdvanced] = useState(false)
   const [killing, setKilling] = useState<string | null>(null)
+  const [statusMsg, setStatusMsg] = useState('')
   const [apiBase, setApiBase] = useState('')
 
   const refresh = useCallback(async (modeOverride?: boolean) => {
@@ -43,20 +44,33 @@ export function EndTaskWidget() {
 
   const killProcess = async (name: string) => {
     setKilling(name)
+    setStatusMsg('')
+    let killed = false
+    let errText = ''
     try {
-      for (const base of [apiBase, ...getApiCandidates()].filter(Boolean)) {
+      for (const base of [...new Set([apiBase, ...getApiCandidates()].filter(Boolean))]) {
         try {
           const res = await fetch(`${base}/api/processes/kill`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name }),
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(8000),
           })
-          if (res.ok) {
+          const data = await res.json().catch(() => null)
+          if (res.ok && data?.ok !== false) {
             setProcesses((prev) => prev.filter((p) => p.name !== name))
+            killed = true
             break
           }
-        } catch {}
+          errText = String(data?.error || `HTTP ${res.status}`)
+          break
+        } catch (err) {
+          errText = err instanceof Error ? err.message : 'Request failed'
+        }
+      }
+      if (!killed) {
+        setStatusMsg(errText || `Could not end ${name}`)
+        setTimeout(() => setStatusMsg(''), 4000)
       }
     } finally {
       setKilling(null)
@@ -101,6 +115,11 @@ export function EndTaskWidget() {
         }
       />
       <div className="tc-noscroll mt-[18px] flex min-h-0 flex-1 flex-col gap-[10px] overflow-y-auto">
+        {statusMsg && (
+          <div className="shrink-0 rounded-[12px] border border-[#f36d66]/35 bg-[#f36d66]/15 px-[14px] py-[8px] text-[12px] font-semibold text-[#ff9b96]">
+            {statusMsg}
+          </div>
+        )}
         {processes.length > 0 ? (
           processes.map((proc) => (
             <div key={proc.name} className="flex shrink-0 items-center gap-[16px] rounded-[18px] bg-[#1b1c22] px-[18px] py-[14px]">
