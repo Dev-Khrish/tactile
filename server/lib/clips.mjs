@@ -1,10 +1,13 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { createReplayRecorder } from '../../standalone-recorder/recorder.mjs'
 import { sendHotkeyOnWindows } from './windows.mjs'
+
+const execFileAsync = promisify(execFile)
 
 const CLIPS_DIR = path.resolve('server/data/clips')
 const BUFFER_DIR = path.resolve('server/data/clips_buffer')
@@ -272,42 +275,53 @@ export async function startClipBuffer({ includeMic, durationSec } = {}) {
   }
 }
 
+const durationProbing = new Set()
+
 function getCachedDuration(filePath, mtimeMs) {
   const key = `${filePath}:${mtimeMs}`
   if (durationCache.has(key)) return durationCache.get(key)
-  // Probe asynchronously in background so GET /api/clips never blocks
-  setImmediate(() => {
-    if (durationCache.has(key)) return
-    try {
-      const ffprobe = findBin('ffmpeg').replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1')
-      const out = execFileSync(
-        ffprobe,
-        ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
-        { encoding: 'utf8', windowsHide: true, timeout: 2500 },
-      )
-      const sec = Number(out.trim())
+  if (replayRec?.status().recording || durationProbing.has(key) || durationProbing.size >= 2) {
+    return loadClipSettings().durationSec || 90
+  }
+  durationProbing.add(key)
+  const ffprobe = findBin('ffmpeg').replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1')
+  void execFileAsync(
+    ffprobe,
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
+    { encoding: 'utf8', windowsHide: true, timeout: 2500 },
+  )
+    .then(({ stdout }) => {
+      const sec = Number(String(stdout || '').trim())
       durationCache.set(key, Number.isFinite(sec) ? Math.round(sec) : 90)
-    } catch {
+    })
+    .catch(() => {
       durationCache.set(key, 90)
-    }
-  })
-  return 90
+    })
+    .finally(() => {
+      durationProbing.delete(key)
+    })
+  return loadClipSettings().durationSec || 90
+}
+
+function ensureThumbAsync(videoPath, thumbPath) {
+  if (fs.existsSync(thumbPath)) return Promise.resolve(true)
+  try {
+    fs.mkdirSync(path.dirname(thumbPath), { recursive: true })
+  } catch {}
+  const ffmpeg = findBin('ffmpeg')
+  return execFileAsync(
+    ffmpeg,
+    ['-y', '-ss', '0.5', '-i', videoPath, '-vframes', '1', '-q:v', '5', '-vf', 'scale=480:-1', thumbPath],
+    { windowsHide: true, timeout: 4500 },
+  )
+    .then(() => fs.existsSync(thumbPath))
+    .catch(() => false)
 }
 
 function ensureThumb(videoPath, thumbPath) {
   if (fs.existsSync(thumbPath)) return true
-  try {
-    fs.mkdirSync(path.dirname(thumbPath), { recursive: true })
-    const ffmpeg = findBin('ffmpeg')
-    execFileSync(
-      ffmpeg,
-      ['-y', '-ss', '0.5', '-i', videoPath, '-vframes', '1', '-q:v', '5', '-vf', 'scale=480:-1', thumbPath],
-      { windowsHide: true, timeout: 4500 },
-    )
-    return fs.existsSync(thumbPath)
-  } catch {
-    return false
-  }
+  void ensureThumbAsync(videoPath, thumbPath)
+  return false
 }
 
 export async function toggleShadowPlayReplay() {
@@ -365,7 +379,7 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
   if (!res?.ok) {
     return { ok: false, error: res?.error || 'Failed to save replay clip' }
   }
-  ensureThumb(outMp4, outJpg)
+  await ensureThumbAsync(outMp4, outJpg)
   const st = fs.statSync(outMp4)
   const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || targetSec
   return {
@@ -677,6 +691,7 @@ export function getClipsState() {
   const totalBytes = clips.reduce((sum, c) => sum + (Number(c.size) || 0), 0)
   const settings = loadClipSettings()
   const st = replayRec ? replayRec.status() : { recording: false, startedAt: 0, bufferedSec: 0, microphone: replayIncludeMic, microphoneError: '', saving: false, error: '' }
+  const sp = replayRec?.status().recording ? false : isShadowPlayRunning()
   return {
     buffering: Boolean(st.recording),
     startedAt: st.startedAt || bufferStartedAt,
@@ -687,8 +702,8 @@ export function getClipsState() {
     includeMic: st.recording ? Boolean(st.microphone) : replayIncludeMic,
     microphoneError: st.microphoneError || '',
     saving: Boolean(st.saving),
-    micDevice: detectMicDevice(),
-    shadowplay: isShadowPlayRunning(),
+    micDevice: cachedMicName ?? '',
+    shadowplay: sp,
     shadowplayDir: getShadowPlayDir(),
     error: st.error || bufferError,
     totalBytes,
