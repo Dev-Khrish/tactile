@@ -52,7 +52,8 @@ export function ClipboardWidget() {
   const pasteOnWindows = async (value: string, idx: number) => {
     setStatusIdx({ idx, msg: 'Pasting…' })
     let ok = false
-    for (const base of [apiBase, ...getApiCandidates()].filter(Boolean)) {
+    const candidates = [...new Set([...(apiBase ? [apiBase] : []), ...getApiCandidates()])]
+    for (const base of candidates) {
       try {
         const res = await fetch(`${base}/api/clipboard/paste`, {
           method: 'POST',

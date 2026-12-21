@@ -48,7 +48,8 @@ export function EndTaskWidget() {
     let killed = false
     let errText = ''
     try {
-      for (const base of [...new Set([apiBase, ...getApiCandidates()].filter(Boolean))]) {
+      const candidates = [...new Set([...(apiBase ? [apiBase] : []), ...getApiCandidates()])]
+      for (const base of candidates) {
         try {
           const res = await fetch(`${base}/api/processes/kill`, {
             method: 'POST',
