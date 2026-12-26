@@ -329,8 +329,17 @@ body {
 .tc-hybrid-lite .tc-shimmer-bar::after,
 .tc-hybrid-lite .tc-flow-up,
 .tc-hybrid-lite .tc-flow-down,
+.tc-hybrid-lite .tc-widget-enter,
+.tc-hybrid-lite .tc-note-in,
+.tc-hybrid-lite .tc-msg-in,
 .tc-hybrid-lite .animate-pulse {
   animation: none !important;
+}
+
+.tc-hybrid-lite *,
+.tc-hybrid-lite *::before,
+.tc-hybrid-lite *::after {
+  will-change: auto !important;
 }
 
 @keyframes tc-circle-draw {

@@ -1,6 +1,7 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { spawn } from 'node:child_process'
 import { getProfileRecord, getTodosData, saveProfileState, saveTodosData, subscribeProfile, subscribeTodos } from './lib/store.mjs'
 import { getAirQualityState, getCryptoState, getHolidaysState, getNewsState, getTwitchChannelInfo, getWeatherState, renderNewsEmbedHtml, searchCrypto } from './lib/feeds.mjs'
@@ -812,13 +813,75 @@ const server = http.createServer(async (req, res) => {
     return res.end('Not found')
   }
   const ext = path.extname(filePath).toLowerCase()
-  res.writeHead(200, {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    ...getCorsHeaders(req),
-    ...(ext === '.html' ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
-  })
+  const mime = MIME[ext] || 'application/octet-stream'
+  const cors = getCorsHeaders(req)
+  const isNextStatic = urlPath.startsWith('/_next/static/')
+  const cacheControl =
+    ext === '.html'
+      ? 'no-cache, no-store, must-revalidate'
+      : isNextStatic
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=3600'
+
+  const stat = fs.statSync(filePath)
+  const range = req.headers.range
+  if (range && (ext === '.mp4' || ext === '.webm')) {
+    const m = /bytes=(\d+)-(\d*)/.exec(range)
+    const start = m ? Number(m[1]) : 0
+    const end = m && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1
+    if (start >= stat.size || end < start) {
+      res.writeHead(416, { 'Content-Range': `bytes */${stat.size}`, ...cors })
+      return res.end()
+    }
+    res.writeHead(206, {
+      'Content-Type': mime,
+      'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(end - start + 1),
+      'Cache-Control': cacheControl,
+      ...cors,
+    })
+    const rs = fs.createReadStream(filePath, { start, end })
+    rs.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end() })
+    return rs.pipe(res)
+  }
+
+  const isCompressible =
+    ext === '.html' ||
+    ext === '.js' ||
+    ext === '.mjs' ||
+    ext === '.css' ||
+    ext === '.json' ||
+    ext === '.svg' ||
+    ext === '.txt' ||
+    ext === '.webmanifest'
+  const acceptEnc = String(req.headers['accept-encoding'] || '')
+  const enc = isCompressible && stat.size >= 512
+    ? (acceptEnc.includes('br') ? 'br' : acceptEnc.includes('gzip') ? 'gzip' : null)
+    : null
+
+  const headers = {
+    'Content-Type': mime,
+    'Cache-Control': cacheControl,
+    ...cors,
+    ...(ext === '.mp4' || ext === '.webm' ? { 'Accept-Ranges': 'bytes', 'Content-Length': String(stat.size) } : {}),
+    ...(isCompressible ? { Vary: 'Accept-Encoding' } : {}),
+    ...(enc ? { 'Content-Encoding': enc } : {}),
+  }
+
+  res.writeHead(200, headers)
   const staticStream = fs.createReadStream(filePath)
   staticStream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end() })
+  if (enc === 'br') {
+    const br = zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+    br.on('error', () => { res.end() })
+    return staticStream.pipe(br).pipe(res)
+  }
+  if (enc === 'gzip') {
+    const gz = zlib.createGzip({ level: 6 })
+    gz.on('error', () => { res.end() })
+    return staticStream.pipe(gz).pipe(res)
+  }
   staticStream.pipe(res)
 })
 

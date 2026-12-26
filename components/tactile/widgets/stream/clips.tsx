@@ -173,9 +173,10 @@ export function ClipsWidget() {
     }
   }, [])
 
-  // Pre-cache the first ~10 seconds of top clips on capable devices; skip on <=3GB RAM tablets
+  // Pre-cache the first ~10 seconds of top clips on capable devices; skip in lite mode or <=3GB RAM tablets
+  const isLiteMode = typeof document !== 'undefined' && document.documentElement.classList.contains('tc-hybrid-lite')
   const lowMemDevice = typeof navigator !== 'undefined' && 'deviceMemory' in navigator && Number((navigator as { deviceMemory?: number }).deviceMemory || 4) <= 3
-  const top20Key = lowMemDevice ? '' : clips.slice(0, 6).map((c) => c.id).join(',')
+  const top20Key = (isLiteMode || lowMemDevice) ? '' : clips.slice(0, 6).map((c) => c.id).join(',')
   useEffect(() => {
     if (!cacheInTab || !top20Key) return
     let cancelled = false

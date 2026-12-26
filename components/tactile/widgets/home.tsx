@@ -120,7 +120,7 @@ export function HomeWidget() {
       <div className="absolute inset-0" aria-hidden="true">
         <video
           src={wallpaper === 'aurora' ? '/assets/aurora-loop.mp4' : '/assets/earth-loop.mp4'}
-          poster={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'}
+          poster={wallpaper === 'aurora' ? '/assets/aurora-backdrop.webp' : '/assets/earth.jpg'}
           autoPlay
           loop
           muted
@@ -129,7 +129,7 @@ export function HomeWidget() {
           className="size-full object-cover motion-reduce:hidden"
         />
         <img
-          src={wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'}
+          src={wallpaper === 'aurora' ? '/assets/aurora-backdrop.webp' : '/assets/earth.jpg'}
           alt=""
           className="hidden size-full object-cover motion-reduce:block"
         />

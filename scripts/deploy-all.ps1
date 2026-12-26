@@ -6,10 +6,11 @@ Write-Host "[1/5] Building Next.js static export..."
 & pnpm.cmd build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "[2/5] Syncing out/ -> android-kiosk/app/src/main/assets/www/..."
+Write-Host "[2/5] Syncing out/ -> android-kiosk/app/src/main/assets/www/ (excluding Tactile-Kiosk.apk)..."
 $www = Join-Path $root "android-kiosk\app\src\main\assets\www"
 if (Test-Path $www) { Remove-Item -Recurse -Force $www }
-Copy-Item -Recurse -Force (Join-Path $root "out") $www
+New-Item -ItemType Directory -Path $www -Force | Out-Null
+Get-ChildItem -Path (Join-Path $root "out") | Where-Object { $_.Name -ne "Tactile-Kiosk.apk" } | Copy-Item -Destination $www -Recurse -Force
 
 Write-Host "[3/5] Restarting TACTILE PC server (port 3000)..."
 try {

@@ -655,7 +655,7 @@ function Wallpaper() {
     }
   }, [displayMode])
 
-  const src = wallpaper === 'aurora' ? '/assets/aurora-backdrop.png' : '/assets/earth.jpg'
+  const src = wallpaper === 'aurora' ? '/assets/aurora-backdrop.webp' : '/assets/earth.jpg'
   const videoSrc = wallpaper === 'aurora' ? '/assets/aurora-loop.mp4' : '/assets/earth-loop.mp4'
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
