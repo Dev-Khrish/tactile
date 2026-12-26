@@ -1,3 +1,6 @@
+const PAIR_KEY = 'tactile-pair-token'
+const STREAM_KEY = 'tactile-stream-token'
+
 /**
  * Returns candidate base URLs for TACTILE server API requests.
  * In normal browser sessions, relative paths (`''`) are used.
@@ -18,4 +21,83 @@ export function getApiCandidates(): string[] {
 
 export function getApiBase(): string {
   return getApiCandidates()[0] ?? ''
+}
+
+export function getPairingToken(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    return window.localStorage.getItem(PAIR_KEY)?.trim() || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setPairingToken(token: string) {
+  if (typeof window === 'undefined') return
+  try {
+    const clean = token.trim()
+    if (clean) window.localStorage.setItem(PAIR_KEY, clean)
+    else window.localStorage.removeItem(PAIR_KEY)
+  } catch {}
+}
+
+export function getStreamToken(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    return window.localStorage.getItem(STREAM_KEY)?.trim() || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setStreamToken(token: string) {
+  if (typeof window === 'undefined') return
+  try {
+    const clean = token.trim()
+    if (clean) window.localStorage.setItem(STREAM_KEY, clean)
+    else window.localStorage.removeItem(STREAM_KEY)
+  } catch {}
+}
+
+export function clearAuthTokens() {
+  setPairingToken('')
+  setStreamToken('')
+}
+
+export function withAuthToken(url: string): string {
+  if (!url) return url
+  const tok = getStreamToken() || getPairingToken()
+  if (!tok) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}token=${encodeURIComponent(tok)}`
+}
+
+let fetchInterceptorInstalled = false
+
+export function installApiAuthInterceptor() {
+  if (typeof window === 'undefined' || fetchInterceptorInstalled) return
+  fetchInterceptorInstalled = true
+  const origFetch = window.fetch.bind(window)
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const isApi = /(?:^|\/)api\//.test(urlStr)
+    const isPair = /(?:^|\/)api\/pair(?:$|\?)/.test(urlStr)
+    if (!isApi || isPair) {
+      return origFetch(input, init)
+    }
+    const headers = new Headers(init?.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined))
+    const tok = getPairingToken() || getStreamToken()
+    if (tok && !headers.has('X-Tactile-Token')) {
+      headers.set('X-Tactile-Token', tok)
+    }
+    const res = await origFetch(input, {
+      ...init,
+      headers,
+      credentials: init?.credentials || 'include',
+    })
+    if (res.status === 401) {
+      window.dispatchEvent(new Event('tactile:unauthorized'))
+    }
+    return res
+  }
 }

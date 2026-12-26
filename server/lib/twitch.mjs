@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { getTwitchChannelInfo } from './feeds.mjs'
+import { getCorsHeaders } from './security.mjs'
 
 const STORE_PATH = path.resolve('server/data/twitch.json')
 const SCOPES = [
@@ -29,7 +30,7 @@ export function subscribeTwitchChat(req, res) {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
+    ...getCorsHeaders(req),
   })
   res.write(': ok\n\n')
   chatSseClients.add(res)

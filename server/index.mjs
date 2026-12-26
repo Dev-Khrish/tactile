@@ -31,7 +31,8 @@ import {
   switchAudioOutputOnWindows,
   typeTextOnWindows,
 } from './lib/windows.mjs'
-import { getObsStatus, readObsLocalConfig, runObsAction, subscribeObs } from './lib/obs.mjs'
+import { getObsStatus, getSavedObsPassword, readObsLocalConfig, runObsAction, setSavedObsPassword, subscribeObs } from './lib/obs.mjs'
+import { getCorsHeaders, isAuthorizedRequest, isLocalRequest, isScriptEnabled, issueSessionTokens, setScriptEnabled, verifyPairingToken } from './lib/security.mjs'
 import { getAgentsRuleStatus, getAgentsState, installAgentRule, pollAgentReply, replyToAgent, subscribeAgents, updateAgentFromBridge } from './lib/agents.mjs'
 import { listSoundboardItems, resolveSoundPath } from './lib/soundboard.mjs'
 import { copyClipFileToClipboard, deleteClip, getClipFilePath, getClipPreviewMeta, getClipsState, getOrCreateClipPreview, recordClipActivity, renameClip, saveClip, setClipMic, showClipInFolder, startClipBuffer, stopClipBuffer, toggleShadowPlayReplay, updateClipSettings } from './lib/clips.mjs'
@@ -83,13 +84,12 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 }
 
-function sendJson(res, status, obj) {
+function sendJson(res, status, obj, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    ...(res._corsHeaders || {}),
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   })
   res.end(JSON.stringify(obj))
 }
@@ -126,12 +126,9 @@ function readBody(req, maxBytes = 2 * 1024 * 1024) {
 }
 
 const server = http.createServer(async (req, res) => {
+  res._corsHeaders = getCorsHeaders(req)
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-    })
+    res.writeHead(204, res._corsHeaders)
     return res.end()
   }
 
@@ -143,6 +140,65 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 400, { ok: false, error: 'Malformed URL encoding' })
   }
   const profile = parsedUrl.searchParams.get('profile') || 'default'
+
+  // Pairing & auth enforcement for every /api route
+  if (urlPath === '/api/pair' && req.method === 'POST') {
+    try {
+      const { token } = await readBody(req)
+      if (!verifyPairingToken(token)) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid pairing token' })
+      }
+      const { sessionToken, streamToken } = issueSessionTokens()
+      const cookie = `tactile_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
+      return sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          streamToken,
+          allowScript: isScriptEnabled(),
+          isLocal: isLocalRequest(req),
+        },
+        { 'Set-Cookie': cookie },
+      )
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: String(err) })
+    }
+  }
+
+  if (urlPath.startsWith('/api/') && !isAuthorizedRequest(req, parsedUrl)) {
+    return sendJson(res, 401, { ok: false, error: 'Unauthorized: pairing token required' })
+  }
+
+  if (urlPath === '/api/security' && req.method === 'GET') {
+    return sendJson(res, 200, {
+      ok: true,
+      allowScript: isScriptEnabled(),
+      isLocal: isLocalRequest(req),
+      hasObsPassword: Boolean(getSavedObsPassword() || readObsLocalConfig().password),
+    })
+  }
+
+  if (urlPath === '/api/security/script' && req.method === 'POST') {
+    if (!isLocalRequest(req)) {
+      return sendJson(res, 403, { ok: false, error: 'Script setting can only be changed on the PC.' })
+    }
+    try {
+      const { enabled } = await readBody(req)
+      return sendJson(res, 200, { ok: true, allowScript: setScriptEnabled(Boolean(enabled)) })
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: String(err) })
+    }
+  }
+
+  if (urlPath === '/api/obs/config' && req.method === 'POST') {
+    try {
+      const { password } = await readBody(req)
+      return sendJson(res, 200, setSavedObsPassword(password))
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: String(err) })
+    }
+  }
 
   // State & Todos sync
   if (urlPath === '/api/state' && req.method === 'GET') return sendJson(res, 200, getProfileRecord(profile))
@@ -329,7 +385,7 @@ const server = http.createServer(async (req, res) => {
     }
     try {
       const html = await renderNewsEmbedHtml(targetUrl)
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...getCorsHeaders(req) })
       return res.end(html)
     } catch (err) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -398,6 +454,9 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (urlPath === '/api/script' && req.method === 'POST') {
+    if (!isScriptEnabled()) {
+      return sendJson(res, 403, { ok: false, error: 'Custom scripts are disabled on this PC.' })
+    }
     try {
       const { script } = await readBody(req)
       const clean = String(script || '').trim()
@@ -459,7 +518,7 @@ const server = http.createServer(async (req, res) => {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
-      'Access-Control-Allow-Origin': '*',
+      ...getCorsHeaders(req),
     })
     const unsub = subscribeObs(
       (state) => {
@@ -755,7 +814,7 @@ const server = http.createServer(async (req, res) => {
   const ext = path.extname(filePath).toLowerCase()
   res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Access-Control-Allow-Origin': '*',
+    ...getCorsHeaders(req),
     ...(ext === '.html' ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
   })
   const staticStream = fs.createReadStream(filePath)

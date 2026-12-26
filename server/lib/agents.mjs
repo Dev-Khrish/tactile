@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pollAgentSessions } from './agent-watcher.mjs'
+import { getCorsHeaders } from './security.mjs'
 
 const sseClients = new Set()
 const manualBridgeAt = new Map()
@@ -153,7 +154,7 @@ export function subscribeAgents(req, res) {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
+    ...getCorsHeaders(req),
   })
   res.write(`data: ${JSON.stringify(getAgentsState())}\n\n`)
   sseClients.add(res)

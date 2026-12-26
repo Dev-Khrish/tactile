@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, getPairingToken, installApiAuthInterceptor, setPairingToken, setStreamToken, clearAuthTokens, withAuthToken } from '@/lib/api'
 
 export type WidgetId =
   | 'obs'
@@ -190,9 +190,7 @@ export type DeviceState = {
   pages?: DashboardPage[]
   activePageIndex?: number
   twitchChannel?: string
-  twitchToken?: string
   obsPort?: number
-  obsPassword?: string
   cacheClipsInTab?: boolean
   gitRepoPath?: string
   scratchpadNotes?: ScratchpadNote[]
@@ -304,12 +302,18 @@ const STORAGE_KEY = 'tactile-state-v1'
 const PROFILE_ID = 'default'
 
 function pickSyncedState(s: DeviceState) {
-  const { controlCentre: _cc, controlCentreSection: _ccs, ...synced } = s
+  const rec = s as DeviceState & { twitchToken?: string; obsPassword?: string }
+  const { controlCentre: _cc, controlCentreSection: _ccs, twitchToken: _tt, obsPassword: _op, ...synced } = rec
   return synced
 }
 
 export function DeviceProvider({ children }: { children: ReactNode }) {
+  installApiAuthInterceptor()
   const [hydrated, setHydrated] = useState(false)
+  const [authStatus, setAuthStatus] = useState<'checking' | 'paired' | 'unpaired'>('checking')
+  const [pairDraft, setPairDraft] = useState('')
+  const [pairError, setPairError] = useState('')
+  const [pairBusy, setPairBusy] = useState(false)
   const [state, setState] = useState<DeviceState>({
     layout: 'full',
     columnWeights: [...LAYOUTS[0].cols],
@@ -351,9 +355,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     pages: DEFAULT_PAGES,
     activePageIndex: 0,
     twitchChannel: '',
-    twitchToken: '',
     obsPort: 4455,
-    obsPassword: '',
     cacheClipsInTab: true,
   })
 
@@ -474,7 +476,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
 
     const openStream = (base: string) => {
       es?.close()
-      es = new EventSource(`${base}/api/state/stream?profile=${PROFILE_ID}`)
+      es = new EventSource(withAuthToken(`${base}/api/state/stream?profile=${PROFILE_ID}`))
       es.onopen = () => {
         void syncAll()
         window.dispatchEvent(new Event('tactile:reconnect'))
@@ -506,10 +508,46 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    void connect()
+    let syncPoll: ReturnType<typeof setInterval> | null = null
+    const onUnauthorized = () => {
+      clearAuthTokens()
+      if (syncPoll) { clearInterval(syncPoll); syncPoll = null }
+      es?.close()
+      setAuthStatus('unpaired')
+    }
+    window.addEventListener('tactile:unauthorized', onUnauthorized)
+
+    const pairToken = async (tok: string): Promise<boolean> => {
+      const clean = tok.trim()
+      if (!clean) return false
+      for (const base of getApiCandidates()) {
+        try {
+          const res = await fetch(`${base}/api/pair`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ token: clean }),
+            signal: AbortSignal.timeout(4000),
+          })
+          if (res.status === 401) {
+            clearAuthTokens()
+            return false
+          }
+          if (!res.ok) continue
+          const data = await res.json().catch(() => null)
+          if (data?.ok) {
+            setPairingToken(clean)
+            if (data.streamToken) setStreamToken(String(data.streamToken))
+            return true
+          }
+        } catch {}
+      }
+      return false
+    }
 
     const onWake = () => {
       if (document.visibilityState === 'hidden') return
+      if (!getPairingToken()) return
       const base = syncBaseRef.current
       if (base && (!es || es.readyState === EventSource.CLOSED)) {
         openStream(base)
@@ -518,15 +556,45 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       window.dispatchEvent(new Event('tactile:reconnect'))
     }
 
+    const bootstrapAuth = async () => {
+      let urlPair = ''
+      try {
+        const sp = new URLSearchParams(window.location.search)
+        urlPair = sp.get('pair')?.trim() || ''
+        if (urlPair) {
+          sp.delete('pair')
+          const nextQs = sp.toString()
+          const nextUrl = `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${window.location.hash}`
+          window.history.replaceState({}, '', nextUrl)
+        }
+      } catch {}
+
+      const candidate = urlPair || getPairingToken()
+      if (!candidate) {
+        if (!cancelled) setAuthStatus('unpaired')
+        return
+      }
+      const ok = await pairToken(candidate)
+      if (cancelled) return
+      if (ok) {
+        setAuthStatus('paired')
+        void connect()
+        syncPoll = setInterval(() => void syncAll(), 1500)
+      } else {
+        setAuthStatus('unpaired')
+      }
+    }
+
+    void bootstrapAuth()
+
     window.addEventListener('online', onWake)
     window.addEventListener('focus', onWake)
     document.addEventListener('visibilitychange', onWake)
 
-    const syncPoll = setInterval(() => void syncAll(), 1500)
-
     return () => {
       cancelled = true
-      clearInterval(syncPoll)
+      if (syncPoll) clearInterval(syncPoll)
+      window.removeEventListener('tactile:unauthorized', onUnauthorized)
       window.removeEventListener('online', onWake)
       window.removeEventListener('focus', onWake)
       document.removeEventListener('visibilitychange', onWake)
@@ -767,9 +835,86 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     [state, set, setLayout, placeWidget, removeSlot, switchPage, addPage, removePage, renamePage, applyTemplate, openControlCentre, closeControlCentre, toggleDisplayMode],
   )
 
+  const submitPair = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pairBusy) return
+    const clean = pairDraft.trim()
+    if (!clean) {
+      setPairError('Enter the pairing token shown in the TACTILE Windows launcher.')
+      return
+    }
+    setPairBusy(true)
+    setPairError('')
+    try {
+      let matched = false
+      for (const base of getApiCandidates()) {
+        try {
+          const res = await fetch(`${base}/api/pair`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ token: clean }),
+            signal: AbortSignal.timeout(4000),
+          })
+          if (res.status === 401) {
+            setPairError('Invalid pairing token')
+            return
+          }
+          if (!res.ok) continue
+          const data = await res.json().catch(() => null)
+          if (data?.ok) {
+            setPairingToken(clean)
+            if (data.streamToken) setStreamToken(String(data.streamToken))
+            matched = true
+            break
+          }
+        } catch {}
+      }
+      if (matched) {
+        setPairDraft('')
+        setAuthStatus('paired')
+        window.location.reload()
+      } else {
+        setPairError('Could not reach TACTILE server')
+      }
+    } finally {
+      setPairBusy(false)
+    }
+  }
+
   return (
     <DeviceContext.Provider value={device}>
       <MusicProvider>{children}</MusicProvider>
+      {authStatus === 'unpaired' && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#06070a]/95 p-6 backdrop-blur-md">
+          <form
+            onSubmit={(e) => void submitPair(e)}
+            className="w-full max-w-[380px] rounded-[20px] border border-white/15 bg-[#12141c] p-6 shadow-2xl"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#46d4bb]">Device Pairing</div>
+            <h2 className="mt-1 text-[20px] font-bold text-white">Enter Pairing Token</h2>
+            <p className="mt-1.5 text-[12px] text-white/55">
+              Copy the token shown in the TACTILE Windows Launcher (or server/data/auth.json) to pair this device.
+            </p>
+            <input
+              type="text"
+              autoFocus
+              value={pairDraft}
+              onChange={(e) => setPairDraft(e.target.value)}
+              placeholder="e.g. A3F9B2C1D4E0"
+              className="tc-mono mt-4 h-[42px] w-full rounded-[12px] border border-white/15 bg-[#1a1d27] px-3 text-[14px] font-bold uppercase tracking-[0.08em] text-white outline-none focus:border-[#46d4bb]"
+            />
+            {pairError && <div className="mt-2 text-[12px] font-semibold text-[#ff7b7b]">{pairError}</div>}
+            <button
+              type="submit"
+              disabled={pairBusy}
+              className="mt-4 h-[42px] w-full rounded-[12px] bg-[#46d4bb] text-[13px] font-bold text-[#051a16] transition-opacity hover:brightness-110 disabled:opacity-60"
+            >
+              {pairBusy ? 'Pairing…' : 'Pair Device'}
+            </button>
+          </form>
+        </div>
+      )}
     </DeviceContext.Provider>
   )
 }

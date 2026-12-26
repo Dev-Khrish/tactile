@@ -23,7 +23,7 @@ import {
 import { Pressable, RoundButton, Widget, WidgetHeader } from '../../ui'
 import { useDevice, useMusic, type DeckSyncState } from '../../store'
 import { cn } from '@/lib/utils'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, withAuthToken } from '@/lib/api'
 import {
   createDefaultDeckConfig,
   DECK_ICONS,
@@ -313,7 +313,7 @@ export function DeckWidget() {
             setPico(null)
           }
           if (!es && !cancelled) {
-            es = new EventSource(`${base}/api/picodeck/stream`)
+            es = new EventSource(withAuthToken(`${base}/api/picodeck/stream`))
             es.onmessage = (event) => {
               try {
                 const ev = JSON.parse(event.data)

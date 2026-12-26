@@ -211,6 +211,57 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
   const volTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pcMuted, setPcMuted] = useState(false)
   const [activeAudioName, setActiveAudioName] = useState<string>('')
+  const [obsPassDraft, setObsPassDraft] = useState('')
+  const [obsPassSaved, setObsPassSaved] = useState(false)
+  const [allowScript, setAllowScript] = useState(false)
+  const [scriptIsLocal, setScriptIsLocal] = useState(false)
+  const [scriptStatusMsg, setScriptStatusMsg] = useState('')
+
+  useEffect(() => {
+    let active = true
+    void fetch(`${getApiBase()}/api/security`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return
+        setAllowScript(Boolean(data.allowScript))
+        setScriptIsLocal(Boolean(data.isLocal))
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [d.controlCentre])
+
+  const saveObsPassword = async (nextPass: string) => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/obs/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: nextPass }),
+      })
+      if (res.ok) {
+        setObsPassSaved(true)
+        setTimeout(() => setObsPassSaved(false), 1800)
+      }
+    } catch {}
+  }
+
+  const toggleAllowScript = async (next: boolean) => {
+    setScriptStatusMsg('')
+    try {
+      const res = await fetch(`${getApiBase()}/api/security/script`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: next }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || data?.ok === false) {
+        setScriptStatusMsg(String(data?.error || 'Can only be changed on the PC'))
+        return
+      }
+      setAllowScript(Boolean(data?.allowScript))
+    } catch {
+      setScriptStatusMsg('Could not update script setting')
+    }
+  }
 
   const pushMasterVolume = (v: number) => {
     d.set({ masterVolume: v })
@@ -1160,13 +1211,22 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 />
               </div>
               <div>
-                <label htmlFor="settings-obs-pass" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">OBS Password</label>
+                <label htmlFor="settings-obs-pass" className="block text-[11px] uppercase tracking-[0.12em] text-white/40">
+                  OBS Password {obsPassSaved ? '· Saved' : ''}
+                </label>
                 <input
                   id="settings-obs-pass"
                   type="password"
-                  value={d.obsPassword ?? ''}
-                  onChange={(e) => d.set({ obsPassword: e.target.value })}
-                  placeholder="Auto / Optional"
+                  value={obsPassDraft}
+                  onChange={(e) => setObsPassDraft(e.target.value)}
+                  onBlur={() => { if (obsPassDraft) void saveObsPassword(obsPassDraft) }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && obsPassDraft) {
+                      e.preventDefault()
+                      void saveObsPassword(obsPassDraft)
+                    }
+                  }}
+                  placeholder="Saved on PC (Auto)"
                   className="mt-[5px] h-[38px] w-full rounded-[12px] border border-white/10 bg-white/[0.05] px-[12px] text-[13px] text-white outline-none focus:border-[#46d4bb]"
                 />
               </div>
@@ -1181,6 +1241,22 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
                 type="checkbox"
                 checked={d.cacheClipsInTab !== false}
                 onChange={(e) => d.set({ cacheClipsInTab: e.target.checked })}
+                className="size-[16px] accent-[#3fd07a]"
+              />
+            </label>
+            <label className={cn('mt-[10px] flex items-center justify-between gap-[12px] rounded-[12px] border border-white/10 bg-white/[0.03] px-[12px] py-[9px]', scriptIsLocal ? 'cursor-pointer' : 'opacity-60')}>
+              <div>
+                <div className="text-[13px] font-semibold text-white">Allow Custom Scripts</div>
+                <div className="text-[11px] text-white/45">
+                  {scriptIsLocal ? 'Enable /api/script PowerShell actions' : 'PC-only setting (disabled on remote devices)'}
+                  {scriptStatusMsg ? ` · ${scriptStatusMsg}` : ''}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                disabled={!scriptIsLocal}
+                checked={allowScript}
+                onChange={(e) => void toggleAllowScript(e.target.checked)}
                 className="size-[16px] accent-[#3fd07a]"
               />
             </label>

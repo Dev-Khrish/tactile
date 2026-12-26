@@ -309,7 +309,7 @@ class MainActivity : AppCompatActivity() {
                 conn.connectTimeout = 1500
                 conn.readTimeout = 1500
                 conn.requestMethod = "GET"
-                ok = conn.responseCode in 200..399
+                ok = conn.responseCode in 200..399 || conn.responseCode == 401
                 conn.disconnect()
             } catch (_: Exception) {
                 ok = false
@@ -354,7 +354,7 @@ class MainActivity : AppCompatActivity() {
             conn.connectTimeout = timeoutMs
             conn.readTimeout = timeoutMs
             conn.requestMethod = "GET"
-            val ok = conn.responseCode in 200..399
+            val ok = conn.responseCode in 200..399 || conn.responseCode == 401
             conn.disconnect()
             ok
         } catch (_: Exception) {

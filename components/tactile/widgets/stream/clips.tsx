@@ -6,7 +6,7 @@ import { Pressable, TideLoader, Widget } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, withAuthToken } from '@/lib/api'
 
 type ClipItem = {
   id: string
@@ -255,7 +255,7 @@ export function ClipsWidget() {
     }
 
     let cancelled = false
-    const previewUrl = `${base}${selectedClip.url.replace('/api/clips/file/', '/api/clips/preview/')}`
+    const previewUrl = withAuthToken(`${base}${selectedClip.url.replace('/api/clips/file/', '/api/clips/preview/')}`)
     const metaUrl = `${base}${selectedClip.url.replace('/api/clips/file/', '/api/clips/meta/')}`
 
     const startAdaptivePlayback = async () => {
@@ -628,7 +628,7 @@ export function ClipsWidget() {
               {selectedClip.thumbUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={`${base}${selectedClip.thumbUrl}`}
+                  src={withAuthToken(`${base}${selectedClip.thumbUrl}`)}
                   alt=""
                   className="pointer-events-none absolute inset-0 size-full object-cover opacity-20 blur-md"
                 />
@@ -965,7 +965,7 @@ export function ClipsWidget() {
                   {c.thumbUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={`${base}${c.thumbUrl}`}
+                      src={withAuthToken(`${base}${c.thumbUrl}`)}
                       alt=""
                       loading="lazy"
                       decoding="async"

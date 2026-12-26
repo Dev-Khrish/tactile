@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fetchTrackMetadata } from './feeds.mjs'
+import { getCorsHeaders } from './security.mjs'
 
 const execFileAsync = promisify(execFile)
 const WIN_WORKER = path.resolve('server/bridges/win-worker.ps1')
@@ -672,7 +673,7 @@ export function streamPicoDeckPresses(req, res) {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
+    ...getCorsHeaders(req),
   })
   const localAppData = process.env.LOCALAPPDATA
   const pressFile = localAppData ? path.join(localAppData, 'PicoDeckStudio', 'tablet-press.json') : null

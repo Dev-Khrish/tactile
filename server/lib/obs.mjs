@@ -2,6 +2,34 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+const OBS_CFG_PATH = path.resolve('server/data/obs.json')
+
+export function getSavedObsPassword() {
+  try {
+    if (fs.existsSync(OBS_CFG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(OBS_CFG_PATH, 'utf8') || '{}')
+      return typeof parsed?.password === 'string' ? parsed.password : ''
+    }
+  } catch {}
+  return ''
+}
+
+export function setSavedObsPassword(password) {
+  const clean = typeof password === 'string' ? password : ''
+  try {
+    fs.mkdirSync(path.dirname(OBS_CFG_PATH), { recursive: true })
+    fs.writeFileSync(OBS_CFG_PATH, JSON.stringify({ password: clean }, null, 2), 'utf8')
+    if (liveSocket) {
+      try { liveSocket.close() } catch {}
+      liveSocket = null
+      liveReq = null
+    }
+    return { ok: true, hasPassword: Boolean(clean) }
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) }
+  }
+}
+
 export function readObsLocalConfig() {
   const appData = process.env.APPDATA
   const out = {
@@ -416,10 +444,11 @@ function scheduleReconnect() {
 }
 
 export function subscribeObs(fn, { port = 0, password = '' } = {}) {
+  const effectivePass = password || getSavedObsPassword()
   subscribers.add(fn)
   if (!liveState) liveState = offlineSnapshot(readObsLocalConfig(), port)
   fn(liveState)
-  ensureLiveWatcher(port, password)
+  ensureLiveWatcher(port, effectivePass)
   return () => {
     subscribers.delete(fn)
     if (subscribers.size === 0) {
@@ -496,11 +525,12 @@ export async function runObsAction({ action, value = '', sceneName = '', sceneIt
     }
     return res
   }
-  return withObsSocket({ port, password }, exec)
+  return withObsSocket({ port, password: password || getSavedObsPassword() }, exec)
 }
 
 export async function getObsStatus({ port, password }) {
   const cfg = readObsLocalConfig()
+  const effectivePass = password || getSavedObsPassword()
   if (liveReq) {
     try {
       const snap = await fetchLiveSnapshot(liveReq, cfg, port)
@@ -511,7 +541,7 @@ export async function getObsStatus({ port, password }) {
     }
   }
   try {
-    return await withObsSocket({ port, password }, (req) => fetchLiveSnapshot(req, cfg, port))
+    return await withObsSocket({ port, password: effectivePass }, (req) => fetchLiveSnapshot(req, cfg, port))
   } catch {
     return offlineSnapshot(cfg, port)
   }

@@ -16,7 +16,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, withAuthToken } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Widget, WidgetHeader } from '../../ui'
 import { useDevice } from '../../store'
@@ -492,7 +492,7 @@ export function TwitchWidget() {
   useEffect(() => {
     if (!channel) return
     const base = getApiCandidates()[0] || ''
-    const es = new EventSource(`${base}/api/twitch/chat/stream`)
+    const es = new EventSource(withAuthToken(`${base}/api/twitch/chat/stream`))
     es.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data) as { channel?: string; user?: string; text?: string }

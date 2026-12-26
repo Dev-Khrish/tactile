@@ -81,6 +81,8 @@ namespace TactileLauncher
         private NotifyIcon trayIcon;
         private Label statusLabel;
         private Label ipLabel;
+        private Label tokenLabel;
+        private Button copyTokenBtn;
         private Button startStopBtn;
         private Button panelBtn;
         private Button openBrowserBtn;
@@ -173,7 +175,7 @@ namespace TactileLauncher
             {
                 BackColor = Color.FromArgb(20, 21, 26),
                 Location = new Point(24, 84),
-                Size = new Size(396, 114)
+                Size = new Size(396, 134)
             };
 
             statusLabel = new Label
@@ -221,10 +223,43 @@ namespace TactileLauncher
                 copyIpBtn.Text = "Copied";
             };
 
+            tokenLabel = new Label
+            {
+                Text = "Token:  " + (ReadPairingToken() ?? "(start server)"),
+                Font = new Font("Consolas", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(70, 212, 187),
+                Location = new Point(16, 98),
+                AutoSize = true
+            };
+
+            copyTokenBtn = new Button
+            {
+                Text = "Copy",
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(35, 37, 46),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Size = new Size(64, 26),
+                Location = new Point(316, 94),
+                Cursor = Cursors.Hand
+            };
+            copyTokenBtn.FlatAppearance.BorderSize = 0;
+            copyTokenBtn.Click += (s, e) =>
+            {
+                string tok = ReadPairingToken();
+                if (!string.IsNullOrEmpty(tok))
+                {
+                    Clipboard.SetText(tok);
+                    copyTokenBtn.Text = "Copied";
+                }
+            };
+
             card.Controls.Add(statusLabel);
             card.Controls.Add(pcLbl);
             card.Controls.Add(ipLabel);
             card.Controls.Add(copyIpBtn);
+            card.Controls.Add(tokenLabel);
+            card.Controls.Add(copyTokenBtn);
 
             var monLabel = new Label
             {
@@ -577,9 +612,11 @@ namespace TactileLauncher
             string profileDir = Path.Combine(dataDir, "PanelProfile");
             Directory.CreateDirectory(profileDir);
 
+            string tok = ReadPairingToken();
+            string panelUrl = string.IsNullOrEmpty(tok) ? "http://localhost:3000" : "http://localhost:3000/?pair=" + Uri.EscapeDataString(tok);
             string args = string.Format(
-                "--app=http://localhost:3000 --user-data-dir=\"{0}\" --window-position={1},{2} --window-size={3},{4} --no-first-run --no-default-browser-check",
-                profileDir, b.X, b.Y, b.Width, b.Height
+                "--app={0} --user-data-dir=\"{1}\" --window-position={2},{3} --window-size={4},{5} --no-first-run --no-default-browser-check",
+                panelUrl, profileDir, b.X, b.Y, b.Width, b.Height
             );
             if (kioskChk.Checked)
             {
@@ -639,9 +676,24 @@ namespace TactileLauncher
             if (!IsServerRunning()) StartServer();
             try
             {
-                Process.Start(new ProcessStartInfo("http://localhost:3000") { UseShellExecute = true });
+                string tok = ReadPairingToken();
+                string url = string.IsNullOrEmpty(tok) ? "http://localhost:3000" : "http://localhost:3000/?pair=" + Uri.EscapeDataString(tok);
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             }
             catch { }
+        }
+
+        private string ReadPairingToken()
+        {
+            try
+            {
+                string authPath = Path.Combine(appDir, "server", "data", "auth.json");
+                if (!File.Exists(authPath)) return null;
+                string txt = File.ReadAllText(authPath);
+                var m = System.Text.RegularExpressions.Regex.Match(txt, "\"token\"\\s*:\\s*\"([^\"]+)\"");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+            catch { return null; }
         }
 
         private bool IsPanelRunning()
@@ -672,6 +724,11 @@ namespace TactileLauncher
 
         private void RefreshStatus()
         {
+            if (tokenLabel != null)
+            {
+                string tok = ReadPairingToken();
+                tokenLabel.Text = "Token:  " + (string.IsNullOrEmpty(tok) ? "(start server)" : tok);
+            }
             bool up = IsServerRunning();
             if (up)
             {

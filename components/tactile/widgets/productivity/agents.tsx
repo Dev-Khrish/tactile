@@ -12,7 +12,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { getApiBase, getApiCandidates } from '@/lib/api'
+import { getApiBase, getApiCandidates, withAuthToken } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Widget } from '../../ui'
 import { WaypointsCard, type WaypointsAgentState } from './waypoints-card'
@@ -168,7 +168,7 @@ export function AgentsWidget() {
       const candidates = getApiCandidates()
       const base = apiBaseRef.current ?? candidates[candidateIdx % candidates.length] ?? getApiBase()
       setSseStatus((prev) => (prev === 'live' ? 'live' : 'connecting'))
-      es = new EventSource(`${base}/api/agents/stream`)
+      es = new EventSource(withAuthToken(`${base}/api/agents/stream`))
       es.onopen = () => {
         if (closed) return
         apiBaseRef.current = base

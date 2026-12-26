@@ -16,7 +16,7 @@ import {
 import { Widget } from '../../ui'
 import { useDevice } from '../../store'
 import { cn } from '@/lib/utils'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, withAuthToken } from '@/lib/api'
 
 type TodoBucket = 'today' | 'upcoming' | 'anytime'
 
@@ -122,7 +122,7 @@ export function TodoWidget() {
             } catch {}
           }
           if (!cancelled) {
-            es = new EventSource(`${base}/api/todos/stream`)
+            es = new EventSource(withAuthToken(`${base}/api/todos/stream`))
             es.onmessage = (ev) => {
               try {
                 const payload = JSON.parse(ev.data) as TodoPayload

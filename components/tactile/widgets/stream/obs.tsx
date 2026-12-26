@@ -22,7 +22,7 @@ import { Pressable, Widget, WidgetHeader, useTick } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, withAuthToken } from '@/lib/api'
 
 const SCENE_COLORS = ['#3fd07a', '#5b72ff', '#f2b53a', '#e0509a', '#46d4bb', '#f58a3c']
 const HOLD_MS = 550
@@ -72,7 +72,7 @@ function swapList<T>(list: T[], a: number, b: number): T[] {
 }
 
 export function ObsWidget() {
-  const { obsScene, set, micMuted, live, recording, obsPort, obsPassword } = useDevice()
+  const { obsScene, set, micMuted, live, recording, obsPort } = useDevice()
   const [obsConnected, setObsConnected] = useState(false)
   const [obsScenes, setObsScenes] = useState<string[]>([])
   const [sourcesByScene, setSourcesByScene] = useState<Record<string, ObsSourceItem[]>>({})
@@ -137,7 +137,6 @@ export function ObsWidget() {
   useEffect(() => {
     let cancelled = false
     const port = obsPort ?? 0
-    const password = obsPassword ?? ''
     const base = getApiCandidates()[0] || ''
 
     const applySnapshot = (data: ObsSnapshot) => {
@@ -184,7 +183,7 @@ export function ObsWidget() {
 
     let es: EventSource | null = null
     try {
-      es = new EventSource(`${base}/api/obs/stream?port=${port}&password=${encodeURIComponent(password)}`)
+      es = new EventSource(withAuthToken(`${base}/api/obs/stream?port=${port}`))
       es.onopen = () => { sseOpenRef.current = true }
       es.onerror = () => { sseOpenRef.current = false }
       es.onmessage = (ev) => {
@@ -199,7 +198,7 @@ export function ObsWidget() {
       if (sseOpenRef.current) return
       for (const candidate of getApiCandidates()) {
         try {
-          const res = await fetch(`${candidate}/api/obs/status?port=${port}&password=${encodeURIComponent(password)}`, {
+          const res = await fetch(`${candidate}/api/obs/status?port=${port}`, {
             cache: 'no-store',
             signal: AbortSignal.timeout(3500),
           })
@@ -219,7 +218,7 @@ export function ObsWidget() {
       try { es?.close() } catch {}
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [obsPort, obsPassword])
+  }, [obsPort])
 
   const postApiJson = async (path: string, body: Record<string, unknown>) => {
     for (const base of getApiCandidates()) {
@@ -262,7 +261,7 @@ export function ObsWidget() {
   const switchScene = (name: string) => {
     locksRef.current.sceneUntil = Date.now() + 950
     set({ obsScene: name })
-    if (obsConnected) void postApi('/api/obs', { action: 'scene', value: name, port: obsPort ?? 0, password: obsPassword ?? '' })
+    if (obsConnected) void postApi('/api/obs', { action: 'scene', value: name, port: obsPort ?? 0 })
   }
 
   const toggleSource = (sceneName: string, src: ObsSourceItem, forceVal?: boolean) => {
@@ -279,7 +278,7 @@ export function ObsWidget() {
         sceneItemId: src.id,
         enabled: nextEnabled,
         port: obsPort ?? 0,
-        password: obsPassword ?? '',
+        password: '',
       })
     }
   }
@@ -300,7 +299,7 @@ export function ObsWidget() {
         sceneItemId: targetSrc.id,
         sceneItemIndex: obsIndex,
         port: obsPort ?? 0,
-        password: obsPassword ?? '',
+        password: '',
       })
     }
   }
@@ -324,7 +323,7 @@ export function ObsWidget() {
         sceneItemId: srcA.id,
         sceneItemIndex: obsIdxForA,
         port: obsPort ?? 0,
-        password: obsPassword ?? '',
+        password: '',
       })
       await postApi('/api/obs', {
         action: 'source_index',
@@ -332,7 +331,7 @@ export function ObsWidget() {
         sceneItemId: srcB.id,
         sceneItemIndex: obsIdxForB,
         port: obsPort ?? 0,
-        password: obsPassword ?? '',
+        password: '',
       })
     }
   }
@@ -380,7 +379,7 @@ export function ObsWidget() {
       window.removeEventListener('pointercancel', onUp, true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [obsConnected, obsPort, obsPassword, sourcesByScene])
+  }, [obsConnected, obsPort, sourcesByScene])
 
   const soloSource = (sceneName: string, target: ObsSourceItem) => {
     const list = sourcesByScene[sceneName] || []
@@ -392,7 +391,7 @@ export function ObsWidget() {
   const toggleInputMute = (inp: ObsInputItem) => {
     setInputs((prev) => prev.map((x) => (x.name === inp.name ? { ...x, muted: !x.muted } : x)))
     if (obsConnected) {
-      void postApi('/api/obs', { action: 'mute', value: inp.name, port: obsPort ?? 0, password: obsPassword ?? '' })
+      void postApi('/api/obs', { action: 'mute', value: inp.name, port: obsPort ?? 0 })
     }
   }
 
@@ -414,7 +413,7 @@ export function ObsWidget() {
             value: p.name,
             volumeMul: p.mul,
             port: obsPort ?? 0,
-            password: obsPassword ?? '',
+            password: '',
           })
         }
       }, 55)
@@ -438,14 +437,14 @@ export function ObsWidget() {
           enabled: next,
           explicitMute: true,
           port: obsPort ?? 0,
-          password: obsPassword ?? '',
+          password: '',
         })
       }
     }
   }
 
   const clipThat = () => {
-    if (obsConnected) void postApi('/api/obs', { action: 'replay', port: obsPort ?? 0, password: obsPassword ?? '' })
+    if (obsConnected) void postApi('/api/obs', { action: 'replay', port: obsPort ?? 0 })
     void postApiJson('/api/clips/save', { durationSec: 90, mode: 'auto' }).then((data) => {
       if (data?.ok) {
         setClipped(true)
@@ -530,7 +529,7 @@ export function ObsWidget() {
               action: 'stream',
               value: nextLive ? 'start' : 'stop',
               port: obsPort ?? 0,
-              password: obsPassword ?? '',
+              password: '',
             }).then((res) => {
               if (!res || res.ok === false) {
                 locksRef.current.streamUntil = 0
@@ -570,7 +569,7 @@ export function ObsWidget() {
               action: 'record',
               value: nextRec ? 'start' : 'stop',
               port: obsPort ?? 0,
-              password: obsPassword ?? '',
+              password: '',
             }).then((res) => {
               if (!res || res.ok === false) {
                 locksRef.current.recUntil = 0

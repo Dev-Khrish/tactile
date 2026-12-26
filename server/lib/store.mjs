@@ -1,13 +1,28 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { getCorsHeaders } from './security.mjs'
 
 const PROFILES_FILE = path.resolve('server/data/profiles.json')
 const TODOS_FILE = path.resolve('server/data/todos.json')
 
+function sanitizeStateSecrets(state) {
+  if (!state || typeof state !== 'object') return state
+  if (!('twitchToken' in state) && !('obsPassword' in state)) return state
+  const copy = { ...state }
+  delete copy.twitchToken
+  delete copy.obsPassword
+  return copy
+}
+
 let profileStore = {}
 try {
   if (fs.existsSync(PROFILES_FILE)) {
-    profileStore = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8') || '{}')
+    const rawStore = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8') || '{}')
+    for (const [k, rec] of Object.entries(rawStore)) {
+      if (rec && typeof rec === 'object') {
+        profileStore[k] = { ...rec, state: sanitizeStateSecrets(rec.state) }
+      }
+    }
   }
 } catch {
   profileStore = {}
@@ -64,7 +79,7 @@ export function saveProfileState(profile, patch) {
   const next = {
     version: current.version + 1,
     updatedAt: Date.now(),
-    state: { ...(current.state || {}), ...patch },
+    state: sanitizeStateSecrets({ ...(current.state || {}), ...patch }),
   }
   profileStore[key] = next
   try {
@@ -90,7 +105,7 @@ export function subscribeProfile(profile, req, res) {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
+    ...getCorsHeaders(req),
   })
   res.write(`data: ${JSON.stringify(getProfileRecord(profile))}\n\n`)
   if (!sseClients.has(profile)) sseClients.set(profile, new Set())
@@ -135,7 +150,7 @@ export function subscribeTodos(req, res) {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
+    ...getCorsHeaders(req),
   })
   res.write(`data: ${JSON.stringify(todoStore)}\n\n`)
   todoSseClients.add(res)
