@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { Pressable, RoundButton, Widget, WidgetHeader } from '../../ui'
 import { useDevice, useMusic, type DeckSyncState } from '../../store'
+import { useLiveServices } from '../../live-services'
 import { cn } from '@/lib/utils'
 import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
 import {
@@ -111,6 +112,7 @@ type DragState = {
 export function DeckWidget() {
   const device = useDevice()
   const music = useMusic()
+  const { setDeckEditing } = useLiveServices()
   const [localConfig, setLocalConfig] = useState<DeckConfig>(() => createDefaultDeckConfig())
   const ds = device.deckState
   const config: DeckConfig = (ds?.config as DeckConfig | undefined) ?? localConfig
@@ -156,8 +158,11 @@ export function DeckWidget() {
   const lastClickSeqRef = useRef(0)
   const lastPicoSeqRef = useRef(0)
   const folderHistoryRef = useRef<number[]>([])
-  const autoReturnRef = useRef<number | null>(null)
-  const lastFgProcRef = useRef('')
+
+  useEffect(() => {
+    setDeckEditing(editing)
+    return () => setDeckEditing(false)
+  }, [editing, setDeckEditing])
 
   useEffect(() => {
     setLocalConfig(loadDeckConfig())
@@ -340,44 +345,6 @@ export function DeckWidget() {
       es?.close()
     }
   }, [isPico])
-
-  // Smart Auto-Profile: switch Deck profile automatically when a linked Windows app is focused
-  useEffect(() => {
-    const hasLinked = config.profiles.some((p) => Boolean(p.linkedApp?.trim()))
-    if (!hasLinked || editing) return
-    let cancelled = false
-    const checkFg = async () => {
-      for (const base of getApiCandidates()) {
-        try {
-          const res = await fetch(`${base}/api/active-window`, { cache: 'no-store', signal: AbortSignal.timeout(2000) })
-          if (!res.ok) continue
-          const data = await res.json()
-          const proc = String(data?.processName || '').trim().toLowerCase()
-          if (cancelled || !proc || proc === lastFgProcRef.current) break
-          lastFgProcRef.current = proc
-          const matchIdx = config.profiles.findIndex((p) => p.linkedApp && p.linkedApp.trim().toLowerCase() === proc)
-          if (matchIdx >= 0) {
-            const targetProfileIdx = matchIdx + 1
-            if (profileIndex !== targetProfileIdx) {
-              if (autoReturnRef.current === null) autoReturnRef.current = profileIndex
-              setDeck({ profileIndex: targetProfileIdx, page: 0 })
-            }
-          } else if (autoReturnRef.current !== null) {
-            const prevIdx = autoReturnRef.current
-            autoReturnRef.current = null
-            setDeck({ profileIndex: prevIdx, page: 0 })
-          }
-          break
-        } catch {}
-      }
-    }
-    const stopFgPoll = startVisibilityAwarePoll(checkFg, 1500, { immediate: false })
-    return () => {
-      cancelled = true
-      stopFgPoll()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.profiles, editing, profileIndex])
 
   const launchOnHost = async (
     endpoint:

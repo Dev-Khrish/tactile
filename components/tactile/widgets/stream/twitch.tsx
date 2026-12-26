@@ -16,10 +16,11 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { getApiCandidates, withAuthToken } from '@/lib/api'
+import { getApiCandidates } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Widget, WidgetHeader } from '../../ui'
 import { useDevice } from '../../store'
+import { useLiveTwitchChat } from '../../live-services'
 import { pushDeckNotification } from '../../top-bar'
 import { TwitchAuthPanel } from './twitch-auth'
 
@@ -192,44 +193,7 @@ function Emotes({ text, emotes, thirdParty }: { text: string; emotes?: string; t
 export function TwitchWidget() {
   const d = useDevice()
   const channel = (d.twitchChannel || '').replace(/^#/, '').trim().toLowerCase()
-  const nextId = useRef(1)
-  const wsRef = useRef<WebSocket | null>(null)
-  const pingSentAt = useRef<number>(0)
-  const recentKeysRef = useRef<Map<string, number>>(new Map())
-
-  const appendMessages = (batch: Msg[]) => {
-    if (batch.length === 0) return
-    const now = Date.now()
-    for (const [k, ts] of recentKeysRef.current) {
-      if (now - ts > 5000) recentKeysRef.current.delete(k)
-    }
-    const fresh: Msg[] = []
-    for (const m of batch) {
-      const key = `${m.user.toLowerCase()}:${m.text.trim()}`
-      const prevTs = recentKeysRef.current.get(key)
-      if (prevTs && now - prevTs < 5000) continue
-      recentKeysRef.current.set(key, now)
-      fresh.push(m)
-    }
-    if (fresh.length > 0) {
-      setMessages((prev) => {
-        const next = [...prev, ...fresh].slice(-60)
-        if (channel) {
-          try {
-            localStorage.setItem(`tactile-twitch-chat:${channel}`, JSON.stringify(next))
-          } catch {}
-        }
-        return next
-      })
-    }
-  }
-
-  const [messages, setMessages] = useState<Msg[]>([])
-  const [ircHealth, setIrcHealth] = useState<'connected' | 'connecting' | 'disconnected'>('disconnected')
-  const [latencyMs, setLatencyMs] = useState<number | null>(null)
-  const [authLogin, setAuthLogin] = useState('')
-  const authLoginRef = useRef('')
-  authLoginRef.current = authLogin
+  const { messages, ircHealth, latencyMs, authLogin, clearMessages } = useLiveTwitchChat()
   const [liveInfo, setLiveInfo] = useState<LiveInfo | null>(null)
   const [thirdPartyEmotes, setThirdPartyEmotes] = useState<Record<string, string>>({})
 
@@ -273,46 +237,7 @@ export function TwitchWidget() {
     return { ok: false, error: 'Server unreachable' }
   }
 
-  // Sync auth login & auto-detect channel
-  useEffect(() => {
-    let cancelled = false
-    const detect = async () => {
-      for (const base of getApiCandidates()) {
-        try {
-          const [authRes, autoRes] = await Promise.all([
-            fetch(`${base}/api/twitch/auth`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }),
-            fetch(`${base}/api/stream/autoconfig`, { cache: 'no-store', signal: AbortSignal.timeout(3000) }),
-          ])
-          if (authRes.ok) {
-            const auth = await authRes.json()
-            if (!cancelled) {
-              setAuthLogin(auth?.connected && auth.login ? String(auth.login) : '')
-              if (!channel && auth?.connected && auth.login) {
-                d.set({ twitchChannel: String(auth.login) })
-              }
-            }
-          }
-          if (!channel && autoRes.ok) {
-            const data = await autoRes.json()
-            if (!cancelled && data?.twitchChannel) {
-              d.set({ twitchChannel: data.twitchChannel })
-            }
-          }
-          return
-        } catch {}
-      }
-    }
-    void detect()
-    const onAuthChange = () => void detect()
-    window.addEventListener('tactile:twitch-auth', onAuthChange)
-    const id = setInterval(() => void detect(), 15_000)
-    return () => {
-      cancelled = true
-      window.removeEventListener('tactile:twitch-auth', onAuthChange)
-      clearInterval(id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channel])
+  // Status, auth & live stream metadata are synced below; chat WebSocket & SSE live in LiveServicesProvider
 
   // Poll live status + chat settings
   const refreshStatus = async (ch: string) => {
@@ -400,169 +325,6 @@ export function TwitchWidget() {
     }, 260)
     return () => clearTimeout(timer)
   }, [catQuery, panel, selectedCat])
-
-  // Anonymous read-only Twitch IRC WebSocket
-  useEffect(() => {
-    if (!channel) {
-      setIrcHealth('disconnected')
-      setLatencyMs(null)
-      return
-    }
-    let closed = false
-    let retryTimer: ReturnType<typeof setTimeout> | null = null
-    let pingTimer: ReturnType<typeof setInterval> | null = null
-    let attempt = 0
-
-    setMessages([])
-
-    const connect = () => {
-      if (closed) return
-      setIrcHealth('connecting')
-      const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443')
-      wsRef.current = ws
-
-      ws.onopen = () => {
-        attempt = 0
-        ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands')
-        ws.send('PASS SCHMOOPIIE')
-        ws.send(`NICK justinfan${Math.floor(10000 + Math.random() * 80000)}`)
-        ws.send(`JOIN #${channel}`)
-        setIrcHealth('connected')
-        pingSentAt.current = performance.now()
-        ws.send('PING :tactile')
-        if (pingTimer) clearInterval(pingTimer)
-        pingTimer = setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            pingSentAt.current = performance.now()
-            ws.send('PING :tactile')
-          }
-        }, 25_000)
-      }
-
-      ws.onmessage = (ev) => {
-        const lines = String(ev.data).split('\r\n')
-        const batch: Msg[] = []
-        for (const line of lines) {
-          if (!line) continue
-          if (line.startsWith('PING')) {
-            ws.send(line.replace('PING', 'PONG'))
-            continue
-          }
-          if (line.includes(' PONG ')) {
-            if (pingSentAt.current > 0) setLatencyMs(Math.max(1, Math.round(performance.now() - pingSentAt.current)))
-            continue
-          }
-          const parsed = parseIrcPrivmsg(line, nextId.current++, authLoginRef.current)
-          if (parsed) batch.push(parsed)
-        }
-        if (batch.length > 0) {
-          appendMessages(batch)
-        }
-      }
-
-      ws.onerror = () => {
-        try { ws.close() } catch {}
-      }
-
-      ws.onclose = () => {
-        setIrcHealth('disconnected')
-        setLatencyMs(null)
-        if (pingTimer) {
-          clearInterval(pingTimer)
-          pingTimer = null
-        }
-        if (!closed) {
-          const delay = RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]
-          attempt++
-          retryTimer = setTimeout(connect, delay)
-        }
-      }
-    }
-
-    connect()
-    return () => {
-      closed = true
-      if (retryTimer) clearTimeout(retryTimer)
-      if (pingTimer) clearInterval(pingTimer)
-      try { wsRef.current?.close() } catch {}
-    }
-  }, [channel])
-
-  // Sync messages sent from other TACTILE devices via server SSE
-  useEffect(() => {
-    if (!channel) return
-    const base = getApiCandidates()[0] || ''
-    const es = new EventSource(withAuthToken(`${base}/api/twitch/chat/stream`))
-    es.onmessage = (ev) => {
-      try {
-        const data = JSON.parse(ev.data) as { channel?: string; user?: string; text?: string }
-        if (!data?.text || !data?.user) return
-        if (data.channel && data.channel.toLowerCase() !== channel) return
-        const user = String(data.user)
-        appendMessages([
-          {
-            id: nextId.current++,
-            user,
-            color: '#9146ff',
-            text: String(data.text),
-            self: Boolean(authLoginRef.current && user.toLowerCase() === authLoginRef.current.toLowerCase()),
-          },
-        ])
-      } catch {}
-    }
-    return () => es.close()
-  }, [channel])
-
-  // Load cached + recent chat history on channel join (works for both live and offline channels)
-  useEffect(() => {
-    if (!channel) return
-    let cancelled = false
-    try {
-      const cached = localStorage.getItem(`tactile-twitch-chat:${channel}`)
-      if (cached) {
-        const parsed = JSON.parse(cached) as Msg[]
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed.slice(-60))
-        }
-      }
-    } catch {}
-    const loadHistory = async () => {
-      for (const base of getApiCandidates()) {
-        try {
-          const res = await fetch(`${base}/api/twitch/history?channel=${encodeURIComponent(channel)}`, {
-            cache: 'no-store',
-            signal: AbortSignal.timeout(5000),
-          })
-          if (!res.ok) continue
-          const data = await res.json()
-          if (cancelled) return
-          const hist: Msg[] = []
-          for (const line of Array.isArray(data?.messages) ? data.messages : []) {
-            if (typeof line !== 'string') continue
-            const parsed = parseIrcPrivmsg(line, nextId.current++, authLoginRef.current)
-            if (parsed) hist.push(parsed)
-          }
-          for (const lm of Array.isArray(data?.localMessages) ? data.localMessages : []) {
-            if (!lm?.text || !lm?.user) continue
-            const user = String(lm.user)
-            hist.push({
-              id: nextId.current++,
-              user,
-              color: '#9146ff',
-              text: String(lm.text),
-              self: Boolean(authLoginRef.current && user.toLowerCase() === authLoginRef.current.toLowerCase()),
-            })
-          }
-          if (hist.length > 0) appendMessages(hist)
-          return
-        } catch {}
-      }
-    }
-    void loadHistory()
-    return () => {
-      cancelled = true
-    }
-  }, [channel])
 
   const sendMessage = async () => {
     const clean = draft.trim()
@@ -912,7 +674,7 @@ export function TwitchWidget() {
                 type="button"
                 onClick={async () => {
                   const r = await postTwitch('/api/twitch/chat/clear', { channel })
-                  if (r?.ok) setMessages([])
+                  if (r?.ok) clearMessages()
                   notify(r?.ok ? 'Chat cleared' : r?.error || 'Clear failed', r?.ok ? 'success' : 'alert')
                 }}
                 className="flex h-[42px] items-center justify-center gap-[6px] rounded-[12px] bg-[#f0504f]/15 text-[12px] font-bold text-[#ff8786] hover:bg-[#f0504f]/25"

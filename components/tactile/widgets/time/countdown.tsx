@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pause, Pencil, Play, RotateCcw, Timer, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Pressable, Widget, WidgetHeader } from '../../ui'
 import { useDevice, type CountdownState } from '../../store'
+import { useLiveServices } from '../../live-services'
 
 const COUNTDOWN_PRESETS = [
   { label: '1m', sec: 60 },
@@ -51,6 +52,7 @@ const DEFAULT_CD: CountdownState = {
 
 export function CountdownWidget() {
   const d = useDevice()
+  const { countdownFinishedSeq } = useLiveServices()
   const cd = d.countdown ?? DEFAULT_CD
   const setCd = (patch: Partial<typeof DEFAULT_CD>) => d.set({ countdown: { ...cd, ...patch } })
 
@@ -58,6 +60,16 @@ export function CountdownWidget() {
   const [editing, setEditing] = useState(false)
   const [customMin, setCustomMin] = useState('5')
   const [finishedAlert, setFinishedAlert] = useState(false)
+  const seenFinishSeqRef = useRef(countdownFinishedSeq)
+
+  useEffect(() => {
+    if (countdownFinishedSeq > seenFinishSeqRef.current) {
+      seenFinishSeqRef.current = countdownFinishedSeq
+      setFinishedAlert(true)
+      const t = setTimeout(() => setFinishedAlert(false), 3500)
+      return () => clearTimeout(t)
+    }
+  }, [countdownFinishedSeq])
 
   useEffect(() => {
     if (!cd.running) {
@@ -72,18 +84,12 @@ export function CountdownWidget() {
       if (!target || Number.isNaN(target)) return
       const rem = Math.max(0, Math.ceil((target - Date.now()) / 1000))
       setDisplayLeft(rem)
-      if (rem === 0) {
-        setCd({ running: false, endAt: null, left: 0 })
-        setFinishedAlert(true)
-        if (!cd.muted) playCountdownChime()
-        setTimeout(() => setFinishedAlert(false), 3500)
-      }
     }
     tick()
     const id = setInterval(tick, 250)
     return () => clearInterval(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cd.running, cd.mode, cd.endAt, cd.targetDateStr, cd.left, cd.muted])
+  }, [cd.running, cd.mode, cd.endAt, cd.targetDateStr, cd.left])
 
   const startOrPause = () => {
     if (cd.running) {

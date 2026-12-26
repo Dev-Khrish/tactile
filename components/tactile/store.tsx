@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { getApiCandidates, getPairingToken, installApiAuthInterceptor, setPairingToken, setStreamToken, clearAuthTokens, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
+import { LiveServicesProvider } from './live-services'
 
 export type WidgetId =
   | 'obs'
@@ -987,9 +988,11 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
 
   return (
     <DeviceContext.Provider value={device}>
-      <MixerContext.Provider value={mixerValue}>
-        <MusicProvider>{children}</MusicProvider>
-      </MixerContext.Provider>
+      <LiveServicesProvider enabled={authStatus === 'paired'}>
+        <MixerContext.Provider value={mixerValue}>
+          <MusicProvider>{children}</MusicProvider>
+        </MixerContext.Provider>
+      </LiveServicesProvider>
       {authStatus === 'unpaired' && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#06070a]/95 p-6 backdrop-blur-md">
           <form
