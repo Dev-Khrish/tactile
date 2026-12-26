@@ -1,15 +1,14 @@
 'use client'
 
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
+import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { getApiCandidates, getPairingToken, installApiAuthInterceptor, setPairingToken, setStreamToken, clearAuthTokens, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
 import { LiveServicesProvider } from './live-services'
 
@@ -190,7 +189,7 @@ export type DeviceState = {
   decisionState?: DecisionSyncState
   pages?: DashboardPage[]
   activePageIndex?: number
-  twitchChannel?: string
+  twitchChannel: string
   obsPort?: number
   cacheClipsInTab?: boolean
   gitRepoPath?: string
@@ -198,7 +197,7 @@ export type DeviceState = {
   scratchpadActiveId?: string
 }
 
-type DeviceApi = DeviceState & {
+export type DeviceApi = DeviceState & {
   set: (patch: Partial<DeviceState>) => void
   setLayout: (id: LayoutId) => void
   placeWidget: (id: WidgetId) => void
@@ -213,12 +212,292 @@ type DeviceApi = DeviceState & {
   toggleDisplayMode: () => void
 }
 
-const DeviceContext = createContext<DeviceApi | null>(null)
+const INITIAL_DEVICE_STATE: DeviceState = {
+  layout: 'full',
+  columnWeights: [...LAYOUTS[0].cols],
+  slots: DEFAULT_SLOTS,
+  activeSlot: 0,
+  homeScreen: true,
+  controlCentre: false,
+  controlCentreSection: 'widgets',
+  displayMode: false,
+  wallpaper: 'aurora',
+  themePack: 'tactile',
+  masterVolume: 72,
+  obsScene: 'Just Chatting',
+  micMuted: false,
+  live: true,
+  recording: false,
+  nightLight: false,
+  bluetooth: true,
+  wifi: true,
+  headset: true,
+  gameMode: false,
+  location: 'auto',
+  timezone: 'auto',
+  timeFormat: '24h',
+  lyricsVisible: true,
+  cryptoCurrency: 'usd',
+  cryptoCoins: ['bitcoin', 'ethereum', 'solana', 'ripple', 'dogecoin'],
+  countdown: {
+    title: 'Countdown',
+    mode: 'duration',
+    durationSec: 300,
+    left: 300,
+    running: false,
+    endAt: null,
+    targetDateStr: '',
+    muted: false,
+  },
+  calendarEvents: [],
+  pages: DEFAULT_PAGES,
+  activePageIndex: 0,
+  twitchChannel: '',
+  obsPort: 4455,
+  cacheClipsInTab: true,
+}
 
-export function useDevice() {
-  const ctx = useContext(DeviceContext)
-  if (!ctx) throw new Error('useDevice must be used within DeviceProvider')
-  return ctx
+const LOCAL_ONLY_KEYS = new Set<string>(['controlCentre', 'controlCentreSection'])
+const STORAGE_KEY = 'tactile-state-v1'
+const PROFILE_ID = 'default'
+
+function pickSyncedState(s: DeviceState) {
+  const rec = s as DeviceState & { twitchToken?: string; obsPassword?: string }
+  const { controlCentre: _cc, controlCentreSection: _ccs, twitchToken: _tt, obsPassword: _op, ...synced } = rec
+  return synced
+}
+
+function syncCurrentIntoPages(next: DeviceState): DeviceState {
+  const pages = next.pages && next.pages.length > 0 ? [...next.pages] : [...DEFAULT_PAGES]
+  const idx = Math.min(pages.length - 1, Math.max(0, next.activePageIndex ?? 0))
+  pages[idx] = {
+    ...pages[idx],
+    layout: next.layout,
+    columnWeights: next.columnWeights,
+    slots: next.slots,
+  }
+  return { ...next, pages, activePageIndex: idx }
+}
+
+// Runtime refs shared between store actions and DeviceProvider sync loop
+let pushStateHandler: (nextState: DeviceState) => void = () => {}
+let onLocalAudioWrite: () => void = () => {}
+
+export const useDeviceStore = create<DeviceApi>(() => ({
+  ...INITIAL_DEVICE_STATE,
+  set: (patch) => {
+    if ('masterVolume' in patch || 'micMuted' in patch) {
+      onLocalAudioWrite()
+    }
+    const prev = useDeviceStore.getState()
+    let localChanged = false
+    let syncedChanged = false
+    for (const key of Object.keys(patch) as (keyof DeviceState)[]) {
+      const val = patch[key]
+      if (!Object.is(prev[key], val)) {
+        localChanged = true
+        if (!LOCAL_ONLY_KEYS.has(key)) syncedChanged = true
+      }
+    }
+    if (!localChanged) return
+
+    let next: DeviceApi = { ...prev, ...patch }
+    if ('columnWeights' in patch || 'slots' in patch || 'layout' in patch) {
+      next = { ...next, ...syncCurrentIntoPages(next) }
+      syncedChanged = true
+    }
+    useDeviceStore.setState(next)
+    if (syncedChanged) {
+      pushStateHandler(next)
+    }
+  },
+  setLayout: (id) => {
+    const prev = useDeviceStore.getState()
+    const count = LAYOUTS.find((l) => l.id === id)!.cols.length
+    const next: DeviceApi = {
+      ...prev,
+      ...syncCurrentIntoPages({
+        ...prev,
+        homeScreen: false,
+        displayMode: false,
+        layout: id,
+        columnWeights: [...LAYOUTS.find((l) => l.id === id)!.cols],
+        activeSlot: Math.min(prev.activeSlot, count - 1),
+      }),
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  placeWidget: (id) => {
+    const prev = useDeviceStore.getState()
+    const slots = [...prev.slots]
+    const existing = slots.indexOf(id)
+    const target = prev.activeSlot
+    if (existing !== -1 && existing !== target) {
+      slots[existing] = slots[target] ?? null
+    }
+    slots[target] = id
+    const count = LAYOUTS.find((l) => l.id === prev.layout)!.cols.length
+    const calRemoved = prev.slots.includes('calendar') && !slots.includes('calendar')
+    const next: DeviceApi = {
+      ...prev,
+      ...syncCurrentIntoPages({
+        ...prev,
+        homeScreen: false,
+        displayMode: false,
+        slots,
+        activeSlot: Math.min(target + 1, count - 1),
+        ...(calRemoved ? { calendarView: undefined } : {}),
+      }),
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  removeSlot: (index) => {
+    const prev = useDeviceStore.getState()
+    const slots = [...prev.slots]
+    slots[index] = null
+    const calRemoved = prev.slots.includes('calendar') && !slots.includes('calendar')
+    const next: DeviceApi = {
+      ...prev,
+      ...syncCurrentIntoPages({
+        ...prev,
+        homeScreen: false,
+        displayMode: false,
+        slots,
+        ...(calRemoved ? { calendarView: undefined } : {}),
+      }),
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  switchPage: (index) => {
+    const prev = useDeviceStore.getState()
+    const pages = prev.pages && prev.pages.length > 0 ? prev.pages : DEFAULT_PAGES
+    const idx = Math.min(pages.length - 1, Math.max(0, index))
+    const pg = pages[idx]
+    const next: DeviceApi = {
+      ...prev,
+      pages,
+      activePageIndex: idx,
+      layout: pg.layout,
+      columnWeights: [...pg.columnWeights],
+      slots: [...pg.slots],
+      activeSlot: 0,
+      homeScreen: false,
+      displayMode: false,
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  addPage: () => {
+    const prev = useDeviceStore.getState()
+    const pages = prev.pages && prev.pages.length > 0 ? [...prev.pages] : [...DEFAULT_PAGES]
+    const newPage: DashboardPage = {
+      id: `page-${Date.now().toString(36)}`,
+      name: `Page ${pages.length + 1}`,
+      layout: 'halves',
+      columnWeights: [1, 1],
+      slots: [null, null, null, null, null],
+    }
+    const nextPages = [...pages, newPage]
+    const next: DeviceApi = {
+      ...prev,
+      pages: nextPages,
+      activePageIndex: nextPages.length - 1,
+      layout: newPage.layout,
+      columnWeights: [...newPage.columnWeights],
+      slots: [...newPage.slots],
+      activeSlot: 0,
+      homeScreen: false,
+      displayMode: false,
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  removePage: (index) => {
+    const prev = useDeviceStore.getState()
+    const pages = prev.pages && prev.pages.length > 0 ? prev.pages : DEFAULT_PAGES
+    if (pages.length <= 1) return
+    const nextPages = pages.filter((_, i) => i !== index)
+    const idx = Math.min(nextPages.length - 1, Math.max(0, index > 0 ? index - 1 : 0))
+    const pg = nextPages[idx]
+    const next: DeviceApi = {
+      ...prev,
+      pages: nextPages,
+      activePageIndex: idx,
+      layout: pg.layout,
+      columnWeights: [...pg.columnWeights],
+      slots: [...pg.slots],
+      activeSlot: 0,
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  renamePage: (index, name) => {
+    const clean = name.trim().slice(0, 24)
+    if (!clean) return
+    const prev = useDeviceStore.getState()
+    const pages = prev.pages && prev.pages.length > 0 ? [...prev.pages] : [...DEFAULT_PAGES]
+    if (!pages[index] || pages[index].name === clean) return
+    pages[index] = { ...pages[index], name: clean }
+    const next: DeviceApi = { ...prev, pages }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  applyTemplate: (templateId) => {
+    const tpl = PAGE_TEMPLATES.find((t) => t.id === templateId)
+    if (!tpl) return
+    const layoutDef = LAYOUTS.find((l) => l.id === tpl.layout)!
+    const prev = useDeviceStore.getState()
+    const next: DeviceApi = {
+      ...prev,
+      ...syncCurrentIntoPages({
+        ...prev,
+        homeScreen: false,
+        displayMode: false,
+        layout: tpl.layout,
+        columnWeights: [...layoutDef.cols],
+        slots: [...tpl.slots],
+        activeSlot: 0,
+      }),
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+  openControlCentre: () => {
+    if (!useDeviceStore.getState().controlCentre) {
+      useDeviceStore.setState({ controlCentre: true })
+    }
+  },
+  closeControlCentre: () => {
+    if (useDeviceStore.getState().controlCentre) {
+      useDeviceStore.setState({ controlCentre: false })
+    }
+  },
+  toggleDisplayMode: () => {
+    const prev = useDeviceStore.getState()
+    const next: DeviceApi = {
+      ...prev,
+      displayMode: !prev.displayMode,
+      controlCentre: false,
+      wallpaper: prev.displayMode ? (prev.wallpaper === 'aurora' ? 'earth' : 'aurora') : prev.wallpaper,
+    }
+    useDeviceStore.setState(next)
+    pushStateHandler(next)
+  },
+}))
+
+export function useDevice(): DeviceApi {
+  return useDeviceStore()
+}
+
+export function useDeviceSelector<T>(selector: (state: DeviceApi) => T): T {
+  return useDeviceStore(selector)
+}
+
+export function useDeviceShallow<T>(selector: (state: DeviceApi) => T): T {
+  return useDeviceStore(useShallow(selector))
 }
 
 export type SyncedLyric = {
@@ -274,11 +553,10 @@ export const TRACKS: Track[] = [
   },
 ]
 
-type MusicApi = {
+export type MusicMetadataApi = {
   trackIndex: number
   track: Track | null
   playing: boolean
-  position: number
   shuffle: boolean
   repeat: boolean
   liveConnected: boolean
@@ -291,7 +569,9 @@ type MusicApi = {
   selectTrack: (index: number) => void
 }
 
-const MusicContext = createContext<MusicApi | null>(null)
+export type MusicApi = MusicMetadataApi & {
+  position: number
+}
 
 export type MixerSessionState = { key: string; name: string; volume: number; muted: boolean; peak: number }
 export type SharedMixerState = {
@@ -306,6 +586,7 @@ export type SharedMixerState = {
   micPeak: number
   sessions: MixerSessionState[]
 }
+
 const DEFAULT_MIXER: SharedMixerState = {
   live: false,
   outputName: 'Speakers',
@@ -318,28 +599,82 @@ const DEFAULT_MIXER: SharedMixerState = {
   micPeak: 0,
   sessions: [],
 }
-const MixerContext = createContext<{ mixer: SharedMixerState; refreshMixer: () => Promise<void> }>({
+
+let refreshMixerHandler: () => Promise<void> = async () => {}
+
+export const useMixerStore = create<{ mixer: SharedMixerState; refreshMixer: () => Promise<void> }>(() => ({
   mixer: DEFAULT_MIXER,
-  refreshMixer: async () => {},
-})
+  refreshMixer: () => refreshMixerHandler(),
+}))
 
 export function useMixer() {
-  return useContext(MixerContext)
+  return useMixerStore()
 }
 
-export function useMusic() {
-  const ctx = useContext(MusicContext)
-  if (!ctx) throw new Error('useMusic must be used within DeviceProvider')
-  return ctx
+export function useMixerSelector<T>(selector: (state: { mixer: SharedMixerState; refreshMixer: () => Promise<void> }) => T): T {
+  return useMixerStore(selector)
 }
 
-const STORAGE_KEY = 'tactile-state-v1'
-const PROFILE_ID = 'default'
+export const usePlaybackPositionStore = create<{ position: number }>(() => ({
+  position: 0,
+}))
 
-function pickSyncedState(s: DeviceState) {
-  const rec = s as DeviceState & { twitchToken?: string; obsPassword?: string }
-  const { controlCentre: _cc, controlCentreSection: _ccs, twitchToken: _tt, obsPassword: _op, ...synced } = rec
-  return synced
+export function usePlaybackPosition(): number {
+  return usePlaybackPositionStore((s) => s.position)
+}
+
+let sendMusicControl: (action: string, extra?: { position?: number; value?: boolean }) => Promise<boolean> = async () => false
+
+export const useMusicStore = create<MusicMetadataApi>(() => ({
+  trackIndex: 0,
+  track: null,
+  playing: false,
+  shuffle: false,
+  repeat: false,
+  liveConnected: false,
+  toggle: () => {
+    const prev = useMusicStore.getState().playing
+    const next = !prev
+    useMusicStore.setState({ playing: next })
+    void sendMusicControl('toggle').then((ok) => {
+      if (!ok) useMusicStore.setState({ playing: prev })
+    })
+  },
+  next: () => {
+    void sendMusicControl('next')
+  },
+  prev: () => {
+    void sendMusicControl('prev')
+  },
+  seek: (s) => {
+    usePlaybackPositionStore.setState({ position: s })
+    void sendMusicControl('seek', { position: s })
+  },
+  setShuffle: (v) => {
+    useMusicStore.setState({ shuffle: v })
+    void sendMusicControl('shuffle', { value: v })
+  },
+  setRepeat: (v) => {
+    useMusicStore.setState({ repeat: v })
+    void sendMusicControl('repeat', { value: v })
+  },
+  selectTrack: (index) => {
+    useMusicStore.setState({ trackIndex: index })
+  },
+}))
+
+export function useMusicSelector<T>(selector: (state: MusicMetadataApi) => T): T {
+  return useMusicStore(selector)
+}
+
+export function useMusicShallow<T>(selector: (state: MusicMetadataApi) => T): T {
+  return useMusicStore(useShallow(selector))
+}
+
+export function useMusic(): MusicApi {
+  const meta = useMusicStore()
+  const position = usePlaybackPositionStore((s) => s.position)
+  return { ...meta, position }
 }
 
 export function DeviceProvider({ children }: { children: ReactNode }) {
@@ -349,58 +684,10 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   const [pairDraft, setPairDraft] = useState('')
   const [pairError, setPairError] = useState('')
   const [pairBusy, setPairBusy] = useState(false)
-  const [mixer, setMixer] = useState<SharedMixerState>(DEFAULT_MIXER)
-  const [state, setState] = useState<DeviceState>({
-    layout: 'full',
-    columnWeights: [...LAYOUTS[0].cols],
-    slots: DEFAULT_SLOTS,
-    activeSlot: 0,
-    homeScreen: true,
-    controlCentre: false,
-    controlCentreSection: 'widgets',
-    displayMode: false,
-    wallpaper: 'aurora',
-    themePack: 'tactile',
-    masterVolume: 72,
-    obsScene: 'Just Chatting',
-    micMuted: false,
-    live: true,
-    recording: false,
-    nightLight: false,
-    bluetooth: true,
-    wifi: true,
-    headset: true,
-    gameMode: false,
-    location: 'auto',
-    timezone: 'auto',
-    timeFormat: '24h',
-    lyricsVisible: true,
-    cryptoCurrency: 'usd',
-    cryptoCoins: ['bitcoin', 'ethereum', 'solana', 'ripple', 'dogecoin'],
-    countdown: {
-      title: 'Countdown',
-      mode: 'duration',
-      durationSec: 300,
-      left: 300,
-      running: false,
-      endAt: null,
-      targetDateStr: '',
-      muted: false,
-    },
-    calendarEvents: [],
-    pages: DEFAULT_PAGES,
-    activePageIndex: 0,
-    twitchChannel: '',
-    obsPort: 4455,
-    cacheClipsInTab: true,
-  })
 
   const remoteUpdatedAtRef = useRef(0)
   const lastLocalAudioAtRef = useRef(0)
   const syncBaseRef = useRef('')
-  const stateRef = useRef(state)
-  stateRef.current = state
-
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const pushState = useCallback((nextState: DeviceState) => {
@@ -423,19 +710,26 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           }
         })
         .catch(() => {})
-    }, 60)
+    }, 120)
   }, [])
 
   useEffect(() => {
+    pushStateHandler = pushState
+    onLocalAudioWrite = () => {
+      lastLocalAudioAtRef.current = Date.now()
+    }
+  }, [pushState])
+
+  useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<DeviceState>
-        setState((prev) => ({
-          ...prev,
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<DeviceState>
+        useDeviceStore.setState({
+          ...useDeviceStore.getState(),
           ...parsed,
           controlCentre: false,
-        }))
+        })
       }
     } catch {
       // ignore storage errors
@@ -454,18 +748,17 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       if (!record || typeof record.updatedAt !== 'number' || !record.state) return
       if (record.updatedAt <= remoteUpdatedAtRef.current) return
       remoteUpdatedAtRef.current = record.updatedAt
-      setState((prev) => {
-        const merged = {
-          ...prev,
-          ...record.state,
-          controlCentre: prev.controlCentre,
-          controlCentreSection: prev.controlCentreSection,
-        }
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(pickSyncedState(merged)))
-        } catch {}
-        return merged
-      })
+      const prev = useDeviceStore.getState()
+      const merged: DeviceApi = {
+        ...prev,
+        ...record.state,
+        controlCentre: prev.controlCentre,
+        controlCentreSection: prev.controlCentreSection,
+      }
+      useDeviceStore.setState(merged)
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(pickSyncedState(merged)))
+      } catch {}
     }
 
     const syncHardwareAudio = async (base: string) => {
@@ -475,28 +768,33 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
         const data = await mRes.json()
         if (cancelled) return
         if (!data?.live) {
-          setMixer((prev) => (prev.live ? { ...prev, live: false } : prev))
+          const prevMixer = useMixerStore.getState().mixer
+          if (prevMixer.live) {
+            useMixerStore.setState({ mixer: { ...prevMixer, live: false } })
+          }
           return
         }
-        setMixer({
-          live: true,
-          outputName: data.outputName ? String(data.outputName) : 'Speakers',
-          masterVolume: typeof data.masterVolume === 'number' ? data.masterVolume : 72,
-          masterMuted: Boolean(data.masterMuted),
-          masterPeak: Number(data.masterPeak || 0),
-          hasMic: Boolean(data.hasMic),
-          micVolume: typeof data.micVolume === 'number' ? data.micVolume : 86,
-          micMuted: Boolean(data.micMuted),
-          micPeak: Number(data.micPeak || 0),
-          sessions: Array.isArray(data.sessions) ? data.sessions : [],
+        useMixerStore.setState({
+          mixer: {
+            live: true,
+            outputName: data.outputName ? String(data.outputName) : 'Speakers',
+            masterVolume: typeof data.masterVolume === 'number' ? data.masterVolume : 72,
+            masterMuted: Boolean(data.masterMuted),
+            masterPeak: Number(data.masterPeak || 0),
+            hasMic: Boolean(data.hasMic),
+            micVolume: typeof data.micVolume === 'number' ? data.micVolume : 86,
+            micMuted: Boolean(data.micMuted),
+            micPeak: Number(data.micPeak || 0),
+            sessions: Array.isArray(data.sessions) ? data.sessions : [],
+          },
         })
         if (Date.now() - lastLocalAudioAtRef.current >= 1800) {
-          setState((prev) => {
-            const nextVol = typeof data.masterVolume === 'number' ? data.masterVolume : prev.masterVolume
-            const nextMic = typeof data.micMuted === 'boolean' ? data.micMuted : prev.micMuted
-            if (nextVol === prev.masterVolume && nextMic === prev.micMuted) return prev
-            return { ...prev, masterVolume: nextVol, micMuted: nextMic }
-          })
+          const prev = useDeviceStore.getState()
+          const nextVol = typeof data.masterVolume === 'number' ? data.masterVolume : prev.masterVolume
+          const nextMic = typeof data.micMuted === 'boolean' ? data.micMuted : prev.micMuted
+          if (nextVol !== prev.masterVolume || nextMic !== prev.micMuted) {
+            useDeviceStore.setState({ masterVolume: nextVol, micMuted: nextMic })
+          }
         }
       } catch {}
     }
@@ -532,29 +830,30 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
 
     const openStream = (base: string) => {
-      es?.close()
+      if (es) {
+        es.close()
+        es = null
+      }
       sseOpen = false
       es = new EventSource(withAuthToken(`${base}/api/state/stream?profile=${PROFILE_ID}`))
       es.onopen = () => {
         sseOpen = true
         void checkVersion(base)
-        void syncHardwareAudio(base)
-        window.dispatchEvent(new Event('tactile:reconnect'))
-      }
-      es.onerror = () => {
-        sseOpen = false
       }
       es.onmessage = (event) => {
-        sseOpen = true
         try {
           applyRemote(JSON.parse(event.data))
         } catch {}
       }
+      es.onerror = () => {
+        sseOpen = false
+        es?.close()
+        es = null
+      }
     }
 
     const connect = async () => {
-      const candidates = getApiCandidates()
-      for (const base of candidates) {
+      for (const base of getApiCandidates()) {
         try {
           const res = await fetch(`${base}/api/state?profile=${PROFILE_ID}`, {
             cache: 'no-store',
@@ -564,47 +863,33 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           syncBaseRef.current = base
           const record = await res.json()
           if (cancelled) return
-          if (record?.state) applyRemote(record)
-          await checkVersion(base)
-          await syncHardwareAudio(base)
+          if (record?.state) {
+            applyRemote(record)
+          } else {
+            pushState(useDeviceStore.getState())
+          }
+          void checkVersion(base)
           openStream(base)
-          break
+          void syncHardwareAudio(base)
+          return
         } catch {}
       }
     }
 
-    let stopFallbackPoll: (() => void) | null = null
-    let stopMixerPoll: (() => void) | null = null
-    const onUnauthorized = () => {
-      clearAuthTokens()
-      sseOpen = false
-      stopFallbackPoll?.(); stopFallbackPoll = null
-      stopMixerPoll?.(); stopMixerPoll = null
-      es?.close()
-      setAuthStatus('unpaired')
-    }
-    window.addEventListener('tactile:unauthorized', onUnauthorized)
-
-    const pairToken = async (tok: string): Promise<boolean> => {
-      const clean = tok.trim()
-      if (!clean) return false
+    const pairToken = async (token: string): Promise<boolean> => {
       for (const base of getApiCandidates()) {
         try {
           const res = await fetch(`${base}/api/pair`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ token: clean }),
+            body: JSON.stringify({ token }),
             signal: AbortSignal.timeout(4000),
           })
-          if (res.status === 401) {
-            clearAuthTokens()
-            return false
-          }
           if (!res.ok) continue
-          const data = await res.json().catch(() => null)
+          const data = await res.json()
           if (data?.ok) {
-            setPairingToken(clean)
+            syncBaseRef.current = base
+            setPairingToken(token)
             if (data.streamToken) setStreamToken(String(data.streamToken))
             return true
           }
@@ -613,9 +898,20 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       return false
     }
 
+    let stopFallbackPoll: (() => void) | null = null
+    let stopMixerPoll: (() => void) | null = null
+
+    const onUnauthorized = () => {
+      clearAuthTokens()
+      sseOpen = false
+      es?.close()
+      es = null
+      if (!cancelled) setAuthStatus('unpaired')
+    }
+    window.addEventListener('tactile:unauthorized', onUnauthorized)
+
     const onWake = () => {
-      if (document.visibilityState === 'hidden') return
-      if (!getPairingToken()) return
+      if (cancelled || document.hidden) return
       const base = syncBaseRef.current
       if (base && (!es || es.readyState === EventSource.CLOSED)) {
         openStream(base)
@@ -652,9 +948,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       if (ok) {
         setAuthStatus('paired')
         await connect()
-        // Fallback state poll ONLY while SSE is disconnected
         stopFallbackPoll = startVisibilityAwarePoll(syncStateFallback, 3000, { immediate: false })
-        // Single shared hardware mixer poller (reused by Store + MixerWidget)
         stopMixerPoll = startVisibilityAwarePoll(async () => {
           const base = syncBaseRef.current || getApiCandidates()[0]
           if (base !== undefined) await syncHardwareAudio(base)
@@ -680,247 +974,26 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onWake)
       es?.close()
     }
-  }, [])
-
-  const syncCurrentIntoPages = (next: DeviceState): DeviceState => {
-    const pages = next.pages && next.pages.length > 0 ? [...next.pages] : [...DEFAULT_PAGES]
-    const idx = Math.min(pages.length - 1, Math.max(0, next.activePageIndex ?? 0))
-    pages[idx] = {
-      ...pages[idx],
-      layout: next.layout,
-      columnWeights: next.columnWeights,
-      slots: next.slots,
-    }
-    return { ...next, pages, activePageIndex: idx }
-  }
-
-  const set = useCallback((patch: Partial<DeviceState>) => {
-    if ('masterVolume' in patch || 'micMuted' in patch) {
-      lastLocalAudioAtRef.current = Date.now()
-    }
-    setState((prev) => {
-      let next = { ...prev, ...patch }
-      if ('columnWeights' in patch || 'slots' in patch || 'layout' in patch) {
-        next = syncCurrentIntoPages(next)
-      }
-      if (JSON.stringify(pickSyncedState(prev)) !== JSON.stringify(pickSyncedState(next))) {
-        pushState(next)
-      }
-      return next
-    })
-  }, [pushState])
-
-  const setLayout = useCallback((id: LayoutId) => {
-    setState((prev) => {
-      const count = LAYOUTS.find((l) => l.id === id)!.cols.length
-      const next = syncCurrentIntoPages({
-        ...prev,
-        homeScreen: false,
-        displayMode: false,
-        layout: id,
-        columnWeights: [...LAYOUTS.find((l) => l.id === id)!.cols],
-        activeSlot: Math.min(prev.activeSlot, count - 1),
-      })
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const placeWidget = useCallback((id: WidgetId) => {
-    setState((prev) => {
-      const slots = [...prev.slots]
-      const existing = slots.indexOf(id)
-      const target = prev.activeSlot
-      if (existing !== -1 && existing !== target) {
-        slots[existing] = slots[target] ?? null
-      }
-      slots[target] = id
-      const count = LAYOUTS.find((l) => l.id === prev.layout)!.cols.length
-      const calRemoved = prev.slots.includes('calendar') && !slots.includes('calendar')
-      const next = syncCurrentIntoPages({
-        ...prev,
-        homeScreen: false,
-        displayMode: false,
-        slots,
-        activeSlot: Math.min(target + 1, count - 1),
-        ...(calRemoved ? { calendarView: undefined } : {}),
-      })
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const removeSlot = useCallback((index: number) => {
-    setState((prev) => {
-      const slots = [...prev.slots]
-      slots[index] = null
-      const calRemoved = prev.slots.includes('calendar') && !slots.includes('calendar')
-      const next = syncCurrentIntoPages({
-        ...prev,
-        homeScreen: false,
-        displayMode: false,
-        slots,
-        ...(calRemoved ? { calendarView: undefined } : {}),
-      })
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const switchPage = useCallback((index: number) => {
-    setState((prev) => {
-      const pages = prev.pages && prev.pages.length > 0 ? prev.pages : DEFAULT_PAGES
-      const idx = Math.min(pages.length - 1, Math.max(0, index))
-      const pg = pages[idx]
-      const next: DeviceState = {
-        ...prev,
-        pages,
-        activePageIndex: idx,
-        layout: pg.layout,
-        columnWeights: [...pg.columnWeights],
-        slots: [...pg.slots],
-        activeSlot: 0,
-        homeScreen: false,
-        displayMode: false,
-      }
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const addPage = useCallback(() => {
-    setState((prev) => {
-      const pages = prev.pages && prev.pages.length > 0 ? [...prev.pages] : [...DEFAULT_PAGES]
-      const newPage: DashboardPage = {
-        id: `page-${Date.now().toString(36)}`,
-        name: `Page ${pages.length + 1}`,
-        layout: 'halves',
-        columnWeights: [1, 1],
-        slots: [null, null, null, null, null],
-      }
-      const nextPages = [...pages, newPage]
-      const next: DeviceState = {
-        ...prev,
-        pages: nextPages,
-        activePageIndex: nextPages.length - 1,
-        layout: newPage.layout,
-        columnWeights: [...newPage.columnWeights],
-        slots: [...newPage.slots],
-        activeSlot: 0,
-        homeScreen: false,
-        displayMode: false,
-      }
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const removePage = useCallback((index: number) => {
-    setState((prev) => {
-      const pages = prev.pages && prev.pages.length > 0 ? prev.pages : DEFAULT_PAGES
-      if (pages.length <= 1) return prev
-      const nextPages = pages.filter((_, i) => i !== index)
-      const idx = Math.min(nextPages.length - 1, Math.max(0, index > 0 ? index - 1 : 0))
-      const pg = nextPages[idx]
-      const next: DeviceState = {
-        ...prev,
-        pages: nextPages,
-        activePageIndex: idx,
-        layout: pg.layout,
-        columnWeights: [...pg.columnWeights],
-        slots: [...pg.slots],
-        activeSlot: 0,
-      }
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const renamePage = useCallback((index: number, name: string) => {
-    const clean = name.trim().slice(0, 24)
-    if (!clean) return
-    setState((prev) => {
-      const pages = prev.pages && prev.pages.length > 0 ? [...prev.pages] : [...DEFAULT_PAGES]
-      if (!pages[index] || pages[index].name === clean) return prev
-      pages[index] = { ...pages[index], name: clean }
-      const next: DeviceState = { ...prev, pages }
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const applyTemplate = useCallback((templateId: string) => {
-    const tpl = PAGE_TEMPLATES.find((t) => t.id === templateId)
-    if (!tpl) return
-    const layoutDef = LAYOUTS.find((l) => l.id === tpl.layout)!
-    setState((prev) => {
-      const next = syncCurrentIntoPages({
-        ...prev,
-        homeScreen: false,
-        displayMode: false,
-        layout: tpl.layout,
-        columnWeights: [...layoutDef.cols],
-        slots: [...tpl.slots],
-        activeSlot: 0,
-      })
-      pushState(next)
-      return next
-    })
-  }, [pushState])
-
-  const openControlCentre = useCallback(() => setState((prev) => ({ ...prev, controlCentre: true })), [])
-  const closeControlCentre = useCallback(() => setState((prev) => ({ ...prev, controlCentre: false })), [])
-  const toggleDisplayMode = useCallback(() => {
-    setState((prev) => {
-      const next = {
-        ...prev,
-        displayMode: !prev.displayMode,
-        controlCentre: false,
-        wallpaper: prev.displayMode ? (prev.wallpaper === 'aurora' ? 'earth' : 'aurora') : prev.wallpaper,
-      }
-      pushState(next)
-      return next
-    })
   }, [pushState])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'd') {
         e.preventDefault()
-        toggleDisplayMode()
+        useDeviceStore.getState().toggleDisplayMode()
       } else if (e.key === 'Escape') {
-        setState((prev) => (prev.controlCentre ? { ...prev, controlCentre: false } : prev))
+        useDeviceStore.getState().closeControlCentre()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [toggleDisplayMode])
-
-  const device = useMemo<DeviceApi>(
-    () => ({
-      ...state,
-      set,
-      setLayout,
-      placeWidget,
-      removeSlot,
-      switchPage,
-      addPage,
-      removePage,
-      renamePage,
-      applyTemplate,
-      openControlCentre,
-      closeControlCentre,
-      toggleDisplayMode,
-    }),
-    [state, set, setLayout, placeWidget, removeSlot, switchPage, addPage, removePage, renamePage, applyTemplate, openControlCentre, closeControlCentre, toggleDisplayMode],
-  )
+  }, [])
 
   const submitPair = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (pairBusy) return
-    const clean = pairDraft.trim()
+    const clean = pairDraft.trim().toUpperCase()
     if (!clean) {
-      setPairError('Enter the pairing token shown in the TACTILE Windows launcher.')
+      setPairError('Enter the pairing token shown in the Windows launcher')
       return
     }
     setPairBusy(true)
@@ -932,16 +1005,15 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           const res = await fetch(`${base}/api/pair`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify({ token: clean }),
             signal: AbortSignal.timeout(4000),
           })
-          if (res.status === 401) {
+          if (res.status === 401 || res.status === 403) {
             setPairError('Invalid pairing token')
             return
           }
           if (!res.ok) continue
-          const data = await res.json().catch(() => null)
+          const data = await res.json()
           if (data?.ok) {
             setPairingToken(clean)
             if (data.streamToken) setStreamToken(String(data.streamToken))
@@ -962,36 +1034,36 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const refreshMixer = useCallback(async () => {
-    const base = syncBaseRef.current || getApiCandidates()[0] || ''
-    try {
-      const mRes = await fetch(`${base}/api/mixer`, { cache: 'no-store', signal: AbortSignal.timeout(3500) })
-      if (!mRes.ok) return
-      const data = await mRes.json()
-      if (!data?.live) return
-      setMixer({
-        live: true,
-        outputName: data.outputName ? String(data.outputName) : 'Speakers',
-        masterVolume: typeof data.masterVolume === 'number' ? data.masterVolume : 72,
-        masterMuted: Boolean(data.masterMuted),
-        masterPeak: Number(data.masterPeak || 0),
-        hasMic: Boolean(data.hasMic),
-        micVolume: typeof data.micVolume === 'number' ? data.micVolume : 86,
-        micMuted: Boolean(data.micMuted),
-        micPeak: Number(data.micPeak || 0),
-        sessions: Array.isArray(data.sessions) ? data.sessions : [],
-      })
-    } catch {}
+  useEffect(() => {
+    refreshMixerHandler = async () => {
+      const base = syncBaseRef.current || getApiCandidates()[0] || ''
+      try {
+        const mRes = await fetch(`${base}/api/mixer`, { cache: 'no-store', signal: AbortSignal.timeout(3500) })
+        if (!mRes.ok) return
+        const data = await mRes.json()
+        if (!data?.live) return
+        useMixerStore.setState({
+          mixer: {
+            live: true,
+            outputName: data.outputName ? String(data.outputName) : 'Speakers',
+            masterVolume: typeof data.masterVolume === 'number' ? data.masterVolume : 72,
+            masterMuted: Boolean(data.masterMuted),
+            masterPeak: Number(data.masterPeak || 0),
+            hasMic: Boolean(data.hasMic),
+            micVolume: typeof data.micVolume === 'number' ? data.micVolume : 86,
+            micMuted: Boolean(data.micMuted),
+            micPeak: Number(data.micPeak || 0),
+            sessions: Array.isArray(data.sessions) ? data.sessions : [],
+          },
+        })
+      } catch {}
+    }
   }, [])
 
-  const mixerValue = useMemo(() => ({ mixer, refreshMixer }), [mixer, refreshMixer])
-
   return (
-    <DeviceContext.Provider value={device}>
+    <>
       <LiveServicesProvider enabled={authStatus === 'paired'}>
-        <MixerContext.Provider value={mixerValue}>
-          <MusicProvider>{children}</MusicProvider>
-        </MixerContext.Provider>
+        <MusicProvider>{hydrated ? children : null}</MusicProvider>
       </LiveServicesProvider>
       {authStatus === 'unpaired' && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#06070a]/95 p-6 backdrop-blur-md">
@@ -1023,20 +1095,15 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           </form>
         </div>
       )}
-    </DeviceContext.Provider>
+    </>
   )
 }
 
 function MusicProvider({ children }: { children: ReactNode }) {
-  const [trackIndex, setTrackIndex] = useState(0)
-  const [playing, setPlaying] = useState(false)
-  const [position, setPosition] = useState(0)
-  const [shuffle, setShuffle] = useState(false)
-  const [repeat, setRepeat] = useState(false)
-  const [liveTrack, setLiveTrack] = useState<Track | null>(null)
-  const [liveConnected, setLiveConnected] = useState(false)
-
   const activeBaseRef = useRef<string>('')
+  const lastTrackSigRef = useRef<string>('')
+  const playing = useMusicStore((s) => s.playing)
+  const trackDuration = useMusicStore((s) => s.track?.duration ?? 0)
 
   useEffect(() => {
     let cancelled = false
@@ -1056,31 +1123,44 @@ function MusicProvider({ children }: { children: ReactNode }) {
       }
       if (cancelled) return
       if (!reachedServer) {
-        setLiveConnected(false)
-        setLiveTrack(null)
-        setPlaying(false)
+        if (lastTrackSigRef.current !== 'disconnected') {
+          lastTrackSigRef.current = 'disconnected'
+          useMusicStore.setState({ liveConnected: false, track: null, playing: false })
+        }
         return
       }
       if (data?.active && data.title) {
-        setLiveConnected(true)
-        setLiveTrack({
-          title: String(data.title),
-          artist: String(data.artist || 'Unknown Artist'),
-          duration: Math.max(1, Number(data.duration || 180)),
-          position: '50% 50%',
-          coverUrl: data.coverUrl ? String(data.coverUrl) : undefined,
-          lyrics: Array.isArray(data.lyrics) && data.lyrics.length > 0 ? data.lyrics.map(String) : ['♪ Playing on Spotify'],
-          syncedLyrics: Array.isArray(data.syncedLyrics) ? data.syncedLyrics : undefined,
-        })
-        setPlaying(Boolean(data.playing))
-        setShuffle(Boolean(data.shuffle))
-        setRepeat(Boolean(data.repeat))
-        setPosition(Number(data.position || 0))
+        const lyricsArr = Array.isArray(data.lyrics) ? data.lyrics : []
+        const syncedArr = Array.isArray(data.syncedLyrics) ? data.syncedLyrics : []
+        const sig = `${data.title}|${data.artist || ''}|${data.duration || 180}|${data.coverUrl || ''}|${Boolean(data.playing)}|${Boolean(data.shuffle)}|${Boolean(data.repeat)}|${lyricsArr.length}|${syncedArr.length}`
+        if (sig !== lastTrackSigRef.current) {
+          lastTrackSigRef.current = sig
+          useMusicStore.setState({
+            liveConnected: true,
+            track: {
+              title: String(data.title),
+              artist: String(data.artist || 'Unknown Artist'),
+              duration: Math.max(1, Number(data.duration || 180)),
+              position: '50% 50%',
+              coverUrl: data.coverUrl ? String(data.coverUrl) : undefined,
+              lyrics: lyricsArr.length > 0 ? lyricsArr.map(String) : ['♪ Playing on Spotify'],
+              syncedLyrics: syncedArr.length > 0 ? (syncedArr as SyncedLyric[]) : undefined,
+            },
+            playing: Boolean(data.playing),
+            shuffle: Boolean(data.shuffle),
+            repeat: Boolean(data.repeat),
+          })
+        }
+        const nextPos = Number(data.position || 0)
+        if (Math.abs(nextPos - usePlaybackPositionStore.getState().position) >= 0.05) {
+          usePlaybackPositionStore.setState({ position: nextPos })
+        }
       } else {
-        setLiveConnected(false)
-        setLiveTrack(null)
-        setPlaying(false)
-        setPosition(0)
+        if (lastTrackSigRef.current !== 'idle') {
+          lastTrackSigRef.current = 'idle'
+          useMusicStore.setState({ liveConnected: false, track: null, playing: false })
+          usePlaybackPositionStore.setState({ position: 0 })
+        }
       }
     }
     const stopPoll = startVisibilityAwarePoll(poll, 1500)
@@ -1090,76 +1170,33 @@ function MusicProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const sendControl = useCallback(async (action: string, extra?: { position?: number; value?: boolean }): Promise<boolean> => {
-    const base = activeBaseRef.current || getApiCandidates()[0]
-    try {
-      const res = await fetch(`${base}/api/spotify/control`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, ...extra }),
-      })
-      return res.ok
-    } catch {
-      return false
+  useEffect(() => {
+    sendMusicControl = async (action: string, extra?: { position?: number; value?: boolean }): Promise<boolean> => {
+      const base = activeBaseRef.current || getApiCandidates()[0]
+      try {
+        const res = await fetch(`${base}/api/spotify/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ...extra }),
+        })
+        return res.ok
+      } catch {
+        return false
+      }
     }
   }, [])
 
   useEffect(() => {
-    if (!playing || !liveTrack) return
+    if (!playing || trackDuration <= 0) return
     const id = setInterval(() => {
-      setPosition((p) => {
-        const duration = liveTrack.duration
-        if (p + 0.25 >= duration) {
-          return duration
-        }
-        return p + 0.25
-      })
+      const p = usePlaybackPositionStore.getState().position
+      const nextPos = p + 0.25 >= trackDuration ? trackDuration : p + 0.25
+      if (nextPos !== p) {
+        usePlaybackPositionStore.setState({ position: nextPos })
+      }
     }, 250)
     return () => clearInterval(id)
-  }, [playing, liveTrack])
+  }, [playing, trackDuration])
 
-  const value = useMemo<MusicApi>(
-    () => ({
-      trackIndex,
-      track: liveTrack,
-      playing,
-      position,
-      shuffle,
-      repeat,
-      liveConnected,
-      toggle: () => {
-        setPlaying((prev) => {
-          const next = !prev
-          void sendControl('toggle').then((ok) => {
-            if (!ok) setPlaying(prev)
-          })
-          return next
-        })
-      },
-      next: () => {
-        void sendControl('next')
-      },
-      prev: () => {
-        void sendControl('prev')
-      },
-      seek: (s) => {
-        setPosition(s)
-        void sendControl('seek', { position: s })
-      },
-      setShuffle: (v) => {
-        setShuffle(v)
-        void sendControl('shuffle', { value: v })
-      },
-      setRepeat: (v) => {
-        setRepeat(v)
-        void sendControl('repeat', { value: v })
-      },
-      selectTrack: (index) => {
-        setTrackIndex(index)
-      },
-    }),
-    [trackIndex, liveTrack, playing, position, shuffle, repeat, liveConnected, sendControl],
-  )
-
-  return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>
+  return <>{children}</>
 }

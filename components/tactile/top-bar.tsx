@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Bell, CheckCircle2, Circle, Home, Info, Mic, MicOff, Radio, Scissors, SlidersHorizontal, Sparkles, X } from 'lucide-react'
-import { useDevice } from './store'
+import { useDeviceShallow } from './store'
 import { useTick } from './ui'
 import { cn } from '@/lib/utils'
 import { getApiBase, startVisibilityAwarePoll } from '@/lib/api'
@@ -82,9 +82,68 @@ function formatAge(ts: number, nowMs: number) {
   return `${Math.floor(min / 60)}h`
 }
 
-export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
-  const device = useDevice()
+function TopBarClock({ timeFormat, compact }: { timeFormat: '12h' | '24h'; compact: boolean }) {
   const tick = useTick(1000)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => setNow(new Date()), [tick])
+  const clockStr = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: timeFormat === '12h',
+  }).format(now)
+  const dateStr = new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(now)
+  return (
+    <>
+      <span className="tc-mono">{clockStr}</span>
+      {!compact && <span className="text-white/45">· {dateStr}</span>}
+    </>
+  )
+}
+
+function NotificationAge({ ts }: { ts: number }) {
+  const tick = useTick(1000)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => setNowMs(Date.now()), [tick])
+  return <>{formatAge(ts, nowMs)}</>
+}
+
+function LiveClipLabel({
+  buffering,
+  startedAt,
+  fallbackSec,
+  compact,
+}: {
+  buffering: boolean
+  startedAt: number
+  fallbackSec: number
+  compact: boolean
+}) {
+  const tick = useTick(1000)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (buffering && startedAt > 0) setNowMs(Date.now())
+  }, [tick, buffering, startedAt])
+  if (!buffering) return <>Rec</>
+  const sec = startedAt > 0 ? Math.max(0, Math.floor((nowMs - startedAt) / 1000)) : fallbackSec
+  const label = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
+  return <>{compact ? label : `REC ${label}`}</>
+}
+
+export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
+  const device = useDeviceShallow((s) => ({
+    timeFormat: s.timeFormat,
+    obsScene: s.obsScene,
+    live: s.live,
+    recording: s.recording,
+    micMuted: s.micMuted,
+    twitchChannel: s.twitchChannel,
+    set: s.set,
+    openControlCentre: s.openControlCentre,
+  }))
 
   const [history, setHistory] = useState<DeckNotificationItem[]>([])
   const [noteCard, setNoteCard] = useState<DeckNotificationItem | null>(null)
@@ -332,26 +391,6 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  const [nowMs, setNowMs] = useState(() => Date.now())
-  useEffect(() => {
-    setNowMs(Date.now())
-  }, [tick])
-  const liveClipSec = clipBuffering && clipStartedAt > 0
-    ? Math.max(0, Math.floor((nowMs - clipStartedAt) / 1000))
-    : clipSec
-  const liveClipLabel = `${String(Math.floor(liveClipSec / 60)).padStart(2, '0')}:${String(liveClipSec % 60).padStart(2, '0')}`
-  const now = new Date(nowMs)
-  const clockStr = new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: device.timeFormat === '12h',
-  }).format(now)
-  const dateStr = new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(now)
-
   const noteTone = TONE_STYLE[noteCard?.tone || 'info']
   const toastTone = TONE_STYLE[toastItem?.tone || 'info']
 
@@ -411,8 +450,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
             className="flex h-8 items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.05] px-3 text-xs font-semibold text-white/90 transition-[background-color,border-color] duration-150 hover:border-white/20 hover:bg-white/[0.1]"
           >
             <Bell aria-hidden="true" className="size-3.5" style={{ color: 'var(--tc-accent, #46d4bb)' }} />
-            <span className="tc-mono">{clockStr}</span>
-            {!compact && <span className="text-white/45">· {dateStr}</span>}
+            <TopBarClock timeFormat={device.timeFormat} compact={compact} />
             {unread > 0 && (
               <span
                 className="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#071c18]"
@@ -480,7 +518,7 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
                           <div className="flex items-center justify-between gap-[6px]">
                             <span className="truncate text-[12px] font-bold text-white">{item.title}</span>
                             <span className="shrink-0 text-[10px] tabular-nums text-white/40">
-                              {formatAge(item.ts, nowMs)}
+                              <NotificationAge ts={item.ts} />
                             </span>
                           </div>
                           {item.body && <div className="mt-[1px] truncate text-[11px] text-white/55">{item.body}</div>}
@@ -513,7 +551,9 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
                 title={clipBuffering ? 'Stop recording' : 'Start instant replay recording'}
               >
                 <Circle aria-hidden="true" className={cn('size-2.5 fill-current', clipBuffering ? 'text-[#f04545]' : 'text-white/55')} />
-                <span className="tc-mono">{clipBuffering ? (compact ? liveClipLabel : `REC ${liveClipLabel}`) : 'Rec'}</span>
+                <span className="tc-mono">
+                  <LiveClipLabel buffering={clipBuffering} startedAt={clipStartedAt} fallbackSec={clipSec} compact={compact} />
+                </span>
               </button>
               {clipBuffering && (
                 <>

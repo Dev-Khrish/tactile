@@ -18,11 +18,27 @@ import {
 } from 'lucide-react'
 import { getApiCandidates, startVisibilityAwarePoll } from '@/lib/api'
 import { Widget, useTick } from '../ui'
-import { LAYOUTS, useDevice } from '../store'
+import { LAYOUTS, useDeviceShallow } from '../store'
 
-export function HomeWidget() {
+function HomeClock({ timezone, timeFormat }: { timezone: string; timeFormat: '12h' | '24h' }) {
   const tick = useTick(1000)
   const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => setNow(new Date()), [tick])
+  const tzOpt = timezone && timezone !== 'auto' ? { timeZone: timezone } : {}
+  const hour12 = timeFormat === '12h'
+  const time = now?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12, ...tzOpt }) ?? '--:--'
+  const date = now?.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...tzOpt }) ?? 'Welcome home'
+  return (
+    <>
+      <p className="text-balance text-sm font-medium tracking-[0.03em] text-white/75 sm:text-base">{date}</p>
+      <h1 className="tc-mono mt-1 text-[clamp(44px,8.5cqw,124px)] font-medium leading-[0.92] tracking-[-0.06em] text-white drop-shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+        {time}
+      </h1>
+    </>
+  )
+}
+
+export function HomeWidget() {
   const [weather, setWeather] = useState<{ temp: number; condition: string; place: string } | null>(null)
   const [sys, setSys] = useState<{
     cpuPct: number
@@ -33,12 +49,16 @@ export function HomeWidget() {
     uptimeHours: number
     hostname?: string
   } | null>(null)
-  useEffect(() => setNow(new Date()), [tick])
-  const { set, openControlCentre, wallpaper, slots, layout, location, timezone, timeFormat } = useDevice()
-  const tzOpt = timezone && timezone !== 'auto' ? { timeZone: timezone } : {}
-  const hour12 = timeFormat === '12h'
-  const time = now?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12, ...tzOpt }) ?? '--:--'
-  const date = now?.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...tzOpt }) ?? 'Welcome home'
+  const { set, openControlCentre, wallpaper, slots, layout, location, timezone, timeFormat } = useDeviceShallow((s) => ({
+    set: s.set,
+    openControlCentre: s.openControlCentre,
+    wallpaper: s.wallpaper,
+    slots: s.slots,
+    layout: s.layout,
+    location: s.location,
+    timezone: s.timezone,
+    timeFormat: s.timeFormat,
+  }))
 
   useEffect(() => {
     let cancelled = false
@@ -169,10 +189,7 @@ export function HomeWidget() {
       {/* Main studio hero + quick launch */}
       <div className="tc-noscroll relative z-10 my-auto flex min-h-0 flex-col justify-between gap-6 overflow-y-auto py-4 @min-[1050px]:flex-row @min-[1050px]:items-center @min-[1050px]:gap-10 @min-[1050px]:overflow-hidden">
         <div className="min-w-0 flex-1">
-          <p className="text-balance text-sm font-medium tracking-[0.03em] text-white/75 sm:text-base">{date}</p>
-          <h1 className="tc-mono mt-1 text-[clamp(44px,8.5cqw,124px)] font-medium leading-[0.92] tracking-[-0.06em] text-white drop-shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
-            {time}
-          </h1>
+          <HomeClock timezone={timezone} timeFormat={timeFormat} />
           <div className="mt-4 flex items-center gap-2.5 text-sm text-white/70">
             <CloudSun aria-hidden="true" className="size-[18px] shrink-0 text-[#f2ca77]" />
             <span className="truncate">
@@ -246,7 +263,7 @@ export function HomeWidget() {
         <span>Swipe down from top to open Control Centre</span>
         <span className="tc-mono">
           Ambient Display <span className="mx-1.5 text-white/20">/</span>{' '}
-          {now ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(now) : ''}
+          {new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date())}
         </span>
       </div>
     </Widget>

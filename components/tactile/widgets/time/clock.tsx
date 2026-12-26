@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { Widget, useTick } from '../../ui'
-import { useDevice } from '../../store'
+import { useDeviceShallow } from '../../store'
 
 export function ClockWidget() {
   const tick = useTick(1000)
-  const { timezone, timeFormat } = useDevice()
+  const { timezone, timeFormat } = useDeviceShallow((s) => ({ timezone: s.timezone, timeFormat: s.timeFormat }))
   const [now, setNow] = useState<Date | null>(null)
   useEffect(() => setNow(new Date()), [tick])
   const tzOpt = timezone && timezone !== 'auto' ? { timeZone: timezone } : {}

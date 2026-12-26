@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { Pressable, Widget, WidgetHeader, useTick } from '../../ui'
-import { useDevice } from '../../store'
+import { useDeviceShallow } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
 import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
@@ -71,15 +71,49 @@ function swapList<T>(list: T[], a: number, b: number): T[] {
   return next
 }
 
+const formatClock = (sec: number) => {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+}
+
+function ElapsedClock({
+  active,
+  seedSec = 0,
+  idleLabel,
+}: {
+  active: boolean
+  seedSec?: number
+  idleLabel: string
+}) {
+  const tick = useTick(1000)
+  const [elapsed, setElapsed] = useState(seedSec)
+  useEffect(() => {
+    if (seedSec > 0) setElapsed(seedSec)
+  }, [seedSec])
+  useEffect(() => {
+    if (active) setElapsed((e) => e + 1)
+    else setElapsed(0)
+  }, [tick, active])
+  return <>{active ? formatClock(elapsed) : idleLabel}</>
+}
+
 export function ObsWidget() {
-  const { obsScene, set, micMuted, live, recording, obsPort } = useDevice()
+  const { obsScene, set, micMuted, live, recording, obsPort } = useDeviceShallow((s) => ({
+    obsScene: s.obsScene,
+    set: s.set,
+    micMuted: s.micMuted,
+    live: s.live,
+    recording: s.recording,
+    obsPort: s.obsPort,
+  }))
   const [obsConnected, setObsConnected] = useState(false)
   const [obsScenes, setObsScenes] = useState<string[]>([])
   const [sourcesByScene, setSourcesByScene] = useState<Record<string, ObsSourceItem[]>>({})
   const [inputs, setInputs] = useState<ObsInputItem[]>([])
   const [fps, setFps] = useState(30)
-  const [elapsed, setElapsed] = useState(0)
-  const [recElapsed, setRecElapsed] = useState(0)
+  const [streamSeedSec, setStreamSeedSec] = useState(0)
   const [clipped, setClipped] = useState(false)
   const [streamBusy, setStreamBusy] = useState<'starting' | 'stopping' | null>(null)
   const [recBusy, setRecBusy] = useState<'starting' | 'stopping' | null>(null)
@@ -112,7 +146,6 @@ export function ObsWidget() {
     timer: null,
     pending: null,
   })
-  const tick = useTick(1000)
 
   useEffect(() => {
     if (!popupScene) return
@@ -126,13 +159,6 @@ export function ObsWidget() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [popupScene])
-
-  useEffect(() => {
-    if (live) setElapsed((e) => e + 1)
-    else setElapsed(0)
-    if (recording) setRecElapsed((e) => e + 1)
-    else setRecElapsed(0)
-  }, [tick, live, recording])
 
   useEffect(() => {
     let cancelled = false
@@ -168,7 +194,7 @@ export function ObsWidget() {
       }
       if (data.fps) setFps(Number(data.fps))
       if (typeof data.durationMs === 'number' && data.durationMs > 0) {
-        setElapsed(Math.floor(data.durationMs / 1000))
+        setStreamSeedSec(Math.floor(data.durationMs / 1000))
       }
       if (data.currentScene && now >= locksRef.current.sceneUntil) set({ obsScene: data.currentScene })
       if (typeof data.live === 'boolean' && now >= locksRef.current.streamUntil) {
@@ -549,7 +575,7 @@ export function ObsWidget() {
         >
           <Radio className={cn('size-[13px] shrink-0', live ? 'text-white' : 'text-[#f04545]')} />
           <span className="truncate">
-            {streamBusy === 'stopping' ? 'Stopping…' : streamBusy === 'starting' ? 'Starting…' : live ? fmtClock(elapsed) : 'Go live'}
+            {streamBusy === 'stopping' ? 'Stopping…' : streamBusy === 'starting' ? 'Starting…' : <ElapsedClock active={live} seedSec={streamSeedSec} idleLabel="Go live" />}
           </span>
         </Pressable>
 
@@ -589,7 +615,7 @@ export function ObsWidget() {
         >
           <Circle className={cn('size-[11px] shrink-0 fill-current', recording ? 'text-[#f04545]' : 'text-white/55')} />
           <span className="truncate">
-            {recBusy === 'stopping' ? 'Stopping…' : recBusy === 'starting' ? 'Starting…' : recording ? fmtClock(recElapsed) : 'Rec'}
+            {recBusy === 'stopping' ? 'Stopping…' : recBusy === 'starting' ? 'Starting…' : <ElapsedClock active={recording} idleLabel="Rec" />}
           </span>
         </Pressable>
 

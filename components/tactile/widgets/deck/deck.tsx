@@ -21,7 +21,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { Pressable, RoundButton, Widget, WidgetHeader } from '../../ui'
-import { useDevice, useMusic, type DeckSyncState } from '../../store'
+import { useDevice, useMusicShallow, type DeckSyncState } from '../../store'
 import { useLiveServices } from '../../live-services'
 import { cn } from '@/lib/utils'
 import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
@@ -111,7 +111,12 @@ type DragState = {
 
 export function DeckWidget() {
   const device = useDevice()
-  const music = useMusic()
+  const music = useMusicShallow((s) => ({
+    playing: s.playing,
+    toggle: s.toggle,
+    prev: s.prev,
+    next: s.next,
+  }))
   const { setDeckEditing } = useLiveServices()
   const [localConfig, setLocalConfig] = useState<DeckConfig>(() => createDefaultDeckConfig())
   const ds = device.deckState

@@ -30,7 +30,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { DEFAULT_PAGES, LAYOUTS, PAGE_TEMPLATES, slotLabel, useDevice, useMusic, type LayoutId, type ThemePackId, type WidgetId } from './store'
+import { DEFAULT_PAGES, LAYOUTS, PAGE_TEMPLATES, slotLabel, useDevice, useMusicShallow, type LayoutId, type ThemePackId, type WidgetId } from './store'
 import { ALL_ORDER, CURRENT_ORDER, WIDGETS, type Category } from './registry'
 import { Logo } from './ui'
 import { pushDeckNotification } from './top-bar'
@@ -111,9 +111,42 @@ function LayoutIcon({ id, cols, active }: { id: LayoutId; cols: readonly number[
   )
 }
 
-export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDivElement | null> }) {
+export function ControlCentre({
+  shadeRef,
+  shadeDragging = false,
+}: {
+  shadeRef?: React.RefObject<HTMLDivElement | null>
+  shadeDragging?: boolean
+}) {
   const d = useDevice()
-  const music = useMusic()
+  const music = useMusicShallow((s) => ({
+    trackTitle: s.track?.title,
+    trackArtist: s.track?.artist,
+    playing: s.playing,
+    prev: s.prev,
+    toggle: s.toggle,
+    next: s.next,
+  }))
+  const [ccDragActive, setCcDragActive] = useState(false)
+  const [closingAnim, setClosingAnim] = useState(false)
+  const wasActiveRef = useRef(false)
+  const isSheetActive = d.controlCentre || shadeDragging || ccDragActive
+
+  useEffect(() => {
+    if (isSheetActive) {
+      wasActiveRef.current = true
+      setClosingAnim(false)
+      return
+    }
+    if (wasActiveRef.current) {
+      wasActiveRef.current = false
+      setClosingAnim(true)
+      const t = setTimeout(() => setClosingAnim(false), 340)
+      return () => clearTimeout(t)
+    }
+  }, [isSheetActive])
+
+  const shouldRenderContent = isSheetActive || closingAnim
   const [filter, setFilter] = useState<'All' | Category>('All')
   const [restartingServer, setRestartingServer] = useState(false)
 
@@ -429,6 +462,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
 
   const resetCcShade = (isOpen = d.controlCentre) => {
     ccDraggingRef.current = false
+    setCcDragActive(false)
     if (ccRafRef.current !== null) {
       cancelAnimationFrame(ccRafRef.current)
       ccRafRef.current = null
@@ -565,6 +599,7 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
         if (!g.active) {
           if (dy < -16 && Math.abs(dy) >= Math.abs(dx) * 1.15) {
             g.active = true
+            setCcDragActive(true)
             try { localShadeRef.current?.setPointerCapture(event.pointerId) } catch {}
           } else if (Math.hypot(dx, dy) > 28) {
             ccDraggingRef.current = false
@@ -629,6 +664,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
       aria-hidden={!d.controlCentre}
       inert={!d.controlCentre}
     >
+      {shouldRenderContent && (
+      <>
       <header className="relative flex h-[54px] items-center justify-between rounded-[18px] border border-white/[0.08] bg-[#10131b]/95 px-[18px] text-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] @max-[1200px]:h-auto @max-[1200px]:min-h-[48px] @max-[1200px]:gap-[6px] @max-[1200px]:px-[10px] @max-[1200px]:py-[6px]">
         <div className="flex min-w-0 flex-1 items-center gap-[10px] px-[12px] text-[15px] font-semibold @max-[1200px]:gap-[6px] @max-[1200px]:px-0 @max-[1200px]:text-[12px]">
           <GripVertical className="size-[18px] shrink-0 rotate-90 text-[#46d4bb] @max-[520px]:hidden" />
@@ -990,8 +1027,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
             <div className="flex min-w-0 flex-1 flex-col gap-[22px] @max-[1200px]:gap-[12px]">
               <div className="flex h-[72px] items-center rounded-[20px] bg-[#15161b] pl-[20px] pr-[14px]">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[22px] font-bold leading-none">{music.track?.title ?? 'Nothing playing'}</div>
-                  <div className="mt-[6px] truncate text-[13px] uppercase text-white/35">{music.track?.artist ?? 'Spotify idle'}</div>
+                  <div className="truncate text-[22px] font-bold leading-none">{music.trackTitle ?? 'Nothing playing'}</div>
+                  <div className="mt-[6px] truncate text-[13px] uppercase text-white/35">{music.trackArtist ?? 'Spotify idle'}</div>
                 </div>
                 <button type="button" aria-label="Previous track" onClick={music.prev} className="p-[10px] text-white/70">
                   <SkipBack className="size-[22px]" />
@@ -1296,6 +1333,8 @@ export function ControlCentre({ shadeRef }: { shadeRef?: React.RefObject<HTMLDiv
           </div>
         )
       })()}
+      </>
+      )}
     </div>
   )
 }

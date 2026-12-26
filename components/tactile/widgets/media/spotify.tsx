@@ -1,20 +1,141 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Subtitles } from 'lucide-react'
-import { useDevice, useMusic } from '../../store'
+import { useDeviceSelector, useMusicShallow, usePlaybackPosition, type SyncedLyric } from '../../store'
 import { formatTime, Widget } from '../../ui'
 import { cn } from '@/lib/utils'
 
-export function SpotifyWidget() {
-  const d = useDevice()
-  const m = useMusic()
-  const lyricsVisible = d.lyricsVisible
-  const setLyricsVisible = (v: boolean) => d.set({ lyricsVisible: v })
-  const [containerWidth, setContainerWidth] = useState(0)
-  const sizeRef = useRef<HTMLDivElement>(null)
+const SpotifyProgress = memo(function SpotifyProgress({
+  duration,
+  hasTrack,
+  onSeek,
+}: {
+  duration: number
+  hasTrack: boolean
+  onSeek: (sec: number) => void
+}) {
+  const position = usePlaybackPosition()
   const barRef = useRef<HTMLDivElement>(null)
   const drag = useRef(false)
+
+  const seekFrom = (e: PointerEvent<HTMLDivElement>) => {
+    if (!hasTrack || duration <= 0 || !barRef.current) return
+    const rect = barRef.current.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+    onSeek(ratio * duration)
+  }
+
+  return (
+    <div className="mt-[min(10px,1.5cqh)] flex items-center gap-[clamp(6px,1.2cqw,14px)] text-[clamp(10px,0.9cqw,13px)] tabular-nums text-white/40">
+      <span>{hasTrack ? formatTime(position) : '0:00'}</span>
+      <div
+        ref={barRef}
+        role="slider"
+        aria-label="Seek"
+        aria-valuemin={0}
+        aria-valuemax={duration}
+        aria-valuenow={Math.round(position)}
+        tabIndex={0}
+        className="relative h-[24px] flex-1 cursor-pointer touch-none"
+        onPointerDown={(e) => {
+          drag.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+          seekFrom(e)
+        }}
+        onPointerMove={(e) => drag.current && seekFrom(e)}
+        onPointerUp={() => (drag.current = false)}
+      >
+        <div className="absolute inset-x-0 top-1/2 h-[4px] -translate-y-1/2 rounded-full bg-white/15">
+          <div
+            className="h-full rounded-full bg-white/75"
+            style={{ width: `${hasTrack && duration > 0 ? Math.min(100, (position / duration) * 100) : 0}%` }}
+          />
+        </div>
+      </div>
+      <span>{hasTrack ? formatTime(duration) : '0:00'}</span>
+    </div>
+  )
+})
+
+const SpotifyLyricsBox = memo(function SpotifyLyricsBox({
+  lines,
+  synced,
+  duration,
+  lyricRowHeight,
+  lyricFontSize,
+  onSeek,
+}: {
+  lines: string[]
+  synced?: SyncedLyric[]
+  duration: number
+  lyricRowHeight: number
+  lyricFontSize: number
+  onSeek: (sec: number) => void
+}) {
+  const position = usePlaybackPosition()
+  let active = 0
+  if (synced && synced.length > 0) {
+    for (let i = 0; i < synced.length; i++) {
+      if (synced[i].time <= position + 0.2) active = i
+      else break
+    }
+  } else if (duration > 0) {
+    const per = duration / Math.max(1, lines.length)
+    active = per > 0 ? Math.max(0, Math.min(lines.length - 1, Math.floor(position / per))) : 0
+  }
+
+  return (
+    <div
+      className="relative min-h-[140px] w-full min-w-0 flex-1 overflow-hidden @min-[820px]:h-full @min-[820px]:max-h-[760px]"
+      style={{ maskImage: 'linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent)' }}
+    >
+      <div
+        className="absolute inset-x-0 top-1/2 transition-transform duration-500 ease-out"
+        style={{ transform: `translateY(${-active * lyricRowHeight - lyricRowHeight / 2}px)` }}
+      >
+        {lines.map((line, i) => {
+          const seekTime = synced?.[i]?.time
+          return (
+            <button
+              key={`${i}-${line}`}
+              type="button"
+              onClick={() => {
+                if (typeof seekTime === 'number') onSeek(seekTime)
+              }}
+              className={cn(
+                'block w-full truncate text-center font-bold tracking-[-0.01em] transition-colors duration-500 @min-[820px]:text-left',
+                i === active ? 'text-white' : i < active ? 'text-white/25 hover:text-white/50' : 'text-white/40 hover:text-white/65',
+              )}
+              style={{ height: lyricRowHeight, lineHeight: `${lyricRowHeight}px`, fontSize: lyricFontSize }}
+            >
+              {line}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+})
+
+export function SpotifyWidget() {
+  const lyricsVisible = useDeviceSelector((s) => s.lyricsVisible)
+  const setDevice = useDeviceSelector((s) => s.set)
+  const m = useMusicShallow((s) => ({
+    track: s.track,
+    playing: s.playing,
+    shuffle: s.shuffle,
+    repeat: s.repeat,
+    toggle: s.toggle,
+    next: s.next,
+    prev: s.prev,
+    seek: s.seek,
+    setShuffle: s.setShuffle,
+    setRepeat: s.setRepeat,
+  }))
+  const [containerWidth, setContainerWidth] = useState(0)
+  const sizeRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const element = sizeRef.current
@@ -24,27 +145,8 @@ export function SpotifyWidget() {
     return () => observer.disconnect()
   }, [])
 
-  const seekFrom = (e: PointerEvent<HTMLDivElement>) => {
-    if (!m.track || !barRef.current) return
-    const rect = barRef.current.getBoundingClientRect()
-    if (rect.width <= 0) return
-    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
-    m.seek(ratio * m.track.duration)
-  }
-
   const track = m.track
-  const synced = track?.syncedLyrics
   const lines = track?.lyrics ?? ['Nothing playing']
-  let active = 0
-  if (track && synced && synced.length > 0) {
-    for (let i = 0; i < synced.length; i++) {
-      if (synced[i].time <= m.position + 0.2) active = i
-      else break
-    }
-  } else if (track && track.duration > 0) {
-    const per = track.duration / Math.max(1, lines.length)
-    active = per > 0 ? Math.max(0, Math.min(lines.length - 1, Math.floor(m.position / per))) : 0
-  }
   const wide = containerWidth >= 820
   const lyricRowHeight = wide ? Math.max(54, Math.min(78, containerWidth * 0.05)) : Math.max(42, Math.min(56, containerWidth * 0.07))
   const lyricFontSize = wide ? Math.max(24, Math.min(40, containerWidth * 0.025)) : Math.max(18, Math.min(26, containerWidth * 0.042))
@@ -69,7 +171,13 @@ export function SpotifyWidget() {
               {track ? 'Live · Spotify' : 'Spotify · Idle'}
             </div>
             <div className="flex items-center gap-[8px]">
-              <button type="button" aria-label={lyricsVisible ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={lyricsVisible} onClick={() => setLyricsVisible(!lyricsVisible)} className="rounded-full p-[7px] text-white/35 transition-colors hover:bg-white/10 hover:text-white/75">
+              <button
+                type="button"
+                aria-label={lyricsVisible ? 'Hide lyrics' : 'Show lyrics'}
+                aria-pressed={lyricsVisible}
+                onClick={() => setDevice({ lyricsVisible: !lyricsVisible })}
+                className="rounded-full p-[7px] text-white/35 transition-colors hover:bg-white/10 hover:text-white/75"
+              >
                 <Subtitles className="size-[15px]" />
               </button>
             </div>
@@ -101,34 +209,7 @@ export function SpotifyWidget() {
 
           <div className="mt-[min(16px,2.2cqh)] w-full">
             <div className="hidden" />
-            <div className="mt-[min(10px,1.5cqh)] flex items-center gap-[clamp(6px,1.2cqw,14px)] text-[clamp(10px,0.9cqw,13px)] tabular-nums text-white/40">
-              <span>{track ? formatTime(m.position) : '0:00'}</span>
-              <div
-                ref={barRef}
-                role="slider"
-                aria-label="Seek"
-                aria-valuemin={0}
-                aria-valuemax={track?.duration ?? 0}
-                aria-valuenow={Math.round(m.position)}
-                tabIndex={0}
-                className="relative h-[24px] flex-1 cursor-pointer touch-none"
-                onPointerDown={(e) => {
-                  drag.current = true
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  seekFrom(e)
-                }}
-                onPointerMove={(e) => drag.current && seekFrom(e)}
-                onPointerUp={() => (drag.current = false)}
-              >
-                <div className="absolute inset-x-0 top-1/2 h-[4px] -translate-y-1/2 rounded-full bg-white/15">
-                  <div
-                    className="h-full rounded-full bg-white/75"
-                    style={{ width: `${track ? Math.min(100, (m.position / track.duration) * 100) : 0}%` }}
-                  />
-                </div>
-              </div>
-              <span>{track ? formatTime(track.duration) : '0:00'}</span>
-            </div>
+            <SpotifyProgress duration={track?.duration ?? 0} hasTrack={Boolean(track)} onSeek={m.seek} />
             <div className="mt-[clamp(6px,1cqw,12px)] flex items-center justify-between px-[clamp(4px,1.2cqw,20px)]">
               <button
                 type="button"
@@ -167,35 +248,14 @@ export function SpotifyWidget() {
         </div>
 
         {lyricsVisible && track && (
-          <div
-            className="relative min-h-[140px] w-full min-w-0 flex-1 overflow-hidden @min-[820px]:h-full @min-[820px]:max-h-[760px]"
-            style={{ maskImage: 'linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent)' }}
-          >
-            <div
-              className="absolute inset-x-0 top-1/2 transition-transform duration-500 ease-out"
-              style={{ transform: `translateY(${-active * lyricRowHeight - lyricRowHeight / 2}px)` }}
-            >
-              {lines.map((line, i) => {
-                const seekTime = synced?.[i]?.time
-                return (
-                  <button
-                    key={`${i}-${line}`}
-                    type="button"
-                    onClick={() => {
-                      if (typeof seekTime === 'number') m.seek(seekTime)
-                    }}
-                    className={cn(
-                      'block w-full truncate text-center font-bold tracking-[-0.01em] transition-colors duration-500 @min-[820px]:text-left',
-                      i === active ? 'text-white' : i < active ? 'text-white/25 hover:text-white/50' : 'text-white/40 hover:text-white/65',
-                    )}
-                    style={{ height: lyricRowHeight, lineHeight: `${lyricRowHeight}px`, fontSize: lyricFontSize }}
-                  >
-                    {line}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          <SpotifyLyricsBox
+            lines={lines}
+            synced={track.syncedLyrics}
+            duration={track.duration}
+            lyricRowHeight={lyricRowHeight}
+            lyricFontSize={lyricFontSize}
+            onSeek={m.seek}
+          />
         )}
       </div>
     </Widget>

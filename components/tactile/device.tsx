@@ -1,7 +1,7 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { BENTO_LAYOUTS, DEFAULT_PAGES, LAYOUTS, useDevice } from './store'
+import { Fragment, memo, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { BENTO_LAYOUTS, DEFAULT_PAGES, LAYOUTS, useDeviceShallow, type WidgetId } from './store'
 import { WIDGETS } from './registry'
 import { ControlCentre } from './control-centre'
 import { WidgetsTopBar } from './top-bar'
@@ -11,12 +11,49 @@ import { House, Plus, SlidersHorizontal } from 'lucide-react'
 export const SCREEN_W = 2560
 export const SCREEN_H = 720
 
+const SlotCell = memo(function SlotCell({ widgetId }: { widgetId: WidgetId }) {
+  const def = WIDGETS[widgetId]
+  const Comp = def?.component
+  return Comp ? <Comp /> : null
+})
+
 export function Device() {
   const outerRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
-  const device = useDevice()
+  const device = useDeviceShallow((s) => ({
+    layout: s.layout,
+    pages: s.pages,
+    activePageIndex: s.activePageIndex,
+    activeSlot: s.activeSlot,
+    homeScreen: s.homeScreen,
+    controlCentre: s.controlCentre,
+    displayMode: s.displayMode,
+    themePack: s.themePack,
+    slots: s.slots,
+    columnWeights: s.columnWeights,
+    nightLight: s.nightLight,
+    set: s.set,
+    switchPage: s.switchPage,
+    openControlCentre: s.openControlCentre,
+  }))
   const compact = false
   const [viewport, setViewport] = useState({ w: SCREEN_W, h: SCREEN_H, scale: 1 })
+  const [swiping, setSwiping] = useState(false)
+  const [shadeDragging, setShadeDragging] = useState(false)
+  const swipeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const beginSwipeWindow = (holdMs?: number) => {
+    if (swipeTimerRef.current) {
+      clearTimeout(swipeTimerRef.current)
+      swipeTimerRef.current = null
+    }
+    setSwiping(true)
+    if (typeof holdMs === 'number') {
+      swipeTimerRef.current = setTimeout(() => {
+        swipeTimerRef.current = null
+        setSwiping(false)
+      }, holdMs)
+    }
+  }
 
   useEffect(() => {
     const el = outerRef.current
@@ -121,11 +158,14 @@ export function Device() {
       const g = gestureRef.current
       if (!g || g.id !== ev.pointerId) return
       gestureRef.current = null
+      setShadeDragging(false)
+      beginSwipeWindow(320)
       clearDragTransforms(compact ? compactIndex : activePageIndex)
     }
     window.addEventListener('pointerup', onWinEnd)
     window.addEventListener('pointercancel', onWinEnd)
     return () => {
+      if (swipeTimerRef.current) clearTimeout(swipeTimerRef.current)
       window.removeEventListener('pointerup', onWinEnd)
       window.removeEventListener('pointercancel', onWinEnd)
     }
@@ -181,13 +221,18 @@ export function Device() {
 
       if (canVert && Math.abs(dy) >= Math.abs(dx) * 1.15) {
         g.axis = 'y'
+        setShadeDragging(true)
       } else if (canHoriz && Math.abs(dx) >= Math.abs(dy) * 1.15) {
         g.axis = 'x'
+        beginSwipeWindow()
         if (!compact && pages.length > 1) revealPageBar()
       } else if (dist >= minMove + 18) {
-        if (canVert && Math.abs(dy) >= Math.abs(dx)) g.axis = 'y'
-        else if (canHoriz && Math.abs(dx) > Math.abs(dy)) {
+        if (canVert && Math.abs(dy) >= Math.abs(dx)) {
+          g.axis = 'y'
+          setShadeDragging(true)
+        } else if (canHoriz && Math.abs(dx) > Math.abs(dy)) {
           g.axis = 'x'
+          beginSwipeWindow()
           if (!compact && pages.length > 1) revealPageBar()
         }
         else {
@@ -249,6 +294,7 @@ export function Device() {
 
     if (!cancelled && g.axis === 'y') {
       lastSwipeAtRef.current = Date.now()
+      setShadeDragging(false)
       const halfH = (boxRef.current?.clientHeight ?? viewport.h * viewport.scale) * 0.5
       if (dy >= halfH || (dy > 80 && vy > 0.52)) {
         clearDragTransforms(nextIdx)
@@ -257,6 +303,7 @@ export function Device() {
       }
     } else if (!cancelled && g.axis === 'x') {
       lastSwipeAtRef.current = Date.now()
+      beginSwipeWindow(320)
       const halfW = (boxRef.current?.clientWidth ?? viewport.w * viewport.scale) * 0.5
       const flickDist = Math.min(220, halfW * 0.45)
       if (Math.abs(dx) >= halfW || (Math.abs(dx) >= flickDist && Math.abs(vx) >= 0.75)) {
@@ -283,6 +330,8 @@ export function Device() {
       }
     }
 
+    setShadeDragging(false)
+    if (g.axis === 'x') beginSwipeWindow(320)
     clearDragTransforms(nextIdx)
   }
 
@@ -452,14 +501,16 @@ export function Device() {
                       const pgLayout = LAYOUTS.find((l) => l.id === pgLayoutId) ?? LAYOUTS[0]
                       const pgSlots = pageIdx === activePageIndex ? device.slots : pg.slots
                       const pgWeights = pageIdx === activePageIndex ? device.columnWeights : pg.columnWeights
+                      const isActive = pageIdx === activePageIndex
                       const isNear = Math.abs(pageIdx - activePageIndex) <= 1
+                      const shouldRender = isActive || (swiping && isNear)
                       return (
                         <div
                           key={pg.id}
-                          className={`relative flex size-full shrink-0 flex-col${pageIdx !== activePageIndex ? ' tc-page-paused' : ''}`}
-                          style={{ contain: 'strict', contentVisibility: isNear ? 'visible' : 'hidden' }}
+                          className={`relative flex size-full shrink-0 flex-col${!isActive ? ' tc-page-paused' : ''}`}
+                          style={{ contain: 'strict', contentVisibility: shouldRender ? 'visible' : 'hidden' }}
                         >
-                          {BENTO_LAYOUTS.has(pgLayoutId) ? (
+                          {!shouldRender ? null : BENTO_LAYOUTS.has(pgLayoutId) ? (
                             <div
                               className={
                                 pgLayoutId === 'quad'
@@ -471,8 +522,6 @@ export function Device() {
                             >
                               {pgLayout.cols.map((_, i) => {
                                 const widgetId = pgSlots[i]
-                                const def = widgetId ? WIDGETS[widgetId] : null
-                                const Comp = def?.component
                                 const spanClass =
                                   pgLayoutId === 'left-stack'
                                     ? i === 0
@@ -489,7 +538,7 @@ export function Device() {
                                         : ''
                                 return (
                                   <div key={`${pg.id}-${i}-${widgetId ?? 'empty'}`} className={`tc-tile-contain min-h-0 min-w-0 ${spanClass}`}>
-                                    {Comp ? <Comp /> : (
+                                    {widgetId ? <SlotCell widgetId={widgetId} /> : (
                                       <button
                                         type="button"
                                         aria-label={`Add widget to slot ${i + 1}`}
@@ -508,13 +557,11 @@ export function Device() {
                             <div className="flex min-h-0 flex-1 min-w-0 items-stretch gap-[16px]">
                               {pgLayout.cols.map((_, i) => {
                                 const widgetId = pgSlots[i]
-                                const def = widgetId ? WIDGETS[widgetId] : null
-                                const Comp = def?.component
                                 const weights = pgWeights.length === pgLayout.cols.length ? pgWeights : [...pgLayout.cols]
                                 return (
                                   <Fragment key={`${pg.id}-${i}-${widgetId ?? 'empty'}`}>
                                     <div className="tc-tile-contain min-h-0 min-w-0" style={{ flex: `${weights[i]} 1 0%` }}>
-                                      {Comp ? <Comp /> : (
+                                      {widgetId ? <SlotCell widgetId={widgetId} /> : (
                                         <button
                                           type="button"
                                           aria-label={`Add widget to slot ${i + 1}`}
@@ -556,6 +603,7 @@ export function Device() {
                               key={pg.id}
                               type="button"
                               onClick={() => {
+                                beginSwipeWindow(320)
                                 revealPageBar()
                                 device.switchPage(idx)
                               }}
@@ -584,7 +632,7 @@ export function Device() {
               />
             )}
 
-            <ControlCentre shadeRef={shadeRef} />
+            <ControlCentre shadeRef={shadeRef} shadeDragging={shadeDragging} />
         </div>
       </div>
     </div>
@@ -592,7 +640,11 @@ export function Device() {
 }
 
 function Wallpaper() {
-  const { displayMode, wallpaper, toggleDisplayMode } = useDevice()
+  const { displayMode, wallpaper, toggleDisplayMode } = useDeviceShallow((s) => ({
+    displayMode: s.displayMode,
+    wallpaper: s.wallpaper,
+    toggleDisplayMode: s.toggleDisplayMode,
+  }))
   const [toastKey, setToastKey] = useState(0)
   const prev = useRef(displayMode)
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Circle, Copy, Eye, EyeOff, Film, FolderOpen, History, Mic, MicOff, Scissors, SlidersHorizontal, X } from 'lucide-react'
 import { Pressable, TideLoader, Widget } from '../../ui'
-import { useDevice } from '../../store'
+import { useDeviceSelector } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
 import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
@@ -61,14 +61,35 @@ function formatMb(bytes: number): string {
   return mb >= 1000 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`
 }
 
+function ClipRecTimer({
+  buffering,
+  startedAt,
+  bufferedSec,
+  idleText,
+}: {
+  buffering: boolean
+  startedAt: number
+  bufferedSec: number
+  idleText: string
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (!buffering) return
+    setNowMs(Date.now())
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [buffering])
+  if (!buffering) return <>{idleText}</>
+  const sec = startedAt > 0 ? Math.max(0, Math.floor((nowMs - startedAt) / 1000)) : bufferedSec
+  return <>{`REC ${formatDuration(sec)}`}</>
+}
+
 export function ClipsWidget() {
-  const d = useDevice()
-  const cacheInTab = d.cacheClipsInTab !== false
+  const cacheInTab = useDeviceSelector((s) => s.cacheClipsInTab !== false)
 
   const [buffering, setBuffering] = useState(false)
   const [bufferedSec, setBufferedSec] = useState(0)
   const [startedAt, setStartedAt] = useState(0)
-  const [nowMs, setNowMs] = useState(() => Date.now())
   const [maxDurationSec, setMaxDurationSec] = useState(90)
   const [customMinDraft, setCustomMinDraft] = useState('5')
   const [showTopBarControls, setShowTopBarControls] = useState(true)
@@ -130,13 +151,6 @@ export function ClipsWidget() {
       stopPoll()
     }
   }, [])
-
-  useEffect(() => {
-    if (!buffering) return
-    setNowMs(Date.now())
-    const id = setInterval(() => setNowMs(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [buffering])
 
   useEffect(() => {
     if (!cacheInTab) {
@@ -600,9 +614,6 @@ export function ClipsWidget() {
   }
 
   const bufferOn = buffering
-  const liveElapsedSec = buffering && startedAt > 0
-    ? Math.max(0, Math.floor((nowMs - startedAt) / 1000))
-    : bufferedSec
 
   // Player View
   if (selectedClip) {
@@ -721,7 +732,7 @@ export function ClipsWidget() {
           <span className="leading-tight">
             <span className="flex items-center gap-[5px] text-[10px] font-bold uppercase tracking-[0.12em] text-white/50">
               <span className={cn('size-[6px] rounded-full', bufferOn ? 'bg-[#22c55e]' : 'bg-white/30')} />
-              {buffering ? `REC ${formatDuration(liveElapsedSec)}` : 'RECORDER OFF'}
+              <ClipRecTimer buffering={buffering} startedAt={startedAt} bufferedSec={bufferedSec} idleText="RECORDER OFF" />
             </span>
             <span className="block text-[16px] font-bold text-white">Clips</span>
           </span>
@@ -744,7 +755,7 @@ export function ClipsWidget() {
                 title={buffering ? 'Stop recording' : 'Start recording'}
               >
                 <Circle className={cn('size-2.5 fill-current', buffering ? 'text-[#f04545]' : 'text-white/55')} />
-                <span className="tc-mono">{recBusy ? (buffering ? 'Stopping…' : 'Starting…') : buffering ? `REC ${formatDuration(liveElapsedSec)}` : 'Start Rec'}</span>
+                <span className="tc-mono">{recBusy ? (buffering ? 'Stopping…' : 'Starting…') : <ClipRecTimer buffering={buffering} startedAt={startedAt} bufferedSec={bufferedSec} idleText="Start Rec" />}</span>
               </button>
 
               {bufferOn && (
