@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -25,7 +25,10 @@ let loopbackProc = null
 let bufferError = ''
 let bufferStartedAt = 0
 let cachedMicName = null
-let shadowplayCheck = { ts: 0, running: false }
+let shadowplayCheck = { ts: 0, running: false, inFlight: null }
+let micDetectInFlight = null
+let clipsCache = { ts: 0, items: [] }
+let clipsScanInFlight = null
 const durationCache = new Map()
 const clipRegistry = new Map() // safeId -> { fullPath, thumbPath, previewPath }
 const previewJobs = new Map() // safeId -> Promise<string>
@@ -132,20 +135,25 @@ function getShadowPlayDir() {
 
 function isShadowPlayRunning() {
   const now = Date.now()
-  if (now - shadowplayCheck.ts < 8000) return shadowplayCheck.running
-  try {
-    const out = execFileSync(
+  if (now - shadowplayCheck.ts >= 10000 && !shadowplayCheck.inFlight) {
+    shadowplayCheck.inFlight = execFileAsync(
       'tasklist',
       ['/FI', 'IMAGENAME eq NVIDIA Overlay.exe', '/NH'],
       { encoding: 'utf8', windowsHide: true, timeout: 2500 },
     )
-    const running = /NVIDIA Overlay\.exe/i.test(out)
-    shadowplayCheck = { ts: now, running }
-    return running
-  } catch {
-    shadowplayCheck = { ts: now, running: false }
-    return false
+      .then(({ stdout }) => {
+        shadowplayCheck.ts = Date.now()
+        shadowplayCheck.running = /NVIDIA Overlay\.exe/i.test(String(stdout || ''))
+      })
+      .catch(() => {
+        shadowplayCheck.ts = Date.now()
+        shadowplayCheck.running = false
+      })
+      .finally(() => {
+        shadowplayCheck.inFlight = null
+      })
   }
+  return shadowplayCheck.running
 }
 
 function findBin(name) {
@@ -154,31 +162,30 @@ function findBin(name) {
   return name
 }
 
-function ensureLoopbackExe() {
-  if (fs.existsSync(LOOPBACK_EXE)) return LOOPBACK_EXE
-  const csc = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe'
-  if (!fs.existsSync(csc) || !fs.existsSync(LOOPBACK_CS)) return ''
-  execFileSync(csc, ['/nologo', '/optimize', `/out:${LOOPBACK_EXE}`, LOOPBACK_CS], { windowsHide: true })
-  return fs.existsSync(LOOPBACK_EXE) ? LOOPBACK_EXE : ''
-}
-
 function detectMicDevice() {
   if (cachedMicName !== null) return cachedMicName
-  try {
+  if (!micDetectInFlight) {
     const ffmpeg = findBin('ffmpeg')
-    const res = spawnSync(ffmpeg, ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 4000,
-    })
-    const out = `${res.stdout || ''}\n${res.stderr || ''}`
-    const m = out.match(/"([^"]+)"\s*\(audio\)/)
-    cachedMicName = m?.[1] || ''
-    return cachedMicName
-  } catch {
-    cachedMicName = ''
-    return ''
+    micDetectInFlight = execFileAsync(
+      ffmpeg,
+      ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'],
+      { encoding: 'utf8', windowsHide: true, timeout: 4000 },
+    )
+      .then(({ stdout, stderr }) => {
+        const out = `${stdout || ''}\n${stderr || ''}`
+        const m = out.match(/"([^"]+)"\s*\(audio\)/)
+        cachedMicName = m?.[1] || ''
+      })
+      .catch((err) => {
+        const out = `${err?.stdout || ''}\n${err?.stderr || ''}`
+        const m = out.match(/"([^"]+)"\s*\(audio\)/)
+        cachedMicName = m?.[1] || ''
+      })
+      .finally(() => {
+        micDetectInFlight = null
+      })
   }
+  return cachedMicName || ''
 }
 
 function findFreePort() {
@@ -354,9 +361,9 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
     // Wait up to 3.5s for ShadowPlay to flush the new .mp4 file
     for (let i = 0; i < 7; i++) {
       await new Promise((r) => setTimeout(r, 500))
-      const latest = listShadowPlayFiles(spDir)[0]
+      const latest = (await listShadowPlayFilesAsync(spDir))[0]
       if (latest && latest.mtimeMs > beforeNewest) {
-        const list = listClips()
+        const list = await refreshClipsCache()
         return { ok: true, mode: 'shadowplay', clip: list[0] }
       }
     }
@@ -380,8 +387,9 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
     return { ok: false, error: res?.error || 'Failed to save replay clip' }
   }
   await ensureThumbAsync(outMp4, outJpg)
-  const st = fs.statSync(outMp4)
+  const st = await fs.promises.stat(outMp4)
   const actualSec = getCachedDuration(outMp4, st.mtimeMs) || res.durationSec || targetSec
+  void refreshClipsCache()
   return {
     ok: true,
     mode: 'buffer',
@@ -398,16 +406,17 @@ export async function saveClip({ durationSec, mode = 'auto' } = {}) {
   }
 }
 
-function walkMp4Files(dir, defaultFolder, depth = 0, out = []) {
-  if (!dir || !fs.existsSync(dir) || depth > 4) return out
+async function walkMp4FilesAsync(dir, defaultFolder, depth = 0, out = []) {
+  if (!dir || depth > 4) return out
   try {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true })
+    for (const entry of entries) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) {
-        walkMp4Files(full, entry.name, depth + 1, out)
+        await walkMp4FilesAsync(full, entry.name, depth + 1, out)
       } else if (entry.name.toLowerCase().endsWith('.mp4')) {
         try {
-          const st = fs.statSync(full)
+          const st = await fs.promises.stat(full)
           if (st.size > 1024) {
             out.push({ full, folder: defaultFolder, file: entry.name, mtimeMs: st.mtimeMs, size: st.size })
           }
@@ -418,69 +427,115 @@ function walkMp4Files(dir, defaultFolder, depth = 0, out = []) {
   return out
 }
 
+async function listShadowPlayFilesAsync(spDir) {
+  const home = process.env.USERPROFILE || process.env.HOME || ''
+  const dirs = [spDir, home ? path.join(home, 'Videos', 'Captures') : ''].filter(Boolean)
+  const out = []
+  for (const d of dirs) {
+    await walkMp4FilesAsync(d, path.basename(d) || 'NVIDIA', 0, out)
+  }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs)
+}
+
 function listShadowPlayFiles(spDir) {
   const home = process.env.USERPROFILE || process.env.HOME || ''
   const dirs = [spDir, home ? path.join(home, 'Videos', 'Captures') : ''].filter(Boolean)
   const out = []
   for (const d of dirs) {
-    walkMp4Files(d, path.basename(d) || 'NVIDIA', 0, out)
+    if (!fs.existsSync(d)) continue
+    try {
+      for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, entry.name)
+        if (entry.isFile() && entry.name.toLowerCase().endsWith('.mp4')) {
+          try {
+            const st = fs.statSync(full)
+            if (st.size > 1024) out.push({ full, folder: path.basename(d) || 'NVIDIA', file: entry.name, mtimeMs: st.mtimeMs, size: st.size })
+          } catch {}
+        }
+      }
+    } catch {}
   }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs)
 }
 
-export function listClips() {
-  const activeDir = getActiveClipsDir()
-  fs.mkdirSync(activeDir, { recursive: true })
-  fs.mkdirSync(THUMBS_DIR, { recursive: true })
-  const items = []
+export async function refreshClipsCache() {
+  if (clipsScanInFlight) return clipsScanInFlight
+  clipsScanInFlight = (async () => {
+    const activeDir = getActiveClipsDir()
+    await fs.promises.mkdir(activeDir, { recursive: true })
+    await fs.promises.mkdir(THUMBS_DIR, { recursive: true })
+    const items = []
 
-  for (const f of fs.readdirSync(activeDir)) {
-    if (!f.toLowerCase().endsWith('.mp4')) continue
-    const id = f.slice(0, -4)
-    const full = path.join(activeDir, f)
-    const jpg = path.join(activeDir, `${id}.jpg`)
     try {
-      const st = fs.statSync(full)
-      clipRegistry.set(id, { fullPath: full, thumbPath: jpg })
+      const files = await fs.promises.readdir(activeDir)
+      for (const f of files) {
+        if (!f.toLowerCase().endsWith('.mp4')) continue
+        const id = f.slice(0, -4)
+        const full = path.join(activeDir, f)
+        const jpg = path.join(activeDir, `${id}.jpg`)
+        try {
+          const st = await fs.promises.stat(full)
+          const hasJpg = await fs.promises.access(jpg).then(() => true, () => false)
+          clipRegistry.set(id, { fullPath: full, thumbPath: jpg })
+          items.push({
+            id,
+            name: id,
+            source: 'Buffer',
+            durationSec: getCachedDuration(full, st.mtimeMs) || 90,
+            createdAt: st.mtimeMs,
+            size: st.size,
+            url: `/api/clips/file/${encodeURIComponent(id + '.mp4')}`,
+            thumbUrl: hasJpg ? `/api/clips/file/${encodeURIComponent(id + '.jpg')}` : '',
+          })
+        } catch {}
+      }
+    } catch {}
+
+    const spDir = getShadowPlayDir()
+    const spFiles = await listShadowPlayFilesAsync(spDir)
+    for (const sp of spFiles.slice(0, 200)) {
+      const hash = crypto.createHash('sha1').update(sp.full).digest('hex').slice(0, 12)
+      const id = `sp_${hash}`
+      const thumbPath = path.join(THUMBS_DIR, `${id}.jpg`)
+      clipRegistry.set(id, { fullPath: sp.full, thumbPath })
       items.push({
         id,
-        name: id,
-        source: 'Buffer',
-        durationSec: getCachedDuration(full, st.mtimeMs) || 90,
-        createdAt: st.mtimeMs,
-        size: st.size,
+        name: sp.file.replace(/\.mp4$/i, ''),
+        source: sp.folder,
+        durationSec: getCachedDuration(sp.full, sp.mtimeMs) || 90,
+        createdAt: sp.mtimeMs,
+        size: sp.size,
         url: `/api/clips/file/${encodeURIComponent(id + '.mp4')}`,
-        thumbUrl: fs.existsSync(jpg) ? `/api/clips/file/${encodeURIComponent(id + '.jpg')}` : '',
+        thumbUrl: `/api/clips/file/${encodeURIComponent(id + '.jpg')}`,
       })
-    } catch {}
-  }
+    }
 
-  const spDir = getShadowPlayDir()
-  for (const sp of listShadowPlayFiles(spDir).slice(0, 200)) {
-    const hash = crypto.createHash('sha1').update(sp.full).digest('hex').slice(0, 12)
-    const id = `sp_${hash}`
-    const thumbPath = path.join(THUMBS_DIR, `${id}.jpg`)
-    clipRegistry.set(id, { fullPath: sp.full, thumbPath })
-    items.push({
-      id,
-      name: sp.file.replace(/\.mp4$/i, ''),
-      source: sp.folder,
-      durationSec: getCachedDuration(sp.full, sp.mtimeMs) || 90,
-      createdAt: sp.mtimeMs,
-      size: sp.size,
-      url: `/api/clips/file/${encodeURIComponent(id + '.mp4')}`,
-      thumbUrl: `/api/clips/file/${encodeURIComponent(id + '.jpg')}`,
-    })
-  }
-
-  return items.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200)
+    const sorted = items.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200)
+    clipsCache = { ts: Date.now(), items: sorted }
+    return sorted
+  })().finally(() => {
+    clipsScanInFlight = null
+  })
+  return clipsScanInFlight
 }
 
-export function renameClip(id, newName) {
+// Background refresh every 20s (>= 15s) when not actively recording
+setInterval(() => {
+  if (!replayRec?.status().recording) void refreshClipsCache()
+}, 20000).unref()
+
+export function listClips() {
+  if (Date.now() - clipsCache.ts >= 15000 && !clipsScanInFlight && !replayRec?.status().recording) {
+    void refreshClipsCache()
+  }
+  return clipsCache.items
+}
+
+export async function renameClip(id, newName) {
   const cleanId = path.basename(String(id || '')).replace(/[^a-zA-Z0-9._-]/g, '')
   const safeName = String(newName || '').trim().replace(/[\\/:*?"<>|]/g, '').slice(0, 80)
   if (!cleanId || !safeName) return { ok: false, error: 'Invalid clip name' }
-  if (!clipRegistry.has(cleanId)) listClips()
+  if (!clipRegistry.has(cleanId)) await refreshClipsCache()
   const reg = clipRegistry.get(cleanId)
   const oldMp4 = reg?.fullPath || path.join(getActiveClipsDir(), `${cleanId}.mp4`)
   if (!fs.existsSync(oldMp4)) return { ok: false, error: 'Clip not found' }
@@ -488,27 +543,27 @@ export function renameClip(id, newName) {
   const dir = path.dirname(oldMp4)
   const newMp4 = path.join(dir, `${safeName}.mp4`)
   if (newMp4 !== oldMp4 && fs.existsSync(newMp4)) return { ok: false, error: 'A clip with that name already exists' }
-  fs.renameSync(oldMp4, newMp4)
+  await fs.promises.rename(oldMp4, newMp4)
 
   if (!cleanId.startsWith('sp_')) {
     const oldJpg = path.join(dir, `${cleanId}.jpg`)
     const newJpg = path.join(dir, `${safeName}.jpg`)
     if (fs.existsSync(oldJpg)) {
-      try { fs.renameSync(oldJpg, newJpg) } catch {}
+      try { await fs.promises.rename(oldJpg, newJpg) } catch {}
     }
   }
   const oldPreview = path.join(PREVIEWS_DIR, `${cleanId}.fmp4.mp4`)
   if (fs.existsSync(oldPreview)) {
-    try { fs.unlinkSync(oldPreview) } catch {}
+    try { await fs.promises.unlink(oldPreview) } catch {}
   }
   clipRegistry.clear()
-  return { ok: true, clips: listClips() }
+  return { ok: true, clips: await refreshClipsCache() }
 }
 
-export function deleteClip(id) {
+export async function deleteClip(id) {
   const clean = path.basename(String(id || '')).replace(/[^a-zA-Z0-9._-]/g, '')
   if (!clean) return { ok: false, error: 'Invalid clip id' }
-  if (!clipRegistry.has(clean)) listClips()
+  if (!clipRegistry.has(clean)) await refreshClipsCache()
   const reg = clipRegistry.get(clean)
   let deletedAny = false
   let unlinkErr = ''
@@ -522,7 +577,7 @@ export function deleteClip(id) {
   for (const p of new Set(targets)) {
     if (fs.existsSync(p)) {
       try {
-        fs.unlinkSync(p)
+        await fs.promises.unlink(p)
         deletedAny = true
       } catch (err) {
         unlinkErr = String(err?.message || err)
@@ -532,37 +587,38 @@ export function deleteClip(id) {
   clipRegistry.delete(clean)
   if (unlinkErr) return { ok: false, error: `Could not delete clip: ${unlinkErr}` }
   if (!deletedAny) return { ok: false, error: 'Clip not found' }
+  void refreshClipsCache()
   return { ok: true }
 }
 
-export function getClipFilePath(filename) {
+export async function getClipFilePath(filename) {
   const clean = path.basename(String(filename || ''))
   if (!clean || !/\.(mp4|jpg)$/i.test(clean)) return ''
   const isJpg = clean.toLowerCase().endsWith('.jpg')
   const id = clean.slice(0, -4)
-  if (!clipRegistry.has(id)) listClips()
+  if (!clipRegistry.has(id)) await refreshClipsCache()
   const reg = clipRegistry.get(id)
   if (reg) {
     if (!isJpg && fs.existsSync(reg.fullPath)) return reg.fullPath
     if (isJpg) {
       if (fs.existsSync(reg.thumbPath)) return reg.thumbPath
-      if (fs.existsSync(reg.fullPath) && ensureThumb(reg.fullPath, reg.thumbPath)) return reg.thumbPath
+      if (fs.existsSync(reg.fullPath) && (await ensureThumbAsync(reg.fullPath, reg.thumbPath))) return reg.thumbPath
     }
   }
   const local = path.join(getActiveClipsDir(), clean)
   return fs.existsSync(local) ? local : ''
 }
 
-export function copyClipFileToClipboard(id) {
+export async function copyClipFileToClipboard(id) {
   const cleanId = path.basename(String(id || '')).replace(/[^a-zA-Z0-9._-]/g, '')
   if (!cleanId) return { ok: false, error: 'Invalid clip id' }
-  if (!clipRegistry.has(cleanId)) listClips()
+  if (!clipRegistry.has(cleanId)) await refreshClipsCache()
   const reg = clipRegistry.get(cleanId)
   const full = reg?.fullPath || path.join(getActiveClipsDir(), `${cleanId}.mp4`)
   if (!fs.existsSync(full)) return { ok: false, error: 'Clip file not found' }
   try {
     const escaped = full.replace(/'/g, "''")
-    execFileSync(
+    await execFileAsync(
       'powershell',
       [
         '-NoProfile',
@@ -578,10 +634,10 @@ export function copyClipFileToClipboard(id) {
   }
 }
 
-export function showClipInFolder(id) {
+export async function showClipInFolder(id) {
   const cleanId = path.basename(String(id || '')).replace(/[^a-zA-Z0-9._-]/g, '')
   if (!cleanId) return { ok: false, error: 'Invalid clip id' }
-  if (!clipRegistry.has(cleanId)) listClips()
+  if (!clipRegistry.has(cleanId)) await refreshClipsCache()
   const reg = clipRegistry.get(cleanId)
   const full = reg?.fullPath || path.join(getActiveClipsDir(), `${cleanId}.mp4`)
   if (!fs.existsSync(full)) return { ok: false, error: 'Clip file not found' }
@@ -673,8 +729,8 @@ export async function getClipPreviewMeta(filename) {
   }
 }
 
-export function getClipsState() {
-  const clips = listClips()
+export async function getClipsState() {
+  const clips = clipsCache.ts > 0 ? listClips() : await refreshClipsCache()
   const act = loadActivity()
   // Smart activity-based pre-warming: prioritize clips with most user plays/hovers + newest
   const ranked = [...clips].sort((a, b) => {

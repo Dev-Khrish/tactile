@@ -19,108 +19,129 @@ let gamesCache = { ts: 0, data: null }
 const inFlight = {
   mixer: null,
   spotify: null,
+  system: null,
+  apps: null,
+  games: null,
+  audioOutputs: null,
   processes: new Map(),
 }
 
-// Persistent single PowerShell worker for Windows (avoids spawning powershell.exe per poll)
-let workerProc = null
-let workerReady = false
-let workerStdoutBuf = ''
-let workerReqId = 0
-let workerQueue = Promise.resolve()
-const pendingReqs = new Map()
+// Persistent dual PowerShell workers: pollWorker for background reads, actionWorker for immediate user actions
+function createPsWorker() {
+  const state = {
+    proc: null,
+    ready: false,
+    stdoutBuf: '',
+    reqId: 0,
+    queue: Promise.resolve(),
+    pending: new Map(),
+  }
+
+  const cleanup = (reason = 'Worker closed') => {
+    if (state.proc) {
+      try { state.proc.kill() } catch {}
+      state.proc = null
+    }
+    state.ready = false
+    state.stdoutBuf = ''
+    for (const [, p] of state.pending) {
+      clearTimeout(p.timer)
+      p.reject(new Error(reason))
+    }
+    state.pending.clear()
+  }
+
+  const ensure = () => {
+    if (state.proc && !state.proc.killed && state.proc.exitCode === null) {
+      return state.proc
+    }
+    state.stdoutBuf = ''
+    const proc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WIN_WORKER],
+      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+    )
+    proc.stdout.setEncoding('utf8')
+    proc.stdout.on('data', (chunk) => {
+      state.stdoutBuf += chunk
+      let idx
+      while ((idx = state.stdoutBuf.indexOf('\n')) !== -1) {
+        const line = state.stdoutBuf.slice(0, idx).trim()
+        state.stdoutBuf = state.stdoutBuf.slice(idx + 1)
+        if (!line) continue
+        try {
+          const msg = JSON.parse(line)
+          const p = state.pending.get(msg.id)
+          if (!p) continue
+          state.pending.delete(msg.id)
+          clearTimeout(p.timer)
+          state.ready = true
+          if (msg.ok) p.resolve(msg.data)
+          else p.reject(new Error(msg.error || 'Worker error'))
+        } catch {}
+      }
+    })
+    proc.on('exit', () => {
+      if (state.proc === proc) cleanup('Worker exited')
+    })
+    proc.on('error', (err) => {
+      if (state.proc === proc) cleanup(err?.message || 'Worker error')
+    })
+    state.proc = proc
+    return proc
+  }
+
+  const call = (op, payload = {}, timeoutMs = 6000) => {
+    if (process.platform !== 'win32') {
+      return Promise.reject(new Error('Windows worker only supported on win32'))
+    }
+    const task = state.queue.then(
+      () =>
+        new Promise((resolve, reject) => {
+          const proc = ensure()
+          const id = ++state.reqId
+          const effectiveTimeout = state.ready ? timeoutMs : Math.max(timeoutMs, 15000)
+          const timer = setTimeout(() => {
+            state.pending.delete(id)
+            cleanup(`Worker timeout on ${op}`)
+            reject(new Error(`Worker timeout on ${op}`))
+          }, effectiveTimeout)
+
+          state.pending.set(id, { resolve, reject, timer })
+          try {
+            proc.stdin.write(JSON.stringify({ id, op, ...payload }) + '\n')
+          } catch (err) {
+            state.pending.delete(id)
+            clearTimeout(timer)
+            cleanup(err?.message || 'Worker write failed')
+            reject(err)
+          }
+        }),
+    )
+    state.queue = task.catch(() => {})
+    return task
+  }
+
+  return { call, cleanup }
+}
+
+const pollWorker = createPsWorker()
+const actionWorker = createPsWorker()
 let prevCpuSample = null
 
-function cleanupWorker(reason = 'Worker closed') {
-  if (workerProc) {
-    try { workerProc.kill() } catch {}
-    workerProc = null
-  }
-  workerReady = false
-  workerStdoutBuf = ''
-  for (const [, pending] of pendingReqs) {
-    clearTimeout(pending.timer)
-    pending.reject(new Error(reason))
-  }
-  pendingReqs.clear()
-}
-
-function ensureWorker() {
-  if (workerProc && !workerProc.killed && workerProc.exitCode === null) {
-    return workerProc
-  }
-  workerStdoutBuf = ''
-  const proc = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WIN_WORKER],
-    { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
-  )
-
-  proc.stdout.setEncoding('utf8')
-  proc.stdout.on('data', (chunk) => {
-    workerStdoutBuf += chunk
-    let idx
-    while ((idx = workerStdoutBuf.indexOf('\n')) !== -1) {
-      const line = workerStdoutBuf.slice(0, idx).trim()
-      workerStdoutBuf = workerStdoutBuf.slice(idx + 1)
-      if (!line) continue
-      try {
-        const msg = JSON.parse(line)
-        const pending = pendingReqs.get(msg.id)
-        if (!pending) continue
-        pendingReqs.delete(msg.id)
-        clearTimeout(pending.timer)
-        workerReady = true
-        if (msg.ok) pending.resolve(msg.data)
-        else pending.reject(new Error(msg.error || 'Worker error'))
-      } catch {}
-    }
-  })
-
-  proc.on('exit', () => {
-    if (workerProc === proc) cleanupWorker('Worker exited')
-  })
-  proc.on('error', (err) => {
-    if (workerProc === proc) cleanupWorker(err?.message || 'Worker error')
-  })
-
-  workerProc = proc
-  return proc
-}
-
 for (const sig of ['exit', 'SIGINT', 'SIGTERM']) {
-  process.once(sig, () => cleanupWorker('Process exiting'))
+  process.once(sig, () => {
+    pollWorker.cleanup('Process exiting')
+    actionWorker.cleanup('Process exiting')
+  })
 }
 
 function callWorker(op, payload = {}, timeoutMs = 6000) {
-  if (process.platform !== 'win32') {
-    return Promise.reject(new Error('Windows worker only supported on win32'))
-  }
-  const task = workerQueue.then(
-    () =>
-      new Promise((resolve, reject) => {
-        const proc = ensureWorker()
-        const id = ++workerReqId
-        const effectiveTimeout = workerReady ? timeoutMs : Math.max(timeoutMs, 15000)
-        const timer = setTimeout(() => {
-          pendingReqs.delete(id)
-          cleanupWorker(`Worker timeout on ${op}`)
-          reject(new Error(`Worker timeout on ${op}`))
-        }, effectiveTimeout)
+  return pollWorker.call(op, payload, timeoutMs)
+}
 
-        pendingReqs.set(id, { resolve, reject, timer })
-        try {
-          proc.stdin.write(JSON.stringify({ id, op, ...payload }) + '\n')
-        } catch (err) {
-          pendingReqs.delete(id)
-          clearTimeout(timer)
-          cleanupWorker(err?.message || 'Worker write failed')
-          reject(err)
-        }
-      }),
-  )
-  workerQueue = task.catch(() => {})
-  return task
+function callActionWorker(op, payload = {}, timeoutMs = 6000) {
+  return actionWorker.call(op, payload, timeoutMs)
 }
 
 export async function getMixerState() {
@@ -150,7 +171,7 @@ export async function setMixer(body) {
     volume: typeof b.volume === 'number' && Number.isFinite(rawVol) ? Math.max(0, Math.min(100, Math.round(rawVol))) : null,
     mute: typeof b.muted === 'boolean' ? (b.muted ? 'true' : 'false') : null,
   }
-  const result = await callWorker('audio_set', payload, 6000)
+  const result = await callActionWorker('audio_set', payload, 6000)
   mixerCache.ts = 0
   return result
 }
@@ -211,7 +232,7 @@ export async function controlSpotify(parsed) {
         : action === 'repeat'
           ? `repeat:${Boolean(parsed.value)}`
           : String(action || 'toggle')
-  const result = await callWorker('media_control', { arg }, 6000)
+  const result = await callActionWorker('media_control', { arg }, 6000)
   mediaCache.ts = 0
   return result
 }
@@ -240,7 +261,7 @@ export async function killProcessByName(name) {
   }
 
   try {
-    const res = await callWorker('kill_process', { name: clean }, 8000)
+    const res = await callActionWorker('kill_process', { name: clean }, 8000)
     if (res && res.ok === false) {
       throw new Error(res.error || `Could not terminate ${clean}`)
     }
@@ -261,16 +282,16 @@ export async function killProcessByName(name) {
 }
 
 export async function getWindowsClipboard() {
-  const res = await callWorker('clipboard_get', {}, 3000)
+  const res = await callActionWorker('clipboard_get', {}, 3000)
   return String(res?.text || '').replace(/\r?\n$/, '')
 }
 
 export async function setWindowsClipboard(text) {
-  await callWorker('clipboard_set', { text: String(text ?? '') }, 3000)
+  await callActionWorker('clipboard_set', { text: String(text ?? '') }, 3000)
 }
 
 export async function pasteToWindows(text) {
-  await callWorker('clipboard_paste', { text: String(text ?? '') }, 4000)
+  await callActionWorker('clipboard_paste', { text: String(text ?? '') }, 4000)
 }
 
 export async function openUrlOnWindows(url) {
@@ -291,7 +312,7 @@ export async function openUrlOnWindows(url) {
     return
   }
   try {
-    await callWorker('open_url', { url: safeUrl }, 5000)
+    await callActionWorker('open_url', { url: safeUrl }, 5000)
   } catch {
     const child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', safeUrl], { detached: true, stdio: 'ignore', windowsHide: true })
     child.unref()
@@ -307,7 +328,7 @@ export async function launchAppOnWindows(target) {
     await execFileAsync('xdg-open', [target], { timeout: 5000 })
     return
   }
-  await callWorker('launch_app', { target }, 5000)
+  await callActionWorker('launch_app', { target }, 5000)
 }
 
 export async function listInstalledApps() {
@@ -326,33 +347,41 @@ export async function listInstalledApps() {
 
 export async function sendHotkeyOnWindows(keys) {
   if (process.platform !== 'win32') throw new Error('Hotkeys are only supported on Windows')
-  await callWorker('hotkey', { keys: String(keys || '') }, 4000)
+  await callActionWorker('hotkey', { keys: String(keys || '') }, 4000)
 }
 
 export async function typeTextOnWindows(text) {
   if (process.platform !== 'win32') throw new Error('Typing is only supported on Windows')
-  await callWorker('type_text', { text: String(text || '') }, 4000)
+  await callActionWorker('type_text', { text: String(text || '') }, 4000)
 }
 
 export async function runScriptOnWindows(script) {
   if (process.platform !== 'win32') throw new Error('Scripts are only supported on Windows')
-  await callWorker('run_script', { script: String(script || '') }, 5000)
+  await callActionWorker('run_script', { script: String(script || '') }, 5000)
 }
 
 export async function runPowerActionOnWindows(action) {
   if (process.platform !== 'win32') throw new Error('Power actions are only supported on Windows')
-  await callWorker('power', { action: String(action || '') }, 5000)
+  await callActionWorker('power', { action: String(action || '') }, 5000)
 }
 
 export async function listAudioOutputsOnWindows() {
   if (process.platform !== 'win32') return []
-  const raw = await callWorker('audio_outputs_list', {}, 5000)
-  return Array.isArray(raw) ? raw : raw ? [raw] : []
+  if (inFlight.audioOutputs) return inFlight.audioOutputs
+  inFlight.audioOutputs = (async () => {
+    try {
+      const raw = await callWorker('audio_outputs_list', {}, 5000)
+      return Array.isArray(raw) ? raw : raw ? [raw] : []
+    } finally {
+      inFlight.audioOutputs = null
+    }
+  })()
+  return inFlight.audioOutputs
 }
 
 export async function switchAudioOutputOnWindows(targetId = 'next') {
   if (process.platform !== 'win32') return { ok: false }
-  return await callWorker('audio_outputs_switch', { targetId: String(targetId || 'next') }, 5000)
+  return await callActionWorker('audio_outputs_switch', { targetId: String(targetId || 'next') }, 5000)
 }
 
 export async function getActiveWindowProcess() {
@@ -366,7 +395,7 @@ export async function getActiveWindowProcess() {
 
 export async function controlSoundOnWindows(action, soundPath = '') {
   if (process.platform !== 'win32') return { ok: false }
-  return await callWorker('sound', { action: String(action || 'play'), path: String(soundPath || '') }, 5000)
+  return await callActionWorker('sound', { action: String(action || 'play'), path: String(soundPath || '') }, 5000)
 }
 
 export async function listInstalledGames() {
@@ -512,7 +541,7 @@ let netCache = { ts: 0, rxBytes: 0, txBytes: 0, rxKbps: 0, txKbps: 0 }
 let netInFlight = null
 function refreshNetworkStatsBg() {
   const now = Date.now()
-  if (netInFlight || now - netCache.ts < 2500 || process.platform !== 'win32') return
+  if (netInFlight || now - netCache.ts < 12000 || process.platform !== 'win32') return
   netInFlight = execFileAsync(
     'powershell.exe',
     [
@@ -612,47 +641,53 @@ function listFixedDisks() {
 export async function getSystemStats() {
   const now = Date.now()
   if (systemCache.data && now - systemCache.ts < 2000) return systemCache.data
-  try {
-    const cpus = os.cpus() || []
-    const totalGb = Math.round((os.totalmem() / 1024 ** 3) * 10) / 10
-    const freeGb = Math.round((os.freemem() / 1024 ** 3) * 10) / 10
-    const usedGb = Math.round((totalGb - freeGb) * 10) / 10
-    const ramPct = totalGb > 0 ? Math.round((usedGb / totalGb) * 100) : 0
+  if (inFlight.system) return inFlight.system
+  inFlight.system = (async () => {
+    try {
+      const cpus = os.cpus() || []
+      const totalGb = Math.round((os.totalmem() / 1024 ** 3) * 10) / 10
+      const freeGb = Math.round((os.freemem() / 1024 ** 3) * 10) / 10
+      const usedGb = Math.round((totalGb - freeGb) * 10) / 10
+      const ramPct = totalGb > 0 ? Math.round((usedGb / totalGb) * 100) : 0
 
-    const disks = listFixedDisks()
-    const primary = disks[0] || { drive: 'C:', totalGb: 0, usedGb: 0, freeGb: 0, pct: 0 }
-    const gpu = await sampleGpuStats()
-    const cpu = sampleCpuBreakdown()
-    refreshNetworkStatsBg()
+      const disks = listFixedDisks()
+      const primary = disks[0] || { drive: 'C:', totalGb: 0, usedGb: 0, freeGb: 0, pct: 0 }
+      const gpu = await sampleGpuStats()
+      const cpu = sampleCpuBreakdown()
+      refreshNetworkStatsBg()
 
-    const parsed = {
-      ok: true,
-      hostname: os.hostname(),
-      cpuPct: cpu.pct,
-      cpuUserPct: cpu.userPct,
-      cpuSysPct: cpu.sysPct,
-      cpuIdlePct: cpu.idlePct,
-      cpuCores: cpus.length,
-      cpuModel: (cpus[0]?.model || 'CPU').replace(/\s+/g, ' ').trim(),
-      ramUsedGb: usedGb,
-      ramTotalGb: totalGb,
-      ramFreeGb: freeGb,
-      ramPct,
-      diskPct: primary.pct,
-      diskFreeGb: Math.round(primary.freeGb),
-      diskTotalGb: primary.totalGb,
-      diskUsedGb: primary.usedGb,
-      disks,
-      gpu,
-      net: { rxKbps: netCache.rxKbps, txKbps: netCache.txKbps },
-      uptimeHours: Math.floor(os.uptime() / 3600),
-      uptimeSec: Math.floor(os.uptime()),
+      const parsed = {
+        ok: true,
+        hostname: os.hostname(),
+        cpuPct: cpu.pct,
+        cpuUserPct: cpu.userPct,
+        cpuSysPct: cpu.sysPct,
+        cpuIdlePct: cpu.idlePct,
+        cpuCores: cpus.length,
+        cpuModel: (cpus[0]?.model || 'CPU').replace(/\s+/g, ' ').trim(),
+        ramUsedGb: usedGb,
+        ramTotalGb: totalGb,
+        ramFreeGb: freeGb,
+        ramPct,
+        diskPct: primary.pct,
+        diskFreeGb: Math.round(primary.freeGb),
+        diskTotalGb: primary.totalGb,
+        diskUsedGb: primary.usedGb,
+        disks,
+        gpu,
+        net: { rxKbps: netCache.rxKbps, txKbps: netCache.txKbps },
+        uptimeHours: Math.floor(os.uptime() / 3600),
+        uptimeSec: Math.floor(os.uptime()),
+      }
+      systemCache = { ts: Date.now(), data: parsed }
+      return parsed
+    } catch {
+      return systemCache.data || { ok: false }
+    } finally {
+      inFlight.system = null
     }
-    systemCache = { ts: now, data: parsed }
-    return parsed
-  } catch {
-    return systemCache.data || { ok: false }
-  }
+  })()
+  return inFlight.system
 }
 
 export function getPicoDeckLayout() {
@@ -668,6 +703,65 @@ export function getPicoDeckLayout() {
   return { available: false }
 }
 
+const picoClients = new Set()
+let picoWatcher = null
+let picoPollTimer = null
+let picoPingTimer = null
+let picoLastRaw = ''
+
+function startSharedPicoWatcher() {
+  if (picoWatcher || picoPollTimer) return
+  const localAppData = process.env.LOCALAPPDATA
+  const pressFile = localAppData ? path.join(localAppData, 'PicoDeckStudio', 'tablet-press.json') : null
+  if (!pressFile) return
+
+  const check = () => {
+    fs.promises.readFile(pressFile, 'utf8')
+      .then((txt) => {
+        const raw = txt.trim()
+        if (raw && raw !== picoLastRaw) {
+          const skipFirst = picoLastRaw === ''
+          picoLastRaw = raw
+          if (!skipFirst) {
+            const payload = `data: ${raw}\n\n`
+            for (const client of picoClients) {
+              try { client.write(payload) } catch { picoClients.delete(client) }
+            }
+          }
+        }
+      })
+      .catch(() => {})
+  }
+
+  check()
+  try {
+    const dir = path.dirname(pressFile)
+    if (fs.existsSync(dir)) {
+      picoWatcher = fs.watch(dir, (_ev, fname) => {
+        if (!fname || fname === 'tablet-press.json') check()
+      })
+      picoWatcher.on('error', () => {})
+    }
+  } catch {}
+  // Lightweight shared fallback poll (150ms) only while clients are connected
+  picoPollTimer = setInterval(check, 150)
+  picoPingTimer = setInterval(() => {
+    for (const client of picoClients) {
+      try { client.write(': ping\n\n') } catch { picoClients.delete(client) }
+    }
+  }, 15000)
+}
+
+function stopSharedPicoWatcher() {
+  if (picoWatcher) {
+    try { picoWatcher.close() } catch {}
+    picoWatcher = null
+  }
+  if (picoPollTimer) { clearInterval(picoPollTimer); picoPollTimer = null }
+  if (picoPingTimer) { clearInterval(picoPingTimer); picoPingTimer = null }
+  picoLastRaw = ''
+}
+
 export function streamPicoDeckPresses(req, res) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -675,27 +769,11 @@ export function streamPicoDeckPresses(req, res) {
     Connection: 'keep-alive',
     ...getCorsHeaders(req),
   })
-  const localAppData = process.env.LOCALAPPDATA
-  const pressFile = localAppData ? path.join(localAppData, 'PicoDeckStudio', 'tablet-press.json') : null
-  let lastRaw = ''
-  const check = () => {
-    if (!pressFile) return
-    try {
-      const raw = fs.readFileSync(pressFile, 'utf8').trim()
-      if (raw && raw !== lastRaw) {
-        const skipFirst = lastRaw === ''
-        lastRaw = raw
-        if (!skipFirst) res.write(`data: ${raw}\n\n`)
-      }
-    } catch {}
-  }
-  check()
-  const timer = setInterval(check, 60)
-  const ping = setInterval(() => {
-    try { res.write(': ping\n\n') } catch {}
-  }, 15000)
+  try { res.write(': ok\n\n') } catch {}
+  picoClients.add(res)
+  startSharedPicoWatcher()
   req.on('close', () => {
-    clearInterval(timer)
-    clearInterval(ping)
+    picoClients.delete(res)
+    if (picoClients.size === 0) stopSharedPicoWatcher()
   })
 }

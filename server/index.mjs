@@ -563,7 +563,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (urlPath === '/api/clips' && req.method === 'GET') {
-    return sendJson(res, 200, getClipsState())
+    return sendJson(res, 200, await getClipsState())
   }
   if (urlPath === '/api/clips/settings' && req.method === 'POST') {
     try {
@@ -579,7 +579,7 @@ const server = http.createServer(async (req, res) => {
       if (action === 'shadowplay_toggle') return sendJson(res, 200, await toggleShadowPlayReplay())
       if (action === 'stop') return sendJson(res, 200, stopClipBuffer())
       if (action === 'start') return sendJson(res, 200, await startClipBuffer({ includeMic, durationSec }))
-      const st = getClipsState()
+      const st = await getClipsState()
       return sendJson(res, 200, st.buffering ? stopClipBuffer() : await startClipBuffer({ includeMic }))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
@@ -588,7 +588,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips/mic' && req.method === 'POST') {
     try {
       const { includeMic } = await readBody(req)
-      const st = getClipsState()
+      const st = await getClipsState()
       const next = typeof includeMic === 'boolean' ? includeMic : !st.includeMic
       return sendJson(res, 200, await setClipMic(next))
     } catch (err) {
@@ -606,7 +606,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips/rename' && req.method === 'POST') {
     try {
       const { id, name } = await readBody(req)
-      return sendJson(res, 200, renameClip(id, name))
+      return sendJson(res, 200, await renameClip(id, name))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
@@ -614,7 +614,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips/copy-file' && req.method === 'POST') {
     try {
       const { id } = await readBody(req)
-      return sendJson(res, 200, copyClipFileToClipboard(id))
+      return sendJson(res, 200, await copyClipFileToClipboard(id))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
@@ -622,7 +622,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips/show-in-folder' && req.method === 'POST') {
     try {
       const { id } = await readBody(req)
-      return sendJson(res, 200, showClipInFolder(id))
+      return sendJson(res, 200, await showClipInFolder(id))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
@@ -630,7 +630,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/clips/delete' && req.method === 'POST') {
     try {
       const { id } = await readBody(req)
-      return sendJson(res, 200, deleteClip(id))
+      return sendJson(res, 200, await deleteClip(id))
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: String(err) })
     }
@@ -651,7 +651,7 @@ const server = http.createServer(async (req, res) => {
     const isPreview = urlPath.startsWith('/api/clips/preview/')
     const prefix = isPreview ? '/api/clips/preview/' : '/api/clips/file/'
     const fname = decodeURIComponent(urlPath.slice(prefix.length))
-    const filePath = isPreview ? await getOrCreateClipPreview(fname) : getClipFilePath(fname)
+    const filePath = isPreview ? await getOrCreateClipPreview(fname) : await getClipFilePath(fname)
     if (!filePath) return sendJson(res, 404, { ok: false, error: 'Clip file not found' })
     const ext = path.extname(filePath).toLowerCase()
     const mime = ext === '.mp4' ? 'video/mp4' : 'image/jpeg'
