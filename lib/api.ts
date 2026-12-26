@@ -101,3 +101,52 @@ export function installApiAuthInterceptor() {
     return res
   }
 }
+
+/**
+ * Runs a polling callback at `intervalMs` while:
+ * - skipping ticks if the previous call is still in-flight
+ * - pausing while `document.hidden` is true
+ * - firing once immediately on return from `document.hidden`
+ */
+export function startVisibilityAwarePoll(
+  fn: () => Promise<unknown> | unknown,
+  intervalMs: number,
+  options: { immediate?: boolean } = {},
+): () => void {
+  const { immediate = true } = options
+  let disposed = false
+  let inFlight = false
+  let timer: ReturnType<typeof setInterval> | null = null
+
+  const run = async () => {
+    if (disposed || inFlight) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    inFlight = true
+    try {
+      await fn()
+    } finally {
+      inFlight = false
+    }
+  }
+
+  const onVisibility = () => {
+    if (!disposed && typeof document !== 'undefined' && !document.hidden) {
+      void run()
+    }
+  }
+
+  if (immediate) void run()
+  timer = setInterval(() => void run(), intervalMs)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility)
+  }
+
+  return () => {
+    disposed = true
+    if (timer) clearInterval(timer)
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }
+}
+

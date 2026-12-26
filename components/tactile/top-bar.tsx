@@ -5,7 +5,7 @@ import { AlertTriangle, Bell, CheckCircle2, Circle, Home, Info, Mic, MicOff, Rad
 import { useDevice } from './store'
 import { useTick } from './ui'
 import { cn } from '@/lib/utils'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, startVisibilityAwarePoll } from '@/lib/api'
 
 export type DeckNotificationTone = 'success' | 'info' | 'twitch' | 'alert'
 
@@ -238,14 +238,13 @@ export function WidgetsTopBar({ compact = false }: { compact?: boolean }) {
         if (typeof d.includeMic === 'boolean') setClipMic(d.includeMic)
       } catch {}
     }
-    void syncClips()
     const onClipsUpdated = () => void syncClips()
     window.addEventListener('tactile:clips-updated', onClipsUpdated)
-    const id = setInterval(() => void syncClips(), 3000)
+    const stopPoll = startVisibilityAwarePoll(syncClips, 3000)
     return () => {
       active = false
       window.removeEventListener('tactile:clips-updated', onClipsUpdated)
-      clearInterval(id)
+      stopPoll()
     }
   }, [])
 

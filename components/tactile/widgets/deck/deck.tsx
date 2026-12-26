@@ -23,7 +23,7 @@ import {
 import { Pressable, RoundButton, Widget, WidgetHeader } from '../../ui'
 import { useDevice, useMusic, type DeckSyncState } from '../../store'
 import { cn } from '@/lib/utils'
-import { getApiCandidates, withAuthToken } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
 import {
   createDefaultDeckConfig,
   DECK_ICONS,
@@ -333,11 +333,10 @@ export function DeckWidget() {
         } catch {}
       }
     }
-    void poll()
-    const id = setInterval(() => void poll(), 1500)
+    const stopPicoPoll = startVisibilityAwarePoll(poll, 1500)
     return () => {
       cancelled = true
-      clearInterval(id)
+      stopPicoPoll()
       es?.close()
     }
   }, [isPico])
@@ -372,10 +371,10 @@ export function DeckWidget() {
         } catch {}
       }
     }
-    const id = setInterval(() => void checkFg(), 1500)
+    const stopFgPoll = startVisibilityAwarePoll(checkFg, 1500, { immediate: false })
     return () => {
       cancelled = true
-      clearInterval(id)
+      stopFgPoll()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.profiles, editing, profileIndex])

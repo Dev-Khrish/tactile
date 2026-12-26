@@ -6,7 +6,7 @@ import { Pressable, TideLoader, Widget } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
-import { getApiCandidates, withAuthToken } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
 
 type ClipItem = {
   id: string
@@ -122,13 +122,12 @@ export function ClipsWidget() {
   }
 
   useEffect(() => {
-    void fetchState()
     const onUpdated = () => void fetchState()
     window.addEventListener('tactile:clips-updated', onUpdated)
-    const id = setInterval(() => void fetchState(), 4000)
+    const stopPoll = startVisibilityAwarePoll(fetchState, 4000)
     return () => {
       window.removeEventListener('tactile:clips-updated', onUpdated)
-      clearInterval(id)
+      stopPoll()
     }
   }, [])
 

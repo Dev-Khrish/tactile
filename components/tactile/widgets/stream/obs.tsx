@@ -22,7 +22,7 @@ import { Pressable, Widget, WidgetHeader, useTick } from '../../ui'
 import { useDevice } from '../../store'
 import { pushDeckNotification } from '../../top-bar'
 import { cn } from '@/lib/utils'
-import { getApiCandidates, withAuthToken } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
 
 const SCENE_COLORS = ['#3fd07a', '#5b72ff', '#f2b53a', '#e0509a', '#46d4bb', '#f58a3c']
 const HOLD_MS = 550
@@ -210,11 +210,11 @@ export function ObsWidget() {
       }
     }
 
-    void poll()
-    const id = setInterval(() => void poll(), 3000)
+    const stopPoll = startVisibilityAwarePoll(poll, 3000)
     return () => {
       cancelled = true
-      clearInterval(id)
+      sseOpenRef.current = false
+      stopPoll()
       try { es?.close() } catch {}
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

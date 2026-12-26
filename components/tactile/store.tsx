@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { getApiCandidates, getPairingToken, installApiAuthInterceptor, setPairingToken, setStreamToken, clearAuthTokens, withAuthToken } from '@/lib/api'
+import { getApiCandidates, getPairingToken, installApiAuthInterceptor, setPairingToken, setStreamToken, clearAuthTokens, startVisibilityAwarePoll, withAuthToken } from '@/lib/api'
 
 export type WidgetId =
   | 'obs'
@@ -292,6 +292,40 @@ type MusicApi = {
 
 const MusicContext = createContext<MusicApi | null>(null)
 
+export type MixerSessionState = { key: string; name: string; volume: number; muted: boolean; peak: number }
+export type SharedMixerState = {
+  live: boolean
+  outputName: string
+  masterVolume: number
+  masterMuted: boolean
+  masterPeak: number
+  hasMic: boolean
+  micVolume: number
+  micMuted: boolean
+  micPeak: number
+  sessions: MixerSessionState[]
+}
+const DEFAULT_MIXER: SharedMixerState = {
+  live: false,
+  outputName: 'Speakers',
+  masterVolume: 72,
+  masterMuted: false,
+  masterPeak: 0,
+  hasMic: true,
+  micVolume: 86,
+  micMuted: false,
+  micPeak: 0,
+  sessions: [],
+}
+const MixerContext = createContext<{ mixer: SharedMixerState; refreshMixer: () => Promise<void> }>({
+  mixer: DEFAULT_MIXER,
+  refreshMixer: async () => {},
+})
+
+export function useMixer() {
+  return useContext(MixerContext)
+}
+
 export function useMusic() {
   const ctx = useContext(MusicContext)
   if (!ctx) throw new Error('useMusic must be used within DeviceProvider')
@@ -314,6 +348,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   const [pairDraft, setPairDraft] = useState('')
   const [pairError, setPairError] = useState('')
   const [pairBusy, setPairBusy] = useState(false)
+  const [mixer, setMixer] = useState<SharedMixerState>(DEFAULT_MIXER)
   const [state, setState] = useState<DeviceState>({
     layout: 'full',
     columnWeights: [...LAYOUTS[0].cols],
@@ -433,35 +468,39 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
 
     const syncHardwareAudio = async (base: string) => {
-      if (Date.now() - lastLocalAudioAtRef.current < 1800) return
       try {
-        const mRes = await fetch(`${base}/api/mixer`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+        const mRes = await fetch(`${base}/api/mixer`, { cache: 'no-store', signal: AbortSignal.timeout(3500) })
         if (!mRes.ok) return
         const data = await mRes.json()
-        if (!data?.live || cancelled) return
-        setState((prev) => {
-          const nextVol = typeof data.masterVolume === 'number' ? data.masterVolume : prev.masterVolume
-          const nextMic = typeof data.micMuted === 'boolean' ? data.micMuted : prev.micMuted
-          if (nextVol === prev.masterVolume && nextMic === prev.micMuted) return prev
-          return { ...prev, masterVolume: nextVol, micMuted: nextMic }
+        if (cancelled) return
+        if (!data?.live) {
+          setMixer((prev) => (prev.live ? { ...prev, live: false } : prev))
+          return
+        }
+        setMixer({
+          live: true,
+          outputName: data.outputName ? String(data.outputName) : 'Speakers',
+          masterVolume: typeof data.masterVolume === 'number' ? data.masterVolume : 72,
+          masterMuted: Boolean(data.masterMuted),
+          masterPeak: Number(data.masterPeak || 0),
+          hasMic: Boolean(data.hasMic),
+          micVolume: typeof data.micVolume === 'number' ? data.micVolume : 86,
+          micMuted: Boolean(data.micMuted),
+          micPeak: Number(data.micPeak || 0),
+          sessions: Array.isArray(data.sessions) ? data.sessions : [],
         })
+        if (Date.now() - lastLocalAudioAtRef.current >= 1800) {
+          setState((prev) => {
+            const nextVol = typeof data.masterVolume === 'number' ? data.masterVolume : prev.masterVolume
+            const nextMic = typeof data.micMuted === 'boolean' ? data.micMuted : prev.micMuted
+            if (nextVol === prev.masterVolume && nextMic === prev.micMuted) return prev
+            return { ...prev, masterVolume: nextVol, micMuted: nextMic }
+          })
+        }
       } catch {}
     }
 
-    const syncAll = async () => {
-      if (!syncBaseRef.current) {
-        await connect()
-        return
-      }
-      const base = syncBaseRef.current
-      try {
-        const res = await fetch(`${base}/api/state?profile=${PROFILE_ID}`, {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(3000),
-        })
-        if (res.ok) applyRemote(await res.json())
-      } catch {}
-      await syncHardwareAudio(base)
+    const checkVersion = async (base: string) => {
       try {
         const vRes = await fetch(`${base}/api/version`, { cache: 'no-store', signal: AbortSignal.timeout(2000) })
         if (vRes.ok) {
@@ -474,14 +513,38 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       } catch {}
     }
 
+    let sseOpen = false
+    const syncStateFallback = async () => {
+      if (!syncBaseRef.current) {
+        await connect()
+        return
+      }
+      if (sseOpen) return
+      const base = syncBaseRef.current
+      try {
+        const res = await fetch(`${base}/api/state?profile=${PROFILE_ID}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(3000),
+        })
+        if (res.ok) applyRemote(await res.json())
+      } catch {}
+    }
+
     const openStream = (base: string) => {
       es?.close()
+      sseOpen = false
       es = new EventSource(withAuthToken(`${base}/api/state/stream?profile=${PROFILE_ID}`))
       es.onopen = () => {
-        void syncAll()
+        sseOpen = true
+        void checkVersion(base)
+        void syncHardwareAudio(base)
         window.dispatchEvent(new Event('tactile:reconnect'))
       }
+      es.onerror = () => {
+        sseOpen = false
+      }
       es.onmessage = (event) => {
+        sseOpen = true
         try {
           applyRemote(JSON.parse(event.data))
         } catch {}
@@ -501,6 +564,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           const record = await res.json()
           if (cancelled) return
           if (record?.state) applyRemote(record)
+          await checkVersion(base)
           await syncHardwareAudio(base)
           openStream(base)
           break
@@ -508,10 +572,13 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    let syncPoll: ReturnType<typeof setInterval> | null = null
+    let stopFallbackPoll: (() => void) | null = null
+    let stopMixerPoll: (() => void) | null = null
     const onUnauthorized = () => {
       clearAuthTokens()
-      if (syncPoll) { clearInterval(syncPoll); syncPoll = null }
+      sseOpen = false
+      stopFallbackPoll?.(); stopFallbackPoll = null
+      stopMixerPoll?.(); stopMixerPoll = null
       es?.close()
       setAuthStatus('unpaired')
     }
@@ -552,7 +619,12 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       if (base && (!es || es.readyState === EventSource.CLOSED)) {
         openStream(base)
       }
-      void syncAll()
+      if (base) {
+        void checkVersion(base)
+        void syncHardwareAudio(base)
+      } else {
+        void connect()
+      }
       window.dispatchEvent(new Event('tactile:reconnect'))
     }
 
@@ -578,8 +650,14 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       if (cancelled) return
       if (ok) {
         setAuthStatus('paired')
-        void connect()
-        syncPoll = setInterval(() => void syncAll(), 1500)
+        await connect()
+        // Fallback state poll ONLY while SSE is disconnected
+        stopFallbackPoll = startVisibilityAwarePoll(syncStateFallback, 3000, { immediate: false })
+        // Single shared hardware mixer poller (reused by Store + MixerWidget)
+        stopMixerPoll = startVisibilityAwarePoll(async () => {
+          const base = syncBaseRef.current || getApiCandidates()[0]
+          if (base !== undefined) await syncHardwareAudio(base)
+        }, 1800, { immediate: false })
       } else {
         setAuthStatus('unpaired')
       }
@@ -593,7 +671,8 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true
-      if (syncPoll) clearInterval(syncPoll)
+      stopFallbackPoll?.()
+      stopMixerPoll?.()
       window.removeEventListener('tactile:unauthorized', onUnauthorized)
       window.removeEventListener('online', onWake)
       window.removeEventListener('focus', onWake)
@@ -882,9 +961,35 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const refreshMixer = useCallback(async () => {
+    const base = syncBaseRef.current || getApiCandidates()[0] || ''
+    try {
+      const mRes = await fetch(`${base}/api/mixer`, { cache: 'no-store', signal: AbortSignal.timeout(3500) })
+      if (!mRes.ok) return
+      const data = await mRes.json()
+      if (!data?.live) return
+      setMixer({
+        live: true,
+        outputName: data.outputName ? String(data.outputName) : 'Speakers',
+        masterVolume: typeof data.masterVolume === 'number' ? data.masterVolume : 72,
+        masterMuted: Boolean(data.masterMuted),
+        masterPeak: Number(data.masterPeak || 0),
+        hasMic: Boolean(data.hasMic),
+        micVolume: typeof data.micVolume === 'number' ? data.micVolume : 86,
+        micMuted: Boolean(data.micMuted),
+        micPeak: Number(data.micPeak || 0),
+        sessions: Array.isArray(data.sessions) ? data.sessions : [],
+      })
+    } catch {}
+  }, [])
+
+  const mixerValue = useMemo(() => ({ mixer, refreshMixer }), [mixer, refreshMixer])
+
   return (
     <DeviceContext.Provider value={device}>
-      <MusicProvider>{children}</MusicProvider>
+      <MixerContext.Provider value={mixerValue}>
+        <MusicProvider>{children}</MusicProvider>
+      </MixerContext.Provider>
       {authStatus === 'unpaired' && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#06070a]/95 p-6 backdrop-blur-md">
           <form
@@ -975,11 +1080,10 @@ function MusicProvider({ children }: { children: ReactNode }) {
         setPosition(0)
       }
     }
-    void poll()
-    const id = setInterval(poll, 1200)
+    const stopPoll = startVisibilityAwarePoll(poll, 1500)
     return () => {
       cancelled = true
-      clearInterval(id)
+      stopPoll()
     }
   }, [])
 

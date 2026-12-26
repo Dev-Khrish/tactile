@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Activity, RefreshCw, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { Widget, WidgetHeader } from '../../ui'
 import { cn } from '@/lib/utils'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll } from '@/lib/api'
 
 type ProcessItem = { name: string; title?: string | null; memoryMb: number; count: number }
 
@@ -37,9 +37,7 @@ export function EndTaskWidget() {
   }, [advanced])
 
   useEffect(() => {
-    void refresh()
-    const id = setInterval(() => void refresh(), 7000)
-    return () => clearInterval(id)
+    return startVisibilityAwarePoll(refresh, 7000)
   }, [refresh])
 
   const killProcess = async (name: string) => {

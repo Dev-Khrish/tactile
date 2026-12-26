@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronDown, Gamepad2, Headphones, Mic, Music, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { Widget, WidgetHeader, RoundButton } from '../../ui'
-import { useDevice } from '../../store'
+import { useDevice, useMixer } from '../../store'
 import { getApiCandidates } from '@/lib/api'
 
 type Channel = {
@@ -103,14 +103,15 @@ function Meter({
 
 export function MixerWidget() {
   const { masterVolume, set, micMuted } = useDevice()
-  const [live, setLive] = useState(false)
-  const [outputName, setOutputName] = useState('Speakers')
-  const [masterMuted, setMasterMuted] = useState(false)
-  const [masterPeak, setMasterPeak] = useState(0)
-  const [hasMic, setHasMic] = useState(true)
-  const [micVolume, setMicVolume] = useState(86)
-  const [micPeak, setMicPeak] = useState(0)
-  const [sessions, setSessions] = useState<MixerSession[]>([])
+  const { mixer, refreshMixer } = useMixer()
+  const [live, setLive] = useState(mixer.live)
+  const [outputName, setOutputName] = useState(mixer.outputName)
+  const [masterMuted, setMasterMuted] = useState(mixer.masterMuted)
+  const [masterPeak, setMasterPeak] = useState(mixer.masterPeak)
+  const [hasMic, setHasMic] = useState(mixer.hasMic)
+  const [micVolume, setMicVolume] = useState(mixer.micVolume)
+  const [micPeak, setMicPeak] = useState(mixer.micPeak)
+  const [sessions, setSessions] = useState<MixerSession[]>(mixer.sessions)
   const [menu, setMenu] = useState(false)
   const apiBaseRef = useRef('')
   const sendTimerRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
@@ -118,60 +119,32 @@ export function MixerWidget() {
 
   const isPending = (key: string) => (pendingUntilRef.current.get(key) ?? 0) > Date.now()
 
-  const fetchMixer = async () => {
-    for (const base of getApiCandidates()) {
-      try {
-        const res = await fetch(`${base}/api/mixer`, {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
-        })
-        if (!res.ok) continue
-        const data = await res.json()
-        apiBaseRef.current = base
-        if (data?.live) {
-          setLive(true)
-          if (data.outputName) setOutputName(String(data.outputName))
-          if (!isPending('master')) {
-            if (typeof data.masterVolume === 'number') set({ masterVolume: data.masterVolume })
-            setMasterMuted(Boolean(data.masterMuted))
-          }
-          setMasterPeak(Number(data.masterPeak || 0))
-          setHasMic(Boolean(data.hasMic))
-          if (!isPending('mic')) {
-            if (typeof data.micVolume === 'number') setMicVolume(data.micVolume)
-            set({ micMuted: Boolean(data.micMuted) })
-          }
-          setMicPeak(Number(data.micPeak || 0))
-          const incoming: MixerSession[] = Array.isArray(data.sessions) ? data.sessions : []
-          setSessions((prev) =>
-            incoming.map((item) => {
-              if (isPending(item.key)) {
-                const existing = prev.find((p) => p.key === item.key)
-                if (existing) return { ...item, volume: existing.volume, muted: existing.muted }
-              }
-              return item
-            }),
-          )
-          return
-        } else {
-          setLive(false)
-          return
-        }
-      } catch {}
-    }
-  }
-
   useEffect(() => {
-    void fetchMixer()
-    const id = setInterval(() => void fetchMixer(), 1500)
-    const onReconnect = () => void fetchMixer()
-    window.addEventListener('tactile:reconnect', onReconnect)
-    return () => {
-      clearInterval(id)
-      window.removeEventListener('tactile:reconnect', onReconnect)
+    if (!mixer.live) {
+      setLive(false)
+      return
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    setLive(true)
+    if (mixer.outputName) setOutputName(mixer.outputName)
+    if (!isPending('master')) {
+      setMasterMuted(mixer.masterMuted)
+    }
+    setMasterPeak(mixer.masterPeak)
+    setHasMic(mixer.hasMic)
+    if (!isPending('mic')) {
+      setMicVolume(mixer.micVolume)
+    }
+    setMicPeak(mixer.micPeak)
+    setSessions((prev) =>
+      mixer.sessions.map((item) => {
+        if (isPending(item.key)) {
+          const existing = prev.find((p) => p.key === item.key)
+          if (existing) return { ...item, volume: existing.volume, muted: existing.muted }
+        }
+        return item
+      }),
+    )
+  }, [mixer])
 
   const pushMixer = (target: string, patch: { volume?: number; muted?: boolean }) => {
     pendingUntilRef.current.set(target, Date.now() + 1800)
@@ -275,7 +248,7 @@ export function MixerWidget() {
             </button>
           }
           right={
-            <RoundButton label="Refresh mixer" onClick={() => void fetchMixer()} className="bg-transparent">
+            <RoundButton label="Refresh mixer" onClick={() => void refreshMixer()} className="bg-transparent">
               <RotateCcw />
             </RoundButton>
           }

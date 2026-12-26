@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Clipboard, Copy, RefreshCw, Send } from 'lucide-react'
 import { Widget, WidgetHeader } from '../../ui'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll } from '@/lib/api'
 
 export function ClipboardWidget() {
   const [history, setHistory] = useState<string[]>([])
@@ -44,9 +44,7 @@ export function ClipboardWidget() {
   }, [pushHistory])
 
   useEffect(() => {
-    void fetchPcClipboard()
-    const id = setInterval(() => void fetchPcClipboard(), 5000)
-    return () => clearInterval(id)
+    return startVisibilityAwarePoll(fetchPcClipboard, 5000)
   }, [fetchPcClipboard])
 
   const pasteOnWindows = async (value: string, idx: number) => {

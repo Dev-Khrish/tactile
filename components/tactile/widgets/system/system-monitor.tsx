@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Cpu, HardDrive, MemoryStick, Monitor, Wifi } from 'lucide-react'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Widget } from '../../ui'
 
@@ -260,11 +260,10 @@ export function SystemMonitorWidget() {
         } catch {}
       }
     }
-    void poll()
-    const id = setInterval(() => void poll(), 2000)
+    const stopPoll = startVisibilityAwarePoll(poll, 2000)
     return () => {
       closed = true
-      clearInterval(id)
+      stopPoll()
     }
   }, [])
 

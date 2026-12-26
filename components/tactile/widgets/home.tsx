@@ -16,7 +16,7 @@ import {
   Users,
   Video,
 } from 'lucide-react'
-import { getApiCandidates } from '@/lib/api'
+import { getApiCandidates, startVisibilityAwarePoll } from '@/lib/api'
 import { Widget, useTick } from '../ui'
 import { LAYOUTS, useDevice } from '../store'
 
@@ -58,11 +58,10 @@ export function HomeWidget() {
         } catch {}
       }
     }
-    void loadWeather()
-    const id = setInterval(() => void loadWeather(), 300000)
+    const stopWeatherPoll = startVisibilityAwarePoll(loadWeather, 300000)
     return () => {
       cancelled = true
-      clearInterval(id)
+      stopWeatherPoll()
     }
   }, [location])
 
@@ -79,11 +78,10 @@ export function HomeWidget() {
         } catch {}
       }
     }
-    void loadSys()
-    const id = setInterval(() => void loadSys(), 3000)
+    const stopSysPoll = startVisibilityAwarePoll(loadSys, 3000)
     return () => {
       cancelled = true
-      clearInterval(id)
+      stopSysPoll()
     }
   }, [])
 
